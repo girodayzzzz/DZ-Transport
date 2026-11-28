@@ -8,13 +8,13 @@ Dne 28. 11. 2026 so `/prijava/`, `/registracija/`, `/upravljanje/` in `/portal-p
 
 V konfiguraciji je potrjena pogodbena vloga v SL, EN in DE. Izbrani prevoznik sklene pogodbo s stranko, izvede prevoz in ga stranki zaračuna. DZ Transport posreduje in morebitno naročnino za uporabo platforme zaračuna prevozniku ločeno. Plačila prevozov v V8 ostanejo v testnem načinu.
 
-`privacy.provider` in `privacy.retention` vsebujeta osnutek v SL, EN in DE. `legal.approvalReference` ostane prazen do potrditve končnih pogojev in politike zasebnosti.
+`privacy.provider` in `privacy.retention` vsebujeta besedilo v SL, EN in DE. Upravljavec je 28. 11. 2026 v pogovoru potrdil pogoje in politiko zasebnosti za javno objavo v različici `9b6adb1`. Ta potrditev je zabeležena v `legal.approvalReference`. Preverjanje konfiguracije ponudnikov, hrambe in dejanske dostave e-pošte je ločeno od potrditve besedil.
 
-| Vnos | Dogovorjeni osnutek | Pred javno objavo |
+| Vnos | Dogovorjeno besedilo | Preverjanje pred javno objavo |
 | --- | --- | --- |
 | `privacy.provider` | Lastnik je potrdil Gmail prek `smtp.gmail.com` in primarno regijo Supabase `eu-west-1` (Irska). Cloudflare Pages gosti spletno mesto. Turnstile je namenjen zaščiti omogočenih javnih obrazcev. | Preveri dejansko dostavo e-pošte, vloge ponudnikov, veljavne pogodbe o obdelavi in varovala pri morebitnih prenosih zunaj EGP. Primarna regija Supabase sama ne določa lokacije vseh drugih obdelav. |
 | `privacy.retention` | 90 dni za zaključena povpraševanja brez naročila, šest mesecev za zavrnjene ali umaknjene prijave, tri leta za osnovne podatke o zaključenem naročilu in 12 mesecev za klepet. Odprti primeri in zakonsko zahtevane evidence se hranijo ločeno. | Določi odgovorno osebo, postopek čiščenja, roke dnevnikov in varnostnih kopij ter obravnavo dokazil. Samodejno brisanje po teh rokih še ni vzpostavljeno. Interni cilj je obravnava zahteve za izbris v 30 dneh ob upoštevanju morebitnega krajšega zakonskega roka. Z računovodjo potrdi obseg davčno pomembnih dokumentov. |
-| `legal.approvalReference` | Pogoji in zasebnost so osnutki v SL, EN in DE. | Po pregledu vpiši dejanski sklic na odobritev končnega besedila. |
+| `legal.approvalReference` | Odobritev upravljavca 28. 11. 2026 za besedila iz `9b6adb1`. | Ob naslednji spremembi besedil zabeleži novo odobritev. |
 
 ## Cloudflare in Supabase
 
