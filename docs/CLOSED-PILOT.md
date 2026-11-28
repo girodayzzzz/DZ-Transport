@@ -42,3 +42,23 @@ On the public Pages hostname, record the deployment commit and test with an auth
 To pause **only new registrations**, in the DZ Transport Supabase project's Authentication settings turn off **Allow new users to sign up**. Keep the Email provider and existing authentication configuration enabled. Confirm a fresh signup is refused and an existing confirmed account can still sign in. Leave the Cloudflare portal enabled. Restore the signup setting when ready. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration)
 
 For a faulty production build, open the DZ Transport Pages project, go to **Deployments**, and choose **Rollback to this deployment** on the last successful production deployment that passed the Auth check. Confirm the restored commit at the public URL and recheck sign-in and sign-out. Preview deployments cannot be rollback targets. For a pilot preview regression, revert the relevant change on the pilot branch and redeploy that branch, retaining Cloudflare Access. A Pages rollback leaves Supabase settings and database state as configured. [Cloudflare Pages rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/)
+
+## Local browser rehearsal
+
+Run from the repository root. The fixture uses the actual built portal and form HTML. Playwright intercepts Supabase, Turnstile and the form endpoints locally. The test creates no hosted records and sends no mail.
+
+```sh
+export BASE_PATH=/ DZ_PILOT_TEST_DIR="$PWD/../dz-pilot-dist"
+export SITE_URL=https://codex-production-portal-readiness.dz-transport.pages.dev
+export DZ_SITE_ORIGIN="$SITE_URL" CF_PAGES=1 CF_PAGES_BRANCH=codex/production-portal-readiness
+export DZ_SITE_MODE=pilot PUBLIC_DZ_PORTAL=true PUBLIC_DZ_MANAGER=true PUBLIC_DZ_PARTNER=true
+export PUBLIC_DZ_CUSTOMER_ONBOARDING=true
+export PUBLIC_SUPABASE_URL=https://dz-fixture.supabase.co SUPABASE_URL=https://dz-fixture.supabase.co
+export PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_local_fixture
+export PUBLIC_DZ_GUEST_INTAKE=true DZ_GUEST_INTAKE=true
+export PUBLIC_DZ_GUEST_PARTNER_INTAKE=true DZ_GUEST_PARTNER_INTAKE=true
+export PUBLIC_TURNSTILE_SITE_KEY=fixture_turnstile_key
+export DZ_STRIPE_BILLING_PURCHASE_ENABLED=false
+npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
+npm run test:browser -- --grep 'pilot build|registration, email confirmation|password recovery|signed-out account'
+```

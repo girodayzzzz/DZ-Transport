@@ -78,9 +78,9 @@ export const privacy: Section[] = [
  [
   ['Računi in varnost','Accounts and security','Konten und Sicherheit'],
   [
-   'Pri registraciji in prijavi obdelujemo e-poštni naslov, podatke za overjanje, seje, profil in dodeljene vloge. Za skrbnike je zahtevana večfaktorska avtentikacija. Supabase Auth uporablja e-pošto za potrditev naslova in obnovitev gesla. Dejanski ponudnik SMTP in njegova vloga še čakata na potrditev.',
-   'Registration and sign-in involve processing email addresses, authentication data, sessions, profiles and assigned roles. Administrators must use multi-factor authentication. Supabase Auth uses email for address verification and password recovery. The actual SMTP provider and its role are pending confirmation.',
-   'Bei Registrierung und Anmeldung verarbeiten wir E-Mail-Adresse, Authentifizierungsdaten, Sitzungen, Profil und zugewiesene Rollen. Administratoren müssen Mehrfaktor-Authentifizierung nutzen. Supabase Auth verwendet E-Mails zur Adressbestätigung und Passwortwiederherstellung. Der tatsächliche SMTP-Dienst und seine Rolle sind noch zu bestätigen.'
+   'Pri registraciji in prijavi obdelujemo e-poštni naslov, podatke za overjanje, seje, profil in dodeljene vloge. Za skrbnike je zahtevana večfaktorska avtentikacija. Supabase Auth za potrditev e-pošte in obnovitev gesla uporablja po meri nastavljen SMTP. Ponudnik, njegove pogodbene vloge in lokacije obdelave še čakajo na potrditev.',
+   'Registration and sign-in involve processing email addresses, authentication data, sessions, profiles and assigned roles. Administrators must use multi-factor authentication. Supabase Auth uses configured custom SMTP for address verification and password recovery. The provider, its contractual roles and processing locations are pending confirmation.',
+   'Bei Registrierung und Anmeldung verarbeiten wir E-Mail-Adresse, Authentifizierungsdaten, Sitzungen, Profil und zugewiesene Rollen. Administratoren müssen Mehrfaktor-Authentifizierung nutzen. Supabase Auth verwendet einen eigens eingerichteten SMTP-Dienst zur Adressbestätigung und Passwortwiederherstellung. Anbieter, vertragliche Rollen und Verarbeitungsorte sind noch zu bestätigen.'
   ]
  ],
  [
