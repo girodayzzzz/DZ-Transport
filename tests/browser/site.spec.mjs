@@ -5,7 +5,8 @@ import {resolve} from 'node:path';
 import {grouping} from '../../src/lib/form-schema.mjs';
 import {copy,steps} from '../../src/lib/form-copy.ts';
 
-const origin='https://dz-transport.test';
+const pilotBuild=process.env.DZ_PILOT_TEST_DIR;
+const origin=pilotBuild ? 'https://codex-production-portal-readiness.dz-transport.pages.dev' : 'https://dz-transport.test';
 const root=(process.env.BASE_PATH || '/').replace(/\/$/,'');
 const path = suffix => origin+root+suffix;
 const mime={css:'text/css',js:'text/javascript',html:'text/html',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml'};
@@ -18,8 +19,8 @@ async function useFiles(page,{configured=false,guestPartner=false}={}) {
   try {
    const uri=new URL(route.request().url()).pathname;
    const file=uri.slice(root.length).replace(/^\//,'')+(uri.endsWith('/')?'index.html':'');
-   const location=resolve('dist',file);
-   if (!location.startsWith(resolve('dist')+'/')) return route.abort();
+   const location=resolve(pilotBuild || 'dist',file);
+   if (!location.startsWith(resolve(pilotBuild || 'dist')+'/')) return route.abort();
    const content=await readFile(location);
    const extension=location.split('.').pop();
    let body=configured&&extension==='html'
@@ -422,4 +423,52 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await page.goto(navigate(confirmation));
  await expect(page.locator('[data-confirmation-copy]')).toBeHidden();
  await expect(page.locator('.page-hero')).toContainText(['oddaja obrazcev izključena','Form submission is disabled','Formularversand deaktiviert'][locale]);
+});
+
+test('pilot build submits both guest forms with development fixtures',async({page})=>{
+ test.skip(!pilotBuild,'Requires a local pilot build');
+ await useFiles(page);
+ await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',route=>route.fulfill({
+  contentType:'text/javascript',body:`window.turnstile={
+   render(target,options) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='Fixture verification';
+    button.onclick=()=>options.callback(options.action);
+    target.append(button);
+    return 'fixture';
+   },
+   reset() {}
+  };`
+ }));
+ const receipts=[];
+ for(const [endpoint,kind] of [['inquiry','inquiry'],['partner-application','partner']]) {
+  await page.route(origin+'/api/'+endpoint,async route=>{
+   const data=route.request().postDataJSON();
+   receipts.push({kind,data});
+   await route.fulfill({status:200,json:{ok:true,reference:data.reference}});
+  });
+ }
+ await page.goto(path('/en/inquiry/'));
+ await routeAndCargo(page,'car');
+ await fillRequired(page);
+ await btn(page,'Next').click();
+ await byName(page,'flexible').check();
+ await btn(page,'Next').click();
+ await fillRequired(page);
+ await btn(page,'Next').click();
+ await byName(page,'privacy').check();
+ await btn(page,'Fixture verification').click();
+ await btn(page,'Submit inquiry').click();
+ await expect(page.getByText('Your inquiry was submitted.')).toBeVisible();
+ await page.goto(path('/en/partners/'));
+ await fillRequired(page);
+ await btn(page,'Fixture verification').click();
+ await btn(page,'Submit application').click();
+ await expect(page.getByText('Your application was submitted for review.')).toBeVisible();
+ expect(receipts).toHaveLength(2);
+ expect(receipts[0].data).toMatchObject({turnstileToken:'guest-inquiry'});
+ expect(receipts[1].data).toMatchObject({turnstileToken:'guest-partner'});
+ for(const {data} of receipts) expect(data.reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);
+ expect(receipts[0].data.reference).not.toBe(receipts[1].data.reference);
 });

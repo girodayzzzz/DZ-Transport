@@ -5,6 +5,7 @@ import {paymentCopy} from '../../src/lib/v8-copy.ts';
 import {bookingCopy} from '../../src/lib/booking-copy.ts';
 import {billingCopy} from '../../src/lib/billing-copy.ts';
 
+const pilotBuild=process.env.DZ_PILOT_TEST_DIR;
 const origin='https://portal-test.invalid';
 const project='https://dz-fixture.supabase.co';
 const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
@@ -30,7 +31,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='en',v7=false,v8=false,booking=false,billing=null}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='en',v7=false,v8=false,booking=false,billing=null,assurance='aal2'}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
@@ -55,7 +56,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='e
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
   if(!/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]+\/)$/.test(relative)) return route.fulfill({status:404});
-  const file=await readFile('dist/'+relative+(relative.endsWith('/')?'index.html':''),'utf8');
+  const file=await readFile((pilotBuild || 'dist')+'/'+relative+(relative.endsWith('/')?'index.html':''),'utf8');
+  if(pilotBuild && relative.endsWith('/')) return route.fulfill({body:file,contentType:'text/html'});
   if(relative.endsWith('/')) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
    const body=file.replace(/(data-portal="[a-z-]+")([^>]*>)/,
@@ -77,7 +79,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='e
   calls.push({path:url.pathname,search:url.search,data});
   const respond=(json,status=200)=>route.fulfill({status,headers,json});
   const encoded=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token=v7 ? encoded({alg:'HS256'})+'.'+encoded({aal:'aal2',sub:user.id})+'.fixture' : 'fixture-access-token';
+  const token=v7 ? encoded({alg:'HS256'})+'.'+encoded({aal:assurance,sub:user.id})+'.fixture' : 'fixture-access-token';
   const session={access_token:token,refresh_token:'fixture-refresh-token',
    token_type:'bearer',expires_in:3600,user};
   if(url.pathname==='/auth/v1/authorize') return route.fulfill({
@@ -160,7 +162,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='e
    return url.searchParams.get('grant_type')==='refresh_token'
     ? respond({message:'Refresh token invalid',error_code:'refresh_token_not_found'},400) : respond(session);
   }
-  if(url.pathname==='/auth/v1/user') return respond(user);
+  if(url.pathname==='/auth/v1/user') return respond({...user,factors:[]});
   if(url.pathname==='/auth/v1/logout') return route.fulfill({status:204,headers});
   if(url.pathname.startsWith('/rest/v1/')) return respond([]);
   return respond({},404);
@@ -437,3 +439,24 @@ test('signed-out account and ordinary signed-in roles cannot load protected pane
   await expect(page.locator('#assignments, #overview')).toHaveCount(0);
  }
 });
+
+for(const assurance of ['aal1','aal2']) {
+ test('pilot build applies manager and carrier role gates · '+assurance,async({page})=>{
+  test.skip(!pilotBuild,'Requires a local pilot build');
+  const {open}=await setup(page,{v7:true,assurance});
+  await open('login');
+  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+  await page.getByLabel(labels.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:labels.login,exact:true}).click();
+  await expect(page).toHaveURL(origin+links.customer);
+  await open('manager');
+  if(assurance==='aal1') {
+   await expect(page.locator('[data-portal-status]')).toHaveText(labels.mfaRequired);
+   await expect(page.locator('#overview')).toHaveCount(0);
+  } else {
+   await expect(page.locator('#overview')).toBeVisible();
+   await open('carrier');
+   await expect(page.locator('#assignments')).toBeVisible();
+  }
+ });
+}
