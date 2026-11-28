@@ -78,9 +78,9 @@ export const privacy: Section[] = [
  [
   ['Računi in varnost','Accounts and security','Konten und Sicherheit'],
   [
-   'Pri registraciji in prijavi obdelujemo e-poštni naslov, podatke za overjanje, seje, profil in dodeljene vloge. Za skrbnike je zahtevana večfaktorska avtentikacija. Supabase Auth za potrditev e-pošte in obnovitev gesla uporablja po meri nastavljen SMTP. Ponudnik, njegove pogodbene vloge in lokacije obdelave še čakajo na potrditev.',
-   'Registration and sign-in involve processing email addresses, authentication data, sessions, profiles and assigned roles. Administrators must use multi-factor authentication. Supabase Auth uses configured custom SMTP for address verification and password recovery. The provider, its contractual roles and processing locations are pending confirmation.',
-   'Bei Registrierung und Anmeldung verarbeiten wir E-Mail-Adresse, Authentifizierungsdaten, Sitzungen, Profil und zugewiesene Rollen. Administratoren müssen Mehrfaktor-Authentifizierung nutzen. Supabase Auth verwendet einen eigens eingerichteten SMTP-Dienst zur Adressbestätigung und Passwortwiederherstellung. Anbieter, vertragliche Rollen und Verarbeitungsorte sind noch zu bestätigen.'
+   'Pri registraciji in prijavi obdelujemo e-poštni naslov, podatke za overjanje, seje, profil in dodeljene vloge. Za skrbnike je zahtevana večfaktorska avtentikacija.',
+   'Registration and sign-in involve processing email addresses, authentication data, sessions, profiles and assigned roles. Administrators must use multi-factor authentication.',
+   'Bei Registrierung und Anmeldung verarbeiten wir E-Mail-Adresse, Authentifizierungsdaten, Sitzungen, Profil und zugewiesene Rollen. Administratoren müssen Mehrfaktor-Authentifizierung nutzen.'
   ]
  ],
  [
@@ -116,11 +116,11 @@ export const privacy: Section[] = [
   ]
  ],
  [
-  ['Hramba in vaše pravice','Retention and your rights','Speicherdauer und Ihre Rechte'],
+  ['Vaše pravice','Your rights','Ihre Rechte'],
   [
-   'Povpraševanja brez naročila hranimo 90 dni od zaključka. Zavrnjene ali umaknjene prijave prevoznikov hranimo šest mesecev od zaključka. Ta roka ne veljata za sprejete ponudbe ali odprte spore. Samodejno brisanje po teh rokih še ni vzpostavljeno. Drugi roki in merila hrambe čakajo na potrditev. Pod pogoji GDPR lahko zahtevate dostop, popravek, izbris, omejitev ali prenosljivost, ugovarjate obdelavi ali prekličete privolitev. Pritožbo lahko vložite pri pristojnem nadzornem organu, v Sloveniji pri Informacijskem pooblaščencu.',
-   'Inquiries that do not result in an order are retained for 90 days after closure. Rejected or withdrawn carrier applications are retained for six months after closure. These periods do not apply to accepted offers or open disputes. Automatic deletion at the end of these periods has yet to be set up. Other retention periods and criteria are pending confirmation. Under the conditions of the GDPR you may request access, rectification, erasure, restriction or portability, object to processing or withdraw consent. You may complain to a competent supervisory authority, including Slovenia’s Information Commissioner.',
-   'Anfragen ohne Auftrag werden ab Abschluss 90 Tage gespeichert. Abgelehnte oder zurückgezogene Bewerbungen von Transportunternehmen werden ab Abschluss sechs Monate gespeichert. Diese Fristen gelten nicht für angenommene Angebote oder offene Streitfälle. Die automatische Löschung nach Fristablauf ist noch einzurichten. Weitere Fristen und Speicherkriterien sind noch zu bestätigen. Unter den Voraussetzungen der DSGVO können Sie Auskunft, Berichtigung, Löschung, Einschränkung oder Datenübertragbarkeit verlangen, widersprechen oder eine Einwilligung widerrufen. Sie können sich bei einer zuständigen Aufsichtsbehörde beschweren, etwa beim slowenischen Informationsbeauftragten.'
+   'Pod pogoji GDPR lahko zahtevate dostop, popravek, izbris, omejitev ali prenosljivost, ugovarjate obdelavi ali prekličete privolitev. Pritožbo lahko vložite pri pristojnem nadzornem organu, v Sloveniji pri Informacijskem pooblaščencu.',
+   'Under the conditions of the GDPR you may request access, rectification, erasure, restriction or portability, object to processing or withdraw consent. You may complain to a competent supervisory authority, including Slovenia’s Information Commissioner.',
+   'Unter den Voraussetzungen der DSGVO können Sie Auskunft, Berichtigung, Löschung, Einschränkung oder Datenübertragbarkeit verlangen, widersprechen oder eine Einwilligung widerrufen. Sie können sich bei einer zuständigen Aufsichtsbehörde beschweren, etwa beim slowenischen Informationsbeauftragten.'
   ]
  ]
 ];

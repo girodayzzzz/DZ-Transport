@@ -18,8 +18,16 @@
     "partner": ""
   },
   "privacy": {
-    "retention": "",
-    "provider": ""
+    "retention": {
+      "sl": "Povpraševanja brez naročila hranimo 90 dni od zaključka, zavrnjene ali umaknjene prijave prevoznikov pa šest mesecev od zaključka. Podatke računa hranimo med uporabo računa. Na zahteve za izbris odgovorimo v rokih, ki jih določa GDPR. Osnovne podatke o dogovoru in izvedbi hranimo tri leta od zaključka naročila, klepet pa 12 mesecev od zaključka naročila. Ob sporu ali reklamaciji hranimo potrebna dokazila do dokončne rešitve in nato samo toliko časa, kolikor je potrebno za uveljavljanje ali obrambo konkretnega zahtevka oziroma izpolnitev zakonske obveznosti. Račune DZ Transporta, za katere velja 86. člen ZDDV-1, hranimo najmanj deset let po koncu leta, na katero se nanašajo.",
+      "en": "Inquiries that do not result in an order are retained for 90 days after closure. Rejected or withdrawn carrier applications are retained for six months after closure. Account data is kept while the account is in use. We respond to deletion requests within the time limits set by the GDPR. Basic agreement and fulfilment data is kept for three years after the order closes, and chat for 12 months after closure. For disputes or complaints, necessary evidence is kept until final resolution and then only as long as needed to establish, exercise or defend the specific claim or meet a legal obligation. DZ Transport invoices within the scope of Article 86 of Slovenia’s Value Added Tax Act (ZDDV-1) are retained for at least ten years after the end of the year to which they relate.",
+      "de": "Anfragen ohne Auftrag werden ab Abschluss 90 Tage gespeichert. Abgelehnte oder zurückgezogene Bewerbungen von Transportunternehmen werden ab Abschluss sechs Monate gespeichert. Kontodaten werden während der Nutzung des Kontos gespeichert. Löschanträge beantworten wir innerhalb der Fristen der DSGVO. Grunddaten zur Vereinbarung und Durchführung werden nach Abschluss des Auftrags drei Jahre gespeichert, Chatnachrichten zwölf Monate. Bei Streitfällen oder Beschwerden werden notwendige Nachweise bis zum endgültigen Abschluss und anschließend nur so lange gespeichert, wie dies für die Geltendmachung, Ausübung oder Verteidigung des konkreten Anspruchs oder zur Erfüllung einer gesetzlichen Pflicht erforderlich ist. Rechnungen von DZ Transport im Anwendungsbereich des Artikels 86 des slowenischen Umsatzsteuergesetzes (ZDDV-1) werden mindestens zehn Jahre nach Ende des Bezugsjahres aufbewahrt."
+    },
+    "provider": {
+      "sl": "Supabase zagotavlja prijavo in hrambo podatkov portala DZ Transport. Primarna regija projekta je Zahodna EU (Irska, eu-west-1). Supabase Auth uporablja Google Gmail prek smtp.gmail.com za potrditev registracije in obnovitev gesla. Cloudflare Pages gosti spletno mesto. Cloudflare Turnstile se uporablja za zaščito omogočenih javnih obrazcev.",
+      "en": "Supabase provides sign-in and data storage for the DZ Transport portal. The project’s primary region is West EU (Ireland, eu-west-1). Supabase Auth uses Google Gmail via smtp.gmail.com to send registration confirmations and password recovery messages. Cloudflare Pages hosts the website. Cloudflare Turnstile protects enabled public forms.",
+      "de": "Supabase stellt die Anmeldung und Datenspeicherung für das Portal DZ Transport bereit. Die primäre Projektregion ist Westeuropa (Irland, eu-west-1). Supabase Auth nutzt Google Gmail über smtp.gmail.com für Registrierungsbestätigungen und die Passwortwiederherstellung. Cloudflare Pages hostet die Website. Cloudflare Turnstile schützt aktivierte öffentliche Formulare."
+    }
   },
   "analytics": {
     "enabled": false,
