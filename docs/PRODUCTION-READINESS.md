@@ -1,6 +1,6 @@
 # DZ Transport production review
 
-The public brand is DZ Transport. The sole proprietor and business contact details confirmed by the owner are in `config/site.json`. The Terms and Privacy pages are drafts. Complete the reviewing steps below before setting the public production flags.
+The public brand is DZ Transport. The sole proprietor and business contact details confirmed by the owner are in `config/site.json`. The owner approved the Terms and Privacy wording in revision `9b6adb1`. Complete the operational checks below before setting the public production flags.
 
 ## Contract and payment decisions
 
@@ -16,7 +16,7 @@ For consumer orders, finalize precontract disclosures, the applicable withdrawal
 
 Confirm the supplier and processing roles for Cloudflare Pages, Turnstile, Supabase (including Auth and database), the actual SMTP provider, Stripe Billing Live for subscriptions, and separate Stripe test processing for transport. Verify whether the services are enabled in the intended environment, regions and subcontractors, processor agreements where applicable, and safeguards and access information for transfers outside the EEA. Confirm carrier/controller relationships, legal bases by purpose and the legitimate interests relied on, required fields and consequences, whether marketing runs, and retention periods or criteria by data category, including expired requests, partner applications, accounts, chat and backups. Use the published business address for rights requests. Review storage of sessions, Turnstile and any future analytics before approving the disclosures. [GDPR, Articles 5, 6, 13, 28 and 44 onward](https://eur-lex.europa.eu/eli/reg/2016/679/oj)
 
-After review, replace pending language in all three versions of the policies and record the approved public provider and retention wording in `privacy.provider` and `privacy.retention`. Set `legal.contractualRole` to the approved role text and `legal.approvalReference` to a real, non-sensitive approval reference. The production build requires these fields. The confirmed business model is in the draft, and final public wording and approval still require review.
+After review, replace pending language in all three versions of the policies and record the approved public provider and retention wording in `privacy.provider` and `privacy.retention`. Set `legal.contractualRole` to the approved role text and `legal.approvalReference` to a real, non-sensitive approval reference. The production build requires these fields. The owner approval recorded for `9b6adb1` covers the wording. The provider and retention practices still need operational verification.
 
 ## Cloudflare production settings after approval
 

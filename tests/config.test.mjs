@@ -5,7 +5,8 @@ import {assertConfiguration, configurationIssues, localizedDisclosure, pagesDepl
 
 test('confirmed operator details allow preview while production requires legal approval and endpoints',()=>{
  assert.doesNotThrow(()=>assertConfiguration('preview'));
- assert.throws(()=>assertConfiguration('production'), /legal.approvalReference.*endpoints.inquiry/);
+ const unapproved={...config,legal:{...config.legal,approvalReference:''}};
+ assert.throws(()=>assertConfiguration('production',unapproved), /legal.approvalReference.*endpoints.inquiry/);
  assert.throws(()=>assertConfiguration('unknown'), /DZ_SITE_MODE/);
 });
 
@@ -31,7 +32,7 @@ test('pilot requires a dedicated Cloudflare Pages preview branch and origin',()=
   assert.notEqual(configurationIssues(config,'pilot',{...pilot,...override}).length,0);
  }
  const production=configurationIssues(config,'production',{...pilot,guestIntake:true,guestPartnerIntake:true});
- assert.deepEqual(production,['legal.approvalReference']);
+ assert.deepEqual(production,[]);
 });
 
 
