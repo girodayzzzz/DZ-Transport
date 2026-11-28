@@ -8,13 +8,13 @@ Dne 28. 11. 2026 so `/prijava/`, `/registracija/`, `/upravljanje/` in `/portal-p
 
 V konfiguraciji je potrjena pogodbena vloga v SL, EN in DE. Izbrani prevoznik sklene pogodbo s stranko, izvede prevoz in ga stranki zaračuna. DZ Transport posreduje in morebitno naročnino za uporabo platforme zaračuna prevozniku ločeno. Plačila prevozov v V8 ostanejo v testnem načinu.
 
-`privacy.provider`, `privacy.retention` in `legal.approvalReference` so prazni do potrditve. Delovni osnutek za pregled je spodaj.
+`privacy.provider` in `privacy.retention` vsebujeta osnutek v SL, EN in DE. `legal.approvalReference` ostane prazen do potrditve končnih pogojev in politike zasebnosti.
 
-| Vnos | Potrjeno ali podprto z dejanskim tokom | Pred javno objavo |
+| Vnos | Dogovorjeni osnutek | Pred javno objavo |
 | --- | --- | --- |
-| `privacy.provider` | Cloudflare Pages gosti spletno mesto in Functions. Turnstile se uporablja pri omogočenih javnih obrazcih. Supabase DZ Transport je namenjen prijavi in hrambi podatkov portala in obrazcev. Lastnik je potrdil nastavitev custom SMTP v Supabase Auth. Dostava e-pošte še ni potrjena. Ločen Stripe Billing je pripravljen za naročnine prevoznikov. | Pod Authentication → SMTP Settings preveri polje Host in potrdi SMTP ponudnika ter pošiljatelja ter vloge, lokacije, pogodbena varovala in dejansko vklopljene storitve. Stripe Live opiši v okviru naročnin. |
-| `privacy.retention` | 90 dni od zaključka povpraševanja brez naročila in šest mesecev od zaključka zavrnjene ali umaknjene prijave prevoznika. Pravili ne veljata za sprejete ponudbe ali odprte spore. Samodejno brisanje po teh rokih še ni vzpostavljeno. | Potrdi ostale roke ali merila za uporabniške račune, sprejeta naročila, klepet, spore, obračunske evidence, dnevnike in varnostne kopije. |
-| `legal.approvalReference` | Pogoji in zasebnost so osnutki v SL, EN in DE. | Po pregledu vpiši dejanski sklic na potrditev, na primer sklic na obstoječi zapis odobritve. |
+| `privacy.provider` | Lastnik je potrdil Gmail prek `smtp.gmail.com` in primarno regijo Supabase `eu-west-1` (Irska). Cloudflare Pages gosti spletno mesto. Turnstile je namenjen zaščiti omogočenih javnih obrazcev. | Preveri dejansko dostavo e-pošte, vloge ponudnikov, veljavne pogodbe o obdelavi in varovala pri morebitnih prenosih zunaj EGP. Primarna regija Supabase sama ne določa lokacije vseh drugih obdelav. |
+| `privacy.retention` | 90 dni za zaključena povpraševanja brez naročila, šest mesecev za zavrnjene ali umaknjene prijave, tri leta za osnovne podatke o zaključenem naročilu in 12 mesecev za klepet. Odprti primeri in zakonsko zahtevane evidence se hranijo ločeno. | Določi odgovorno osebo, postopek čiščenja, roke dnevnikov in varnostnih kopij ter obravnavo dokazil. Samodejno brisanje po teh rokih še ni vzpostavljeno. Interni cilj je obravnava zahteve za izbris v 30 dneh ob upoštevanju morebitnega krajšega zakonskega roka. Z računovodjo potrdi obseg davčno pomembnih dokumentov. |
+| `legal.approvalReference` | Pogoji in zasebnost so osnutki v SL, EN in DE. | Po pregledu vpiši dejanski sklic na odobritev končnega besedila. |
 
 ## Cloudflare in Supabase
 
