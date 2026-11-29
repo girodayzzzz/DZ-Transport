@@ -31,14 +31,15 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='en',v7=false,v8=false,booking=false,billing=null,assurance='aal2'}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,lang='en',v7=false,v8=false,booking=false,billing=null,assurance='aal2'}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
- const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal},labels:dictionary,links:paths});
+ const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner},labels:dictionary,links:paths});
  let profile=null;
  let requestedDeal=false;
  let confirmed=false;
+ let signupMetadata={};
  let cancellation=null;
  const calls=[];
  await page.route(site+'/**',async route=>{
@@ -81,7 +82,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='e
   const encoded=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
   const token=v7 ? encoded({alg:'HS256'})+'.'+encoded({aal:assurance,sub:user.id})+'.fixture' : 'fixture-access-token';
   const session={access_token:token,refresh_token:'fixture-refresh-token',
-   token_type:'bearer',expires_in:3600,user};
+   token_type:'bearer',expires_in:3600,user:{...user,user_metadata:signupMetadata}};
   if(url.pathname==='/auth/v1/authorize') return route.fulfill({
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
@@ -146,7 +147,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,lang='e
    profile={...profile,display_name:data.p_name,onboarding_completed_at:new Date().toISOString()};
    return route.fulfill({status:204,headers});
   }
-  if(url.pathname==='/auth/v1/signup') return respond({user,session:null});
+  if(url.pathname==='/auth/v1/signup') {
+   signupMetadata=data.data ?? {};
+   return respond({user:{...user,user_metadata:signupMetadata},session:null});
+  }
   if(url.pathname==='/auth/v1/recover') return respond({});
   if(url.pathname==='/auth/v1/resend') {
    if(data.email==='limited@example.invalid') return respond({code:'over_email_send_rate_limit'},429);
@@ -175,6 +179,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await open('register');
  await page.getByLabel('Email',{exact:true}).fill(user.email);
  await page.getByLabel('Password',{exact:true}).fill(secret);
+ await page.getByLabel(labels.confirmPassword,{exact:true}).fill(secret);
  await page.getByRole('button',{name:'Register',exact:true}).click();
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.registrationNext);
  expect(calls.find(call=>call.path.endsWith('/signup')).search).toContain(encodeURIComponent(origin+links.verify));
@@ -194,6 +199,31 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
  await expect(page.getByRole('heading',{name:labels.inProgress,exact:true})).toBeVisible();
+});
+
+test('carrier signup requires matching passwords and records a plan preference',async({page})=>{
+ const {calls,open}=await setup(page,{partner:true});
+ await open('register');
+ const plan=page.getByLabel(labels.preferredPlan,{exact:true});
+ await expect(plan).toBeHidden();
+ await page.getByLabel(labels.registrationRole,{exact:true}).selectOption('carrier');
+ await plan.selectOption('pro');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ const confirmation=page.getByLabel(labels.confirmPassword,{exact:true});
+ await confirmation.fill('different-test-password');
+ await expect(page.getByText(labels.passwordMismatch,{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:labels.register,exact:true}).click();
+ expect(calls.some(call=>call.path.endsWith('/signup'))).toBe(false);
+ await confirmation.fill(secret);
+ await page.getByRole('button',{name:labels.register,exact:true}).click();
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.registrationNext);
+ expect(calls.find(call=>call.path.endsWith('/signup')).data).toMatchObject({
+  password:secret,data:{dz_signup_intent:'carrier',dz_preferred_plan:'pro'}
+ });
+ expect(calls.find(call=>call.path.endsWith('/signup')).data).not.toHaveProperty('password_confirm');
+ await open('verify','#token_hash=fixture-email&type=email');
+ await expect(page).toHaveURL(origin+links.account);
 });
 
 test('password recovery and a refused expired session',async({page})=>{
@@ -393,6 +423,7 @@ test('confirmation works in a new browser context and invalid links offer generi
  await original.open('register');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByLabel(labels.confirmPassword,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.register,exact:true}).click();
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.registrationNext);
  await expect(page.getByLabel(labels.email,{exact:true})).toHaveValue(user.email);

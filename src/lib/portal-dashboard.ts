@@ -3,7 +3,7 @@ import {cargo,cargoItem,companyFields,consents,customer as customerFields,locati
 import type {Field} from './portal';
 import {paymentCopy} from './v8-copy';
 import {bookingCopy} from './booking-copy';
-import {billingCopy} from './billing-copy';
+import {billingCopy,carrierPlans,type CarrierPlan} from './billing-copy';
 
 type Context = {
  client:SupabaseClient;
@@ -17,6 +17,7 @@ type Context = {
  userId:string;
  quickDeal?:boolean;
  loadUrl:string;
+ preferredPlan?:CarrierPlan;
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
@@ -37,7 +38,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,loadUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,loadUrl,preferredPlan}:Context) {
  const text=(key:string)=>labels[key] || key;
  const language=['sl','en','de'].indexOf(document.documentElement.lang);
  const v8Labels=paymentCopy(language);
@@ -76,6 +77,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   body.append(article);
   return article;
  };
+ const countsPanel=(parent:HTMLElement,counts:[string,Row[string]][])=>{
+  const list=el('dl');
+  list.className='dashboard-counts';
+  for(const [label,value] of counts) {
+   const item=el('div');
+   item.append(el('dt',text(label)),el('dd',cell('count',value)));
+   list.append(item);
+  }
+  parent.append(list);
+ };
  const table=(parent:HTMLElement,data:Row[],columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void)=>{
   if(!data.length) {parent.append(el('p',labels.empty));return;}
   const wrapper=el('div');
@@ -101,6 +112,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   wrapper.append(grid);
   parent.append(wrapper);
  };
+ const cards=(parent:HTMLElement,data:Row[],heading:(row:Row)=>string,columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void)=>{
+  if(!data.length) {parent.append(el('p',labels.empty));return;}
+  const list=el('ul');
+  list.className='transport-cards';
+  for(const row of data) {
+   const card=el('li');
+   card.className='transport-card';
+   card.append(el('h3',heading(row)));
+   if(row.status) {
+    const status=el('p',cell('status',row.status));
+    status.className='transport-status';
+    card.append(status);
+   }
+   const details=el('dl');
+   for(const [key,label] of columns) {
+    if(row[key]===null || row[key]===undefined) continue;
+    const pair=el('div');
+    pair.append(el('dt',text(label)),el('dd',cell(key,row[key])));
+    details.append(pair);
+   }
+   if(details.childElementCount) card.append(details);
+   actions?.(card,row);
+   list.append(card);
+  }
+  parent.append(list);
+ };
  const action=(parent:HTMLElement,key:string,fields:Field[],run:(data:FormData)=>Promise<void>)=>{
   const details=el('details');
   details.append(el('summary',text(key)));
@@ -121,7 +158,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   p_amount:Number(read(data,'p_amount')),p_currency:read(data,'p_currency'),
   p_vat:read(data,'p_vat'),p_valid:read(data,'p_valid')
  });
- const inquiryColumns:Columns=[['reference','reference'],['origin','origin'],['destination','destination'],['status','status']];
  const quoteColumns:Columns=[['inquiry_id','inquiries'],['status','status'],['amount_minor','amount'],['currency','currency'],['vat_treatment','vat'],['valid_until','valid']];
  const orderColumns:Columns=[['id','reference'],['inquiry_id','inquiries']];
  const historyColumns:Columns=[['inquiry_id','inquiries'],['status','status'],['created_at','date']];
@@ -174,8 +210,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    unwrapQuery('profiles','display_name','id',userId)
   ]);
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
-  const related=(items:Row[])=>items.filter(row=>visible.has(row.inquiry_id))
+  const related=(items:Row[]):Row[]=>items.filter(row=>visible.has(row.inquiry_id))
    .map(row=>({...row,inquiry_id:visible.get(row.inquiry_id) ?? null}));
+  countsPanel(section('overview'),[
+   ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
+   ['openOffers',quotes.filter(row=>visible.has(row.inquiry_id) && row.opportunity_id===null && row.status==='sent').length],
+   ['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
+  ]);
   const start=section('newInquiry');
   start.append(el('p',labels.inquiryAvailable));
   if(receipt) {
@@ -192,7 +233,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    await refresh();
   });
   for(const [key,archived] of [['inProgress',false],['pastTransports',true]] as const) {
-   table(section(key),inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))===archived),inquiryColumns,(parent,row)=>{
+   cards(section(key),inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))===archived),
+    row=>[row.origin,row.destination].filter(Boolean).join(' → ') || String(row.reference),[['reference','reference']],(parent,row)=>{
     if(row.status==='offer_sent') link(parent,'#offers','nextAction');
     const order=orders.find(order=>order.inquiry_id===row.id);
     if(order) {
@@ -209,7 +251,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(!paymentsEnabled) offers.append(el('p',labels.paymentsUnavailable));
   const sentQuotes=quotes.filter(row=>row.opportunity_id===null && row.status==='sent');
   const terms=new Map(await Promise.all(sentQuotes.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)));
-  table(offers,related(quotes.filter(row=>row.opportunity_id===null && row.status!=='draft')),quoteColumns,(parent,row)=>{
+  const customerOffers=related(quotes.filter(row=>row.opportunity_id===null && row.status!=='draft'));
+  cards(offers,customerOffers.map(row=>({...row,amountDisplay:typeof row.amount_minor==='number' && /^[A-Z]{3}$/.test(String(row.currency)) ? bookingMoney(row.amount_minor,row.currency) : null})),row=>row.inquiry_id ? String(row.inquiry_id) : labels.offers,
+   [['amountDisplay','amount'],['vat_treatment','vat'],['valid_until','valid']],(parent,row)=>{
    if(row.status!=='sent' || paymentsEnabled) return;
    const offer=terms.get(row.id);
    if(offer?.carrier) {
@@ -419,7 +463,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const canStart=Boolean(result?.purchase && carrierPlan==='free'
    && (!active || ['free','checkout','canceled','incomplete_expired'].includes(active)));
   const currency=new Intl.NumberFormat(document.documentElement.lang,{style:'currency',currency:'EUR'});
-  for(const [plan,amount,commission] of [['free',0,10],['basic',19,7],['pro',49.9,5]] as const) {
+  if(preferredPlan) panel.append(el('p',labels.preferredPlan+' · '+text(preferredPlan)));
+  for(const [plan,amount,commission] of carrierPlans) {
    panel.append(el('h3',text(plan)),el('p',[currency.format(amount)+' '+labels.billingMonth,commission+' % '+labels.billingCommission].join(' · ')));
    if(plan!=='free' && canStart) form(panel,[],labels.buy+' '+text(plan),async()=>{
     const session=await billingAPI({action:'checkout',plan});
@@ -449,11 +494,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   table(panel,applications,[['state','status']]);
   table(section('company'),companies,[['name','company'],['services','services'],['coverage','coverage']]);
   if(applications[0]?.state!=='approved') return;
+  const submitted=quotes.filter(row=>opportunities.some(opportunity=>opportunity.id===row.opportunity_id));
+  const overview=section('overview');
+  countsPanel(overview,[['opportunities',opportunities.filter(row=>row.open).length],['offers',submitted.length],['assignments',assignments.length]]);
+  body.prepend(overview);
   carrierPlan=String(await rpc('my_carrier_plan',{}));
   await billingPanel();
   if(quickDeal) await carrierDeals();
-  const submitted=quotes.filter(row=>opportunities.some(opportunity=>opportunity.id===row.opportunity_id));
-  table(section('opportunities'),opportunities.filter(row=>row.open),[['id','reference'],['summary','description']],(parent,row)=>{
+  const available=section('opportunities');
+  const open=opportunities.filter(row=>row.open);
+  const results=el('div');
+  const renderOpportunityActions=(parent:HTMLElement,row:Row)=>{
    questionPanel(parent,String(row.inquiry_id),false,true);
    if(!submitted.some(quote=>quote.opportunity_id===row.id)) {
     const details=el('details');
@@ -496,7 +547,30 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     });
     parent.append(details);
    }
-  });
+  };
+  if(open.length) {
+   const search=el('input');
+   search.type='search';
+   search.id='transport-search';
+   const label=el('label',labels.searchTransports);
+   label.htmlFor=search.id;
+   label.append(search);
+   available.append(label);
+   cards(results,open,row=>String(row.summary || row.id),[],renderOpportunityActions);
+   const opportunityCards=Array.from(results.querySelectorAll<HTMLElement>('.transport-cards > li'));
+   const empty=el('p',labels.noMatchingTransports);
+   empty.hidden=true;
+   empty.setAttribute('role','status');
+   results.append(empty);
+   search.addEventListener('input',()=>{
+    const term=search.value.trim().toLocaleLowerCase();
+    for(const [index,card] of opportunityCards.entries()) {
+     card.hidden=!String(open[index].summary || open[index].id).toLocaleLowerCase().includes(term);
+    }
+    empty.hidden=opportunityCards.some(card=>!card.hidden);
+   });
+  } else results.append(el('p',labels.empty));
+  available.append(results);
   table(section('offers'),submitted,[['opportunity_id','opportunities'],...quoteColumns.slice(1)],(parent,row)=>{
    if(row.status==='sent') action(parent,'withdrawBooking',[],async()=>{await rpc('withdraw_booking_offer',{p_bid:row.id});});
   });
@@ -546,13 +620,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    overview.append(results);
   }
   const counts=(stats as Row[])[0];
-  if(counts) table(overview,[
-   {name:labels.newInquiry,amount:counts.new_inquiries},
-   {name:labels.openOffers,amount:counts.open_offers},
-   {name:labels.activeTransports,amount:counts.active_transports},
-   {name:labels.completed,amount:counts.completed_transports},
-   {name:labels.pendingPartners,amount:counts.pending_partners}
-  ],[['name','status'],['amount','overview']]);
+  if(counts) countsPanel(overview,[
+   ['newInquiry',counts.new_inquiries],['openOffers',counts.open_offers],['activeTransports',counts.active_transports],
+   ['completed',counts.completed_transports],['pendingPartners',counts.pending_partners]
+  ]);
   table(overview,financials as Row[],[['currency','currency'],['revenue_minor','revenue'],['carrier_minor','carrierCost'],
    ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
   const partnerOptions=applications.filter(row=>row.state==='approved' && row.applicant_id)
@@ -1254,9 +1325,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
    if(paymentsEnabled) await paymentsPanel();
    const nav=el('nav');
+   nav.className='dashboard-sections';
    nav.setAttribute('aria-label',labels.overview);
    for(const article of body.querySelectorAll<HTMLElement>(':scope > article[id]')) link(nav,'#'+article.id,article.id);
    body.prepend(nav);
+   body.classList.add('dashboard-sections-ready');
    show('');
    focusChat();
   } catch {
