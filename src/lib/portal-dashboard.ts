@@ -210,7 +210,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    unwrapQuery('profiles','display_name','id',userId)
   ]);
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
-  const related=(items:Row[])=>items.filter(row=>visible.has(row.inquiry_id))
+  const related=(items:Row[]):Row[]=>items.filter(row=>visible.has(row.inquiry_id))
    .map(row=>({...row,inquiry_id:visible.get(row.inquiry_id) ?? null}));
   countsPanel(section('overview'),[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],

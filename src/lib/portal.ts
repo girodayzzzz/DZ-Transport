@@ -207,8 +207,9 @@ export async function mountPortal(root:HTMLElement) {
   }
   if(page==='login') {
    form(body,[email,password],labels.login,async values=>{
-    const result=unwrap(await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')}));
-    move(afterSignIn(result.user?.user_metadata));
+    const {data,error}=await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')});
+    ensure({error});
+    move(afterSignIn(data.user?.user_metadata));
    });
    body.append(authLink('verify',labels.resendConfirmation));
    googleButton();
