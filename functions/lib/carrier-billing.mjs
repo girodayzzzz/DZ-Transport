@@ -39,7 +39,7 @@ export const hasSigningSecret=env=>/^whsec_[A-Za-z0-9]+$/.test(env.DZ_STRIPE_BIL
 async function stripe(config,path,{body,key}={}) {
  if(!hasKey(config.env)) throw new BillingError('Missing or invalid DZ_STRIPE_BILLING_API_KEY',503);
  const response=await fetch('https://api.stripe.com/v1/'+path,{
-  method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(10000),
+  method:body?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(10000),
   headers:{Authorization:'Bearer '+config.env.DZ_STRIPE_BILLING_API_KEY,'Stripe-Version':billingVersion,
    ...(body?{'Content-Type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},
   body:body && new URLSearchParams(body)
