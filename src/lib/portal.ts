@@ -52,6 +52,7 @@ export async function mountPortal(root:HTMLElement) {
     if(field.min) input.minLength=field.min;
    }
    if (input instanceof HTMLSelectElement) {
+    if(page==='register') input.setAttribute('aria-label',field.label);
     for (const [value,text] of field.options!) {
      const option=el('option',text);
      option.value=value;

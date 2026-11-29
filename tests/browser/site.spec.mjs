@@ -312,11 +312,11 @@ test('portal preview is unavailable and noindexed in all locales',async({page})=
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','noindex,follow');
   await expect(page.locator('[data-portal][data-init]')).toHaveCount(0);
-  const register = page.locator('[data-portal] a');
+  const register = page.locator('.auth-switch a:not([aria-current])');
   await register.click();
   await expect(page.locator('[data-portal="register"]')).toBeVisible();
   await expect(page.locator('[data-portal][data-init]')).toHaveCount(0);
-  await page.locator('[data-portal] a').click();
+  await page.locator('.auth-switch a:not([aria-current])').click();
   await expect(page).toHaveURL(path(suffix));
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  }
