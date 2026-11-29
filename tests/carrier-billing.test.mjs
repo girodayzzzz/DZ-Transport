@@ -64,6 +64,7 @@ function emulate(t,changes={}) {
   throw Error('Unexpected route '+path);
  };
  globalThis.fetch=async (url,options)=>{
+  assert.equal(options.redirect,'manual');
   const parsed=new URL(url);
   assert.ok(['api.stripe.com','fixture.supabase.co'].includes(parsed.hostname));
   if(parsed.hostname==='api.stripe.com') {

@@ -16,7 +16,8 @@ export class PaymentError extends Error {
 }
 
 async function jsonFetch(url,options) {
- const response=await fetch(url,{...options,signal:AbortSignal.timeout(12000),redirect:'error'});
+ const response=await fetch(url,{...options,signal:AbortSignal.timeout(12000),redirect:'manual'});
+ if(response.status>=300 && response.status<400) throw new PaymentError('Unexpected upstream redirect');
  const data=await response.json();
  if(!response.ok) throw new PaymentError(data.error?.message || data.message || 'Service request failed',response.status);
  return data;
