@@ -1,4 +1,4 @@
-import {createClient} from '@supabase/supabase-js';
+import {createClient,type User} from '@supabase/supabase-js';
 import {mountDashboard} from './portal-dashboard';
 import {drawTransportMap,placeName} from './marketplace-map';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
@@ -8,7 +8,7 @@ export type Field = {name:string; label:string; type?:string; min?:number; max?:
 
 export async function mountPortal(root:HTMLElement) {
  const {configuration,labels,links}=JSON.parse(root.dataset.init!) as {
-  configuration:{url:string;key:string;google:boolean;partner?:boolean;onboarding?:boolean;quickDeal?:boolean};
+  configuration:{url:string;key:string;google:boolean;manager?:boolean;partner?:boolean;onboarding?:boolean;quickDeal?:boolean};
   labels:Record<string,string>;
   links:Record<string,string>;
  };
@@ -113,8 +113,15 @@ export async function mountPortal(root:HTMLElement) {
  const password:Field={name:'password',label:labels.password,type:'password',autocomplete:'current-password'};
  const strongPassword={...password,min:12,max:72,autocomplete:'new-password'};
  const auth=client.auth;
- const afterSignIn=(metadata?:Record<string,unknown>)=>
-  configuration.partner && metadata?.dz_signup_intent==='carrier' ? 'account' : 'customer';
+ const approvedRole=(userId:string,role:'admin'|'partner')=>
+  client.from('user_roles').select('id').eq('user_id',userId).eq('role',role).eq('approved',true).maybeSingle();
+ async function afterSignIn(user:User|null|undefined) {
+  if(configuration.manager && user?.email_confirmed_at) {
+   const {data}=await approvedRole(user.id,'admin');
+   if(data?.id) return 'manager';
+  }
+  return configuration.partner && user?.user_metadata.dz_signup_intent==='carrier' ? 'account' : 'customer';
+ }
  const authLink=(target:string,caption:string)=>{
   const link=el('a',caption);
   link.href=links[target];
@@ -230,12 +237,12 @@ export async function mountPortal(root:HTMLElement) {
      if(recovering) {
       sessionStorage.setItem('dz-recovery',data.session.user.id);
       move('reset');
-     } else move(afterSignIn(data.session.user.user_metadata));
+     } else move(await afterSignIn(data.session.user));
      return;
     }
    } else if(code && page==='callback') {
     const {data,error}=await auth.exchangeCodeForSession(code);
-    if(!error) {move(afterSignIn(data.session?.user.user_metadata));return;}
+    if(!error) {move(await afterSignIn(data.session?.user));return;}
    }
    show(recovering ? labels.recoveryLinkUnavailable : query.size || fragment.size ? labels.linkUnavailable : labels.verifyHelp);
    if(recovering) body.append(authLink('forgot',labels.forgot));
@@ -246,7 +253,7 @@ export async function mountPortal(root:HTMLElement) {
    form(body,[email,password],labels.login,async values=>{
     const {data,error}=await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')});
     ensure({error});
-    move(afterSignIn(data.user?.user_metadata));
+    move(await afterSignIn(data.user));
    });
    body.append(authLink('verify',labels.resendConfirmation));
    googleButton();
@@ -386,6 +393,10 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    });
   } else if(page==='account') {
+   if(configuration.manager) {
+    const {data}=await approvedRole(user.id,'admin');
+    if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
+   }
    const profile=unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle());
    body.append(el('p',user.email));
    form(body,[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name}],labels.save,async values=>{
@@ -466,7 +477,7 @@ export async function mountPortal(root:HTMLElement) {
    }
   } else {
    if(page==='manager') {
-    const role=unwrap(await client.from('user_roles').select('id').eq('user_id',user.id).eq('role','admin').eq('approved',true).maybeSingle());
+    const role=unwrap(await approvedRole(user.id,'admin'));
     if(!role?.id) {show(labels.accessDenied);return;}
     const assurance=unwrap(await auth.mfa.getAuthenticatorAssuranceLevel());
     if(assurance?.currentLevel!=='aal2') {
@@ -481,7 +492,7 @@ export async function mountPortal(root:HTMLElement) {
     }
    }
    if(page==='carrier') {
-    const role=unwrap(await client.from('user_roles').select('id').eq('user_id',user.id).eq('role','partner').eq('approved',true).maybeSingle());
+    const role=unwrap(await approvedRole(user.id,'partner'));
     if(!role?.id) {
      show(labels.accessDenied);
      body.append(authLink('account',labels.account));

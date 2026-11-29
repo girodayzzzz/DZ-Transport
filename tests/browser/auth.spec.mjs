@@ -31,11 +31,11 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,assurance='aal2'}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,assurance='aal2'}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
- const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner},labels:dictionary,links:paths});
+ const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager},labels:dictionary,links:paths});
  let profile=null;
  let requestedDeal=false;
  let confirmed=false;
@@ -62,7 +62,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(relative.endsWith('/')) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
    const body=file.replace(/(data-portal="[a-z-]+")([^>]*>)/,
-    '$1 data-init="'+escaped+'"$2<p role="status" data-portal-status></p><div data-portal-body></div>');
+    '$1 data-init="'+escaped+'"$2<nav data-account-navigation></nav><p role="status" data-portal-status></p><div data-portal-body></div>');
    return route.fulfill({body,contentType:'text/html'});
   }
   return route.fulfill({body:file,contentType:relative.endsWith('.css')?'text/css':'text/javascript'});
@@ -467,7 +467,7 @@ test('confirmation works in a new browser context and invalid links offer generi
 });
 
 test('signed-out account and ordinary signed-in roles cannot load protected panels',async({page})=>{
- const {calls,open}=await setup(page);
+ const {calls,open}=await setup(page,{manager:true});
  await open('account');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.authRequired);
  expect(calls.some(call=>call.path.startsWith('/rest/v1/'))).toBe(false);
@@ -476,11 +476,27 @@ test('signed-out account and ordinary signed-in roles cannot load protected pane
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
+ await open('account');
+ await expect(page.getByText(user.email,{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveCount(0);
  for(const panel of ['manager','carrier']){
   await open(panel);
   await expect(page.locator('[data-portal-status]')).toHaveText(labels.accessDenied);
   await expect(page.locator('#assignments, #overview')).toHaveCount(0);
  }
+});
+
+test('ordinary sign-in routes an approved admin to management and requires MFA',async({page})=>{
+ const {open}=await setup(page,{manager:true,v7:true,assurance:'aal1'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.manager);
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.mfaRequired);
+ await expect(page.locator('#overview')).toHaveCount(0);
+ await open('account');
+ await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveAttribute('href',links.manager);
 });
 
 for(const assurance of ['aal1','aal2']) {
@@ -491,8 +507,7 @@ for(const assurance of ['aal1','aal2']) {
   await page.getByLabel(labels.email,{exact:true}).fill(user.email);
   await page.getByLabel(labels.password,{exact:true}).fill(secret);
   await page.getByRole('button',{name:labels.login,exact:true}).click();
-  await expect(page).toHaveURL(origin+links.customer);
-  await open('manager');
+  await expect(page).toHaveURL(origin+links.manager);
   if(assurance==='aal1') {
    await expect(page.locator('[data-portal-status]')).toHaveText(labels.mfaRequired);
    await expect(page.locator('#overview')).toHaveCount(0);
