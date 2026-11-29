@@ -31,7 +31,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,lang='en',v7=false,v8=false,booking=false,billing=null,assurance='aal2'}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,assurance='aal2'}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
@@ -90,6 +90,16 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(url.pathname==='/rest/v1/user_roles') return respond(v7 || (quickDeal && url.searchParams.get('role')==='eq.partner') ? {id:'approved-role'} : null);
   if(v7) {
    const fixtures={
+    booking_commission_preview:5000,
+    marketplace_loads:marketplace?[
+     {load_id:loadId,category:'cargo',origin_country:'SI',destination_country:'DE',test_data:false,bid_status:null},
+     {load_id:chatId,category:'pallet',origin_country:'AT',destination_country:'SI',test_data:false,bid_status:'sent'}
+    ]:[],
+    marketplace_customer_offers:marketplace?[{
+     id:loadId,inquiry_id:loadId,reference:loadReference,carrier:'Marketplace Carrier',amount_minor:50000,
+     currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Monday',
+     conditions:'Fixture terms',valid_until:'2026-12-31',status:'sent',actionable:true
+    }]:[],
     public_load:[{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,can_ask:false}],
     public_load_questions:[{question:'Synthetic public question',answer:'Synthetic public answer'}],
     list_load_questions:[],load_publication:null,
@@ -122,6 +132,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      transport_status:'scheduled',created_at:'2026-11-26T12:00:00Z',history:[],claim:null};
     return respond(loadId);
    }
+   if(['decide_marketplace_offer','submit_marketplace_offer'].includes(key)) return route.fulfill({status:204,headers});
    if(key==='send_transport_message') return route.fulfill({status:204,headers});
   }
   if(quickDeal && url.pathname==='/rest/v1/partner_applications') return respond([{id:'application',state:'approved'}]);
@@ -168,6 +179,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   }
   if(url.pathname==='/auth/v1/user') return respond({...user,factors:[]});
   if(url.pathname==='/auth/v1/logout') return route.fulfill({status:204,headers});
+  if(url.pathname.endsWith('/marketplace_loads') || url.pathname.endsWith('/marketplace_customer_offers')) return respond([]);
   if(url.pathname.startsWith('/rest/v1/')) return respond([]);
   return respond({},404);
  });
@@ -491,3 +503,50 @@ for(const assurance of ['aal1','aal2']) {
   }
  });
 }
+
+test('carrier can filter published transports and highlight the pickup and delivery map',async({page})=>{
+ const {calls,open}=await setup(page,{v7:true,marketplace:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('carrier');
+ const board=page.locator('#marketplaceLoads');
+ await expect(board.getByRole('img',{name:labels.marketplaceMap})).toBeVisible();
+ await expect(board.getByRole('heading',{name:'Slovenia → Germany'})).toBeVisible();
+ await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeVisible();
+ await board.getByRole('combobox',{name:new RegExp(labels.pickupPoint)}).selectOption('SI');
+ await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeHidden();
+ await board.getByRole('button',{name:labels.mapSelectRoute,exact:true}).click();
+ await expect(board.getByRole('button',{name:labels.mapOverview,exact:true})).toBeVisible();
+ const offer=board.locator('.transport-card').filter({hasText:'Slovenia → Germany'});
+ await offer.locator('summary').filter({hasText:labels.submit}).click();
+ await offer.locator('[name="p_amount"]').fill('50000');
+ await expect(offer.getByText(/EUR|€/).filter({hasText:'500'})).toBeVisible();
+ await offer.locator('[name="p_vat"]').fill('VAT included');
+ await offer.locator('[name="p_valid"]').fill('2027-12-31');
+ await offer.locator('[name="schedule"]').fill('Monday');
+ await offer.locator('[name="conditions"]').fill('Transport conditions');
+ await offer.locator('[name="insuranceType"]').selectOption('cargo_policy');
+ const pdf=Buffer.from('%PDF-fixture');
+ await offer.locator('[name="insurance"]').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf});
+ await offer.locator('input[type=checkbox]').check();
+ await offer.getByRole('button',{name:labels.submit,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
+  .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+});
+
+test('customer can decline a directly submitted carrier offer',async({page})=>{
+ const {calls,open}=await setup(page,{v7:true,marketplace:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ const offers=page.locator('#marketplaceOffers');
+ await expect(offers.getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
+ await expect(offers.getByText('Pickup fixture')).toBeVisible();
+ await offers.locator('summary').filter({hasText:labels.marketplaceReject}).click();
+ await offers.getByRole('button',{name:labels.marketplaceReject,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:loadId,p_accept:false});
+});

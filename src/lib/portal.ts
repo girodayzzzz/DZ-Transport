@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {mountDashboard} from './portal-dashboard';
+import {drawTransportMap,placeName} from './marketplace-map';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
 
 export type Field = {name:string; label:string; type?:string; min?:number; max?:number; step?:number; value?:string;
@@ -143,6 +144,24 @@ export async function mountPortal(root:HTMLElement) {
 
  try {
   show('');
+  if(page==='publicProfile') {
+   const id=new URLSearchParams(location.search).get('id');
+   if(!id || !/^[a-f0-9-]{36}$/i.test(id)) {show(labels.publicProfileUnavailable);return;}
+   for(const anchor of document.querySelectorAll<HTMLAnchorElement>('a[data-language]')) {
+    const destination=new URL(anchor.href);
+    destination.searchParams.set('id',id);
+    anchor.href=destination.href;
+   }
+   const profile=unwrap(await client.rpc('marketplace_public_profile',{p_profile:id}));
+   if(!profile?.name) {show(labels.publicProfileUnavailable);return;}
+   const card=el('article');
+   card.className='transport-card';
+   card.append(el('h2',profile.name),el('p',profile.carrier?labels.publicProfileCarrier:labels.publicProfileCustomer),
+    el('p',labels.completedCustomer+' · '+profile.completed_customer));
+   if(profile.carrier) card.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
+   body.append(card);
+   return;
+  }
   if(page==='load') {
    const id=new URLSearchParams(location.search).get('id');
    if(!id || !/^[a-f0-9-]{36}$/i.test(id)) {show(labels.loadUnavailable);return;}
@@ -154,7 +173,24 @@ export async function mountPortal(root:HTMLElement) {
    const load=unwrap(await client.rpc('public_load',{p_load:id}))[0];
    if(!load) {show(labels.loadUnavailable);return;}
    const countries=new Intl.DisplayNames([document.documentElement.lang],{type:'region'});
-   body.append(el('p',[labels[load.category] ?? load.category,countries.of(load.origin_country),countries.of(load.destination_country)].join(' · ')));
+   const publication=await client.rpc('marketplace_public_route',{p_load:id});
+   const route={origin:String(load.origin_country),destination:String(load.destination_country),
+    pickup:publication.data?.pickup_place,delivery:publication.data?.delivery_place};
+   const pickup=labels.pickupPoint+' '+[placeName(route.pickup),countries.of(route.origin)].filter(Boolean).join(', ');
+   const delivery=labels.deliveryPoint+' '+[placeName(route.delivery),countries.of(route.destination)].filter(Boolean).join(', ');
+   const map=el('canvas');
+   map.width=800;
+   map.height=500;
+   map.className='marketplace-map';
+   map.setAttribute('role','img');
+   map.setAttribute('aria-label',pickup+' · '+delivery);
+   drawTransportMap(map,[],route);
+   body.append(el('p',labels[load.category] ?? load.category),el('p',pickup+' · '+delivery),map,el('p',labels.marketplaceMapHelp));
+   if(publication.data?.profile && links.publicProfile) {
+    const profile=el('a',labels.publicProfile);
+    profile.href=links.publicProfile+'?id='+publication.data.profile;
+    body.append(profile);
+   }
    if(load.test_data) body.append(el('p',labels.testListing));
    const list=el('section');
    list.append(el('h2',labels.questions));
@@ -379,6 +415,27 @@ export async function mountPortal(root:HTMLElement) {
     } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier));
     else body.append(el('p',labels.application+' · '+(labels[application.state] ?? application.state)));
    }
+   const publicProfile=await client.rpc('my_marketplace_profile');
+   if(!publicProfile.error && links.publicProfile) {
+    const record=publicProfile.data;
+    const section=el('section');
+    section.append(el('h2',labels.publicProfile),el('p',labels.publicProfileHelp));
+    const formProfile=form(section,[
+     {name:'publicName',label:labels.publicProfileName,max:60,optional:true,value:record?.name},
+     {name:'publicVisible',label:labels.publicProfileEnable,type:'checkbox',optional:true}
+    ],labels.save,async values=>{
+     ensure(await client.rpc('save_marketplace_profile',{p_name:value(values,'publicName'),p_visible:values.has('publicVisible')}));
+     move('account');
+    });
+    const visible=formProfile.querySelector<HTMLInputElement>('[name=publicVisible]');
+    if(visible) visible.checked=record?.visible===true;
+    if(record?.visible) {
+     const profile=el('a',labels.publicProfile);
+     profile.href=links.publicProfile+'?id='+record.id;
+     section.append(profile);
+    }
+    body.append(section);
+   }
    const factors=unwrap(await auth.mfa.listFactors());
    if(factors && !factors.totp.length) {
     const enrollment=form(body,[],labels.mfa,async ()=>{
@@ -431,7 +488,7 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    }
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
   }
  } catch {
   show(labels.error);
