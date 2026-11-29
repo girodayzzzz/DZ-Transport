@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {mountDashboard} from './portal-dashboard';
+import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
 
 export type Field = {name:string; label:string; type?:string; min?:number; max?:number; step?:number; value?:string;
  options?:[string,string][]; autocomplete?:string; optional?:boolean};
@@ -65,7 +66,7 @@ export async function mountPortal(root:HTMLElement) {
     group.className='auth-password';
     const control=el('div');
     control.className='auth-password-control';
-    input.id='auth-password';
+    input.id='auth-'+field.name;
     label.htmlFor=input.id;
     const toggle=el('button',labels.showPassword);
     toggle.type='button';
@@ -110,6 +111,8 @@ export async function mountPortal(root:HTMLElement) {
  const password:Field={name:'password',label:labels.password,type:'password',autocomplete:'current-password'};
  const strongPassword={...password,min:12,max:72,autocomplete:'new-password'};
  const auth=client.auth;
+ const afterSignIn=(metadata?:Record<string,unknown>)=>
+  configuration.partner && metadata?.dz_signup_intent==='carrier' ? 'account' : 'customer';
  const authLink=(target:string,caption:string)=>{
   const link=el('a',caption);
   link.href=links[target];
@@ -190,12 +193,12 @@ export async function mountPortal(root:HTMLElement) {
      if(recovering) {
       sessionStorage.setItem('dz-recovery',data.session.user.id);
       move('reset');
-     } else move('customer');
+     } else move(afterSignIn(data.session.user.user_metadata));
      return;
     }
    } else if(code && page==='callback') {
-    const {error}=await auth.exchangeCodeForSession(code);
-    if(!error) {move('customer');return;}
+    const {data,error}=await auth.exchangeCodeForSession(code);
+    if(!error) {move(afterSignIn(data.session?.user.user_metadata));return;}
    }
    show(recovering ? labels.recoveryLinkUnavailable : query.size || fragment.size ? labels.linkUnavailable : labels.verifyHelp);
    if(recovering) body.append(authLink('forgot',labels.forgot));
@@ -204,8 +207,8 @@ export async function mountPortal(root:HTMLElement) {
   }
   if(page==='login') {
    form(body,[email,password],labels.login,async values=>{
-    ensure(await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')}));
-    move('customer');
+    const result=unwrap(await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')}));
+    move(afterSignIn(result.user?.user_metadata));
    });
    body.append(authLink('verify',labels.resendConfirmation));
    googleButton();
@@ -213,16 +216,62 @@ export async function mountPortal(root:HTMLElement) {
   }
   if(page==='register') {
    body.append(el('p',labels.passwordHint));
-   form(body,[email,strongPassword],labels.register,async values=>{
+   const language=document.documentElement.lang;
+   const dictionary=billingCopy(['sl','en','de'].indexOf(language));
+   const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
+   const role:Field={name:'signup_intent',label:labels.registrationRole,options:[
+    ['customer',labels.registerCustomer],['carrier',labels.registerCarrier]
+   ]};
+   const plan:Field={name:'preferred_plan',label:labels.preferredPlan,options:carrierPlans.map(([id,amount,commission])=>
+    [id,[labels[id] ?? id,currency.format(amount)+' '+dictionary.billingMonth,commission+' % '+dictionary.billingCommission].join(' · ')])};
+   const formFields=[...(configuration.partner ? [role,plan] : []),email,strongPassword,
+    {...strongPassword,name:'password_confirm',label:labels.confirmPassword}];
+   const signup=form(body,formFields,labels.register,async values=>{
+    const chosenPassword=value(values,'password');
+    if(chosenPassword!==value(values,'password_confirm')) return;
+    const carrier=configuration.partner && value(values,'signup_intent')==='carrier';
     const result=unwrap(await auth.signUp({
-     email:value(values,'email'),password:value(values,'password'),
-     options:{emailRedirectTo:absolute(links.verify)}
+     email:value(values,'email').trim(),password:chosenPassword,
+     options:{emailRedirectTo:absolute(links.verify),data:{
+      dz_signup_intent:carrier ? 'carrier' : 'customer',
+      ...(carrier ? {dz_preferred_plan:preferredCarrierPlan(value(values,'preferred_plan')) ?? 'free'} : {})
+     }}
     }));
     if(result.session) ensure(await auth.signOut());
     show(labels.registrationNext);
     body.replaceChildren();
-    resendConfirmation(value(values,'email'));
+    resendConfirmation(value(values,'email').trim());
    });
+   const passwordInput=signup.querySelector<HTMLInputElement>('[name=password]')!;
+   const confirmation=signup.querySelector<HTMLInputElement>('[name=password_confirm]')!;
+   const mismatch=el('p');
+   mismatch.id='signup-password-mismatch';
+   mismatch.className='signup-error';
+   mismatch.setAttribute('aria-live','polite');
+   confirmation.setAttribute('aria-describedby',mismatch.id);
+   confirmation.closest('.auth-password')?.after(mismatch);
+   const validatePassword=()=>{
+    const differs=confirmation.value!=='' && passwordInput.value!==confirmation.value;
+    confirmation.setCustomValidity(differs ? labels.passwordMismatch : '');
+    mismatch.textContent=differs ? labels.passwordMismatch : '';
+   };
+   signup.addEventListener('input',validatePassword);
+   if(configuration.partner) {
+    const intent=signup.querySelector<HTMLSelectElement>('[name=signup_intent]')!;
+    const choice=signup.querySelector<HTMLSelectElement>('[name=preferred_plan]')!;
+    const help=el('p',labels.preferredPlanHelp);
+    help.id='signup-plan-help';
+    choice.setAttribute('aria-describedby',help.id);
+    choice.closest('label')?.after(help);
+    const renderPlan=()=>{
+     const carrier=intent.value==='carrier';
+     choice.disabled=!carrier;
+     choice.closest('label')?.toggleAttribute('hidden',!carrier);
+     help.hidden=!carrier;
+    };
+    intent.addEventListener('change',renderPlan);
+    renderPlan();
+   }
    body.append(authLink('verify',labels.resendConfirmation));
    googleButton();
    return;
@@ -308,6 +357,10 @@ export async function mountPortal(root:HTMLElement) {
     move('account');
    });
    if(configuration.partner) {
+    const preferred=preferredCarrierPlan(user.user_metadata?.dz_preferred_plan);
+    if(user.user_metadata?.dz_signup_intent==='carrier' && preferred) {
+     body.append(el('p',labels.preferredPlan+' · '+(labels[preferred] ?? preferred)));
+    }
     const application=unwrap(await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle());
     if(!application?.state) {
      const section=el('section');
@@ -321,7 +374,8 @@ export async function mountPortal(root:HTMLElement) {
       move('account');
      });
      body.append(section);
-    } else if(application.state!=='approved') body.append(el('p',labels.application+' · '+(labels[application.state] ?? application.state)));
+    } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier));
+    else body.append(el('p',labels.application+' · '+(labels[application.state] ?? application.state)));
    }
    const factors=unwrap(await auth.mfa.listFactors());
    if(factors && !factors.totp.length) {
@@ -375,7 +429,7 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    }
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
   }
  } catch {
   show(labels.error);

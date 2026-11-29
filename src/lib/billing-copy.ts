@@ -1,3 +1,11 @@
+export const carrierPlans = [
+ ['free',0,10], ['basic',19,7], ['pro',49.9,5]
+] as const;
+export type CarrierPlan = typeof carrierPlans[number][0];
+
+export function preferredCarrierPlan(value:unknown):CarrierPlan | undefined {
+ return carrierPlans.find(([plan])=>plan===value)?.[0];
+}
 const copy: Record<string,[string,string,string]> = {
  billingPlans:['Naročnina prevoznika','Carrier subscription','Abonnement für Transportunternehmen'],
  buy:['Naroči paket','Subscribe to','Tarif buchen'],

@@ -134,6 +134,47 @@ const navigation=page==='account' ? ['customer','carrier','manager','deletion','
   font-weight:700;
  }
  .auth-password-control button:hover {background:var(--muted)}
+ .signup-error {color:#942918;font-weight:650}
+ .portal .dashboard-sections-ready > article {
+  border:1px solid var(--line);
+  border-radius:1rem;
+  background:var(--paper);
+  padding:clamp(1rem, 3vw, 1.6rem);
+  box-shadow:0 4px 20px #1026410c;
+  min-width:0;
+  scroll-margin-top:1rem;
+ }
+ .dashboard-sections-ready > article > h2 {font-size:clamp(1.35rem, 3vw, 2.1rem)}
+ .dashboard-sections-ready > article > .portal-table thead {background:var(--muted)}
+ .dashboard-sections-ready > .dashboard-sections {
+  padding:.75rem;
+  background:var(--muted);
+  border-radius:.75rem;
+ }
+ .dashboard-sections a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  padding:.35rem .7rem;
+  color:var(--navy);
+  font-weight:650;
+ }
+ .dashboard-counts {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 8rem),1fr));
+  gap:.65rem;
+  margin:0 0 1rem;
+ }
+ .dashboard-counts > div {background:var(--muted);border-radius:.6rem;padding:.7rem .85rem}
+ .dashboard-counts dt {color:var(--quiet);font-size:.87rem;font-weight:650}
+ .dashboard-counts dd {color:var(--navy);font-size:1.6rem;font-weight:800;margin:0}
+ .transport-cards {display:grid;gap:.75rem;padding:0;margin:.75rem 0 0;list-style:none}
+ .transport-card {min-width:0;padding:1rem;border:1px solid var(--line);border-inline-start:3px solid var(--orange);border-radius:.65rem;overflow-wrap:anywhere}
+ .transport-card h3 {font-size:1.15rem;margin-bottom:.5rem}
+ .transport-card dl {display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin:.55rem 0}
+ .transport-card dt {color:var(--quiet);font-size:.85rem}
+ .transport-card dd {margin:0;font-weight:650}
+ .transport-status {width:fit-content;background:var(--muted);border-radius:.35rem;padding:.12rem .5rem;font-size:.85rem;font-weight:650}
  .auth-photo {display:none}
  @media (min-width: 850px) {
   .auth-shell {width:min(100%, 57rem);grid-template-columns:minmax(0, 1fr) minmax(0, .85fr)}
