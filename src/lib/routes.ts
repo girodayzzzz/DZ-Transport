@@ -38,6 +38,7 @@ export const slugs = {
   carrier:['portal-prevozniki','partner-portal','partnerportal'],
   manager:['upravljanje','transport-manager','transport-manager'],
   load:['tovor','load','fracht'],
+  publicProfile:['profil','profile','profil'],
   missing:['404','404','404']
 };
 export type Page = keyof typeof slugs;
