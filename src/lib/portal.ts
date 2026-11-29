@@ -60,6 +60,26 @@ export async function mountPortal(root:HTMLElement) {
    input.name=field.name;
    input.required=!field.optional;
    if(field.value!==undefined) input.value=field.value;
+   if((page==='login' || page==='register') && input instanceof HTMLInputElement && input.type==='password') {
+    const group=el('div');
+    group.className='auth-password';
+    const control=el('div');
+    control.className='auth-password-control';
+    input.id='auth-password';
+    label.htmlFor=input.id;
+    const toggle=el('button',labels.showPassword);
+    toggle.type='button';
+    toggle.setAttribute('aria-controls',input.id);
+    toggle.addEventListener('click',()=>{
+     const showPassword=input.type==='password';
+     input.type=showPassword ? 'text' : 'password';
+     toggle.textContent=showPassword ? labels.hidePassword : labels.showPassword;
+    });
+    control.append(input,toggle);
+    group.append(label,control);
+    node.append(group);
+    continue;
+   }
    if (field.type==='checkbox') label.classList.add('portal-checkbox');
    label.append(input);
    node.append(label);
