@@ -393,6 +393,10 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    });
   } else if(page==='account') {
+   if(configuration.manager) {
+    const {data}=await approvedRole(user.id,'admin');
+    if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
+   }
    const profile=unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle());
    body.append(el('p',user.email));
    form(body,[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name}],labels.save,async values=>{

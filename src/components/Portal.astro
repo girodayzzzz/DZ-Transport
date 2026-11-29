@@ -10,7 +10,7 @@ const active=configuration && (page!=='manager' || configuration.manager) && (pa
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels}).map(([key,values])=>[key,localized(lang,values)]));
 const links=Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)]));
 const authPage=page==='login' || page==='register';
-const navigation=page==='account' ? ['customer','carrier','manager','deletion','logout'] : ['customer','account','logout'];
+const navigation=page==='account' ? ['customer','carrier','deletion','logout'] : ['customer','account','logout'];
 ---
 <Layout {lang} {page}>
  {!authPage && <section class="page-hero"><div class="wrap"><h1>{labels[page]}</h1></div></section>}
@@ -34,9 +34,9 @@ const navigation=page==='account' ? ['customer','carrier','manager','deletion','
    </div>
    <div class="auth-photo" aria-hidden="true" style={`--auth-photo: url(${asset('images/cargo-800.webp')})`}></div>
   </div> : active ? <div class="portal-grid">
-   <nav class="portal-links" aria-label={labels.account}>
+   <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {page!=='logout' && <a href={links.login}>{labels.login}</a>}
-    {navigation.filter(key=>(key!=='manager' || configuration.manager) && (key!=='carrier' || configuration.partner)).map(key=><a href={links[key]}>{labels[key]}</a>)}
+    {navigation.filter(key=>key!=='carrier' || configuration.partner).map(key=><a href={links[key]}>{labels[key]}</a>)}
     <a href={url(lang,'contact')}>{labels.support}</a>
    </nav>
    <div class="portal-content">

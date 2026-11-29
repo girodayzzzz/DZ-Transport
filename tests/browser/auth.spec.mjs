@@ -62,7 +62,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(relative.endsWith('/')) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
    const body=file.replace(/(data-portal="[a-z-]+")([^>]*>)/,
-    '$1 data-init="'+escaped+'"$2<p role="status" data-portal-status></p><div data-portal-body></div>');
+    '$1 data-init="'+escaped+'"$2<nav data-account-navigation></nav><p role="status" data-portal-status></p><div data-portal-body></div>');
    return route.fulfill({body,contentType:'text/html'});
   }
   return route.fulfill({body:file,contentType:relative.endsWith('.css')?'text/css':'text/javascript'});
@@ -476,6 +476,9 @@ test('signed-out account and ordinary signed-in roles cannot load protected pane
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
+ await open('account');
+ await expect(page.getByText(user.email,{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveCount(0);
  for(const panel of ['manager','carrier']){
   await open(panel);
   await expect(page.locator('[data-portal-status]')).toHaveText(labels.accessDenied);
@@ -492,6 +495,8 @@ test('ordinary sign-in routes an approved admin to management and requires MFA',
  await expect(page).toHaveURL(origin+links.manager);
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.mfaRequired);
  await expect(page.locator('#overview')).toHaveCount(0);
+ await open('account');
+ await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveAttribute('href',links.manager);
 });
 
 for(const assurance of ['aal1','aal2']) {
