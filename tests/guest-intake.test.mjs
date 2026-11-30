@@ -52,17 +52,25 @@ test('guest endpoint requires approved origin, Turnstile and a confirmed databas
  let outcome='invalid';
  let databaseCalls=0;
  t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.equal(options.redirect,'manual');
+  if(url.includes('siteverify') && outcome==='challengeRedirect') return new Response(null,{status:302,headers:{Location:'https://invalid.example'}});
   if(url.includes('siteverify')) return Response.json({success:outcome!=='invalid',hostname:new URL(origin).hostname,action:'guest-inquiry'});
   databaseCalls++;
   const payload=JSON.parse(options.body);
   assert.match(payload.p_network,/^[0-9a-f]{64}$/);
   assert.equal(payload.p_payload.turnstileToken,undefined);
+  if(outcome==='databaseRedirect') return new Response(null,{status:302,headers:{Location:'https://invalid.example'}});
   if(outcome==='failure') return Response.json({code:'P0002'},{status:400});
   if(outcome==='missingReceipt') return Response.json(null);
   return Response.json('12345678-1234-1234-1234-123456789abc');
  });
  assert.equal((await onRequest({request:request(),env})).status,403);
  assert.equal(databaseCalls,0);
+ outcome='challengeRedirect';
+ assert.equal((await onRequest({request:request(),env})).status,503);
+ assert.equal(databaseCalls,0);
+ outcome='databaseRedirect';
+ assert.equal((await onRequest({request:request(),env})).status,503);
  outcome='failure';
  assert.equal((await onRequest({request:request(),env})).status,429);
  outcome='missingReceipt';
@@ -98,6 +106,7 @@ test('guest partner handler validates the public form and uses the partner Turns
  let action='guest-inquiry';
  let databaseCalls=0;
  t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(options.redirect,'manual');
   if(url.includes('siteverify')) return Response.json({success:true,hostname:new URL(origin).hostname,action});
   databaseCalls++;
   assert.match(url,/ingest_guest_partner$/);
