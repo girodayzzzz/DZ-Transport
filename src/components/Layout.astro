@@ -2,6 +2,8 @@
 import '../styles/site.css';
 import company from '../../config/site.json';
 import {interactive,isPilot,isProduction,legalPages} from '../lib/site-config.mjs';
+import {portalConfiguration} from '../lib/portal-config.mjs';
+import {portalTitles} from '../lib/portal-copy';
 import {titles,intro,t,faq} from '../lib/content';
 import {asset,absolute,isPortal,enabledLanguages,defaultLanguage,url,services,type Page,type Lang} from '../lib/routes';
 const {page,lang} = Astro.props as {page:Page,lang:Lang};
@@ -32,7 +34,7 @@ const navGroups=[
 ];
 const footerGroups=[['services','vehicle','pallet','cargo','moving','express','special'],['process','business','partners','faq','about','contact'],['privacy','terms','cookies']] as Page[][];
 const preview=!isProduction;
-const portalEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL === 'true';
+const authConfiguration=portalConfiguration(import.meta.env,interactive,isPilot);
 const authEntry=page==='login' || page==='register';
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)
  && !isPortal(page) && !['inquiry','partners','confirmation','missing'].includes(page) ? company.analytics.cloudflareToken : '';
@@ -70,17 +72,19 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
 <body>
  <a class="skip" href="#main">{t(lang,['Preskoči na vsebino','Skip to content','Zum Inhalt springen'])}</a>
  {isPilot ? <p class="preview-status">{t(lang,['Zaprt pilot · samo testni podatki','Closed pilot · synthetic data only','Geschlossener Pilot · nur Testdaten'])}</p> : preview && <p class="preview-status">{t(lang,['Predogled · oddaja obrazcev je izključena','Preview · form submission is disabled','Vorschau · Formularversand ist deaktiviert'])}</p>}
- <header class="header">
+ <header class="header" data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
   <div class="topline"><div class="wrap"><span>{t(lang,['Slovenija in Evropa','Slovenia and Europe','Slowenien und Europa'])}</span>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div></div>
   <div class="wrap header-row">
    <a class="brand" href={url(lang,'home')}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><span>DZ <strong>TRANSPORT</strong></span></a>
    <nav id="mobile-nav" class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
     <a href={url(lang,'home')} aria-current={page==='home'?'page':undefined}>{home}</a>
     {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.pages.map(item=><a href={url(lang,item)} aria-current={page===item?'page':undefined}>{t(lang,titles[item])}</a>)}</div></details>)}
-    {preview && !portalEnabled && !authEntry && <a href={url(lang,'login')}>{t(lang,titles.login)}</a>}
+    {(!authEntry || authConfiguration) && <a data-auth-show="guest" href={url(lang,'login')} aria-current={page==='login'?'page':undefined}>{t(lang,titles.login)}</a>}
+    <a hidden data-auth-show="account" href={url(lang,'account')} aria-current={page==='account'?'page':undefined}>{t(lang,['Moj račun','My account','Mein Konto'])}</a>
+    <a hidden data-auth-show="account" href={url(lang,'logout')} aria-current={page==='logout'?'page':undefined}>{t(lang,portalTitles.logout)}</a>
+    <a hidden data-auth-show="manager" href={url(lang,'manager')} aria-current={page==='manager'?'page':undefined}>{t(lang,['Upravljanje','Management','Verwaltung'])}</a>
    </nav>
    <div class="header-actions">
-    {portalEnabled && !authEntry && <a href={url(lang,'login')}>{t(lang,titles.login)}</a>}
     <details class="languages"><summary aria-label={t(lang,['Jezik','Language','Sprache'])}>{lang.toUpperCase()}</summary><div class="dropdown">
      {enabledLanguages.map(language=><a data-language={language} lang={language} hreflang={language} href={url(language,page)} aria-current={lang===language?'page':undefined}>{({sl:'Slovenščina',en:'English',de:'Deutsch'})[language]}</a>)}
     </div></details>
@@ -106,6 +110,8 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  </footer>
  {!authEntry && !['inquiry','partners'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
  <script>
+  const authNav=document.querySelector<HTMLElement>('[data-auth-nav]')?.dataset.authNav;
+  if(authNav) void import('../lib/auth-navigation').then(({mountAuthNavigation})=>mountAuthNavigation(JSON.parse(authNav)));
   const quick=document.querySelector('[data-quick]');
   const mobileQuote=document.querySelector('.mobile-quote');
   if (quick && mobileQuote) {

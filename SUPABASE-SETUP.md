@@ -55,3 +55,11 @@ Reuse the existing DZ Transport Supabase project, reference `hgnwrtqpjxhidzeemaq
    Revoke approval immediately if control of the account or factor is lost. Enable `PUBLIC_DZ_MANAGER=true` only after testing that AAL1 reads and writes are denied and AAL2 works. Keep `PUBLIC_DZ_PARTNER=false` for V4 launch until the required business verification controls are implemented and tested.
 
 14. Run [Security testing](SECURITY-TESTING.md), check the public HTTP responses, process one staging shipment through completion and exercise restoration procedures. Track the [free-tier limits](FREE-TIER-LIMITS.md) in the provider dashboards after activation.
+
+## Browser sign-in session
+
+The header and portals share one Supabase Auth client per page and one session per HTTPS origin. By default, the client only reads the shared browser record while its matching host-only session cookie exists. The cookie contains a random identifier with no credentials. It has no persistent expiration setting. Browser session restore can retain session cookies across a restart. Sign out to end the session explicitly. [Session cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#expiresdate).
+
+“Remember me for 7 days” is off by default. When selected, the app records a fixed deadline seven days from sign-in. It checks the deadline before the Supabase client can read the stored session, on page return, and with an expiry timer in open tabs. Token refresh and MFA preserve the original deadline. At expiry the app removes the browser session. This controls the browser login lifetime. Existing Supabase token, revocation and MFA policies continue to apply. Logout clears the shared browser session and updates open tabs on the same origin. Email confirmation and recovery links can still open on another device. PKCE and the password-reset marker stay tab-local.
+
+This change uses the existing portal environment variables and Supabase redirect allowlist. It requires no additional Cloudflare bindings, Supabase settings, or database migrations. Use a single canonical HTTPS origin for each deployment. Separate hostnames and browser profiles have separate sessions.

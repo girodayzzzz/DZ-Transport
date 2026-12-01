@@ -19,6 +19,7 @@ export const portalTitles = {
 
 export const portalCopy = {
  ...v7Copy,
+ remember: ['Zapomni si me 7 dni','Remember me for 7 days','7 Tage angemeldet bleiben'],
  quickDeals: ['Prevozi s fiksno ceno','Quick Deals','Transporte zum Festpreis'],
  quickDealHelp: ['Zahteva in rezervacija sta nezavezujoči. Dodelitev sledi po potrditvi pogodbe in pogojev.','Requests and reservations are non-binding. Assignment follows confirmation of the contract and eligibility.','Anfragen und Reservierungen sind unverbindlich. Die Zuweisung erfolgt nach Bestätigung des Vertrags und der Voraussetzungen.'],
  quickDealCreate: ['Pripravi prevoz s fiksno ceno','Draft a Quick Deal','Festpreisangebot entwerfen'],

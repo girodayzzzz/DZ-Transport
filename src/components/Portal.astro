@@ -35,8 +35,8 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
    <div class="auth-photo" aria-hidden="true" style={`--auth-photo: url(${asset('images/cargo-800.webp')})`}></div>
   </div> : active ? <div class="portal-grid">
    <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
-    {page!=='logout' && <a href={links.login}>{labels.login}</a>}
-    {navigation.filter(key=>key!=='carrier' || configuration.partner).map(key=><a href={links[key]}>{labels[key]}</a>)}
+    {page!=='logout' && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
+    {navigation.filter(key=>key!=='carrier' || configuration.partner).map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
     <a href={url(lang,'contact')}>{labels.support}</a>
    </nav>
    <div class="portal-content">
