@@ -31,7 +31,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,assurance='aal2'}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,requestRole='',assurance='aal2'}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
@@ -41,6 +41,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let confirmed=false;
  let signupMetadata={};
  let cancellation=null;
+ let requestCancelled=false;
  const calls=[];
  await page.route(site+'/**',async route=>{
   const url=new URL(route.request().url());
@@ -100,7 +101,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Monday',
      conditions:'Fixture terms',valid_until:'2026-12-31',status:'sent',actionable:true
     }]:[],
-    public_load:[{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,can_ask:false}],
+    marketplace_load_detail:{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,
+     state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier',
+     pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
+    marketplace_request_access:requestRole==='owner'?{
+     owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
+    }:null,
     public_load_questions:[{question:'Synthetic public question',answer:'Synthetic public answer'}],
     list_load_questions:[],load_publication:null,
     v8_available:v8,
@@ -132,7 +138,11 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      transport_status:'scheduled',created_at:'2026-11-26T12:00:00Z',history:[],claim:null};
     return respond(loadId);
    }
-   if(['decide_marketplace_offer','submit_marketplace_offer'].includes(key)) return route.fulfill({status:204,headers});
+   if(key==='cancel_marketplace_request') {
+    requestCancelled=true;
+    return route.fulfill({status:204,headers});
+   }
+   if(['decide_marketplace_offer','submit_marketplace_offer','ask_load_question'].includes(key)) return route.fulfill({status:204,headers});
    if(key==='send_transport_message') return route.fulfill({status:204,headers});
   }
   if(quickDeal && url.pathname==='/rest/v1/partner_applications') return respond([{id:'application',state:'approved'}]);
@@ -550,6 +560,44 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await offer.getByRole('button',{name:labels.submit,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+});
+
+test('a marketplace title is a keyboard link and the listing shows only the schematic route',async({page})=>{
+ const {open}=await setup(page,{v7:true,marketplace:true});
+ await page.setViewportSize({width:360,height:800});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('carrier');
+ const title=page.locator('#marketplaceLoads').getByRole('link',{name:'Slovenia → Germany'});
+ await title.focus();
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Slovenia → Germany'})).toBeVisible();
+ await expect(page.getByText('Synthetic pallets')).toBeVisible();
+ await expect(page.getByText(labels.requestScheme)).toBeVisible();
+ await expect(page.getByText('Secret Lane 42')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('the owner can compare offers and cancel from the private part of a request',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,requestRole:'owner'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('load','?id='+loadId);
+ await expect(page.locator('#marketplaceOffers').getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
+ await expect(page.getByText(/Secret Lane 42/)).toBeVisible();
+ await page.locator('#requestAddresses summary').getByText(labels.requestCancel,{exact:true}).click();
+ await page.getByRole('checkbox',{name:labels.requestCancelConfirm}).check();
+ await page.getByRole('button',{name:labels.requestCancel,exact:true}).click();
+ await expect(page.getByText(new RegExp(labels.cancelled))).toBeVisible();
+ await expect(page.getByRole('button',{name:labels.requestCancel,exact:true})).toHaveCount(0);
+ expect(calls.find(call=>call.path.endsWith('/cancel_marketplace_request'))?.data).toEqual({p_load:loadId});
 });
 
 test('customer can decline a directly submitted carrier offer',async({page})=>{

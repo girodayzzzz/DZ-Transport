@@ -181,6 +181,12 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
  .transport-card .button + a {display:inline-block;margin-inline-start:.65rem}
  .transport-cards {display:grid;gap:.75rem;padding:0;margin:.75rem 0 0;list-style:none}
  .transport-card {min-width:0;padding:1rem;border:1px solid var(--line);border-inline-start:3px solid var(--orange);border-radius:.65rem;overflow-wrap:anywhere}
+ .transport-card-link {cursor:pointer}
+ .transport-card-link h3 a:focus-visible {outline-offset:.25rem}
+ .request-detail {margin-bottom:1rem}
+ .request-detail dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+ .request-photos {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem;margin:.75rem 0}
+ .request-photos img {width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--line);border-radius:.5rem}
  .transport-card h3 {font-size:1.15rem;margin-bottom:.5rem}
  .transport-card dl {display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin:.55rem 0}
  .transport-card dt {color:var(--quiet);font-size:.85rem}
