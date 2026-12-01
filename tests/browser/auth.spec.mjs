@@ -1,5 +1,7 @@
-import {test,expect} from '@playwright/test';
-import {readFile} from 'node:fs/promises';
+import {test,expect,chromium} from '@playwright/test';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {portalCopy,portalTitles,statusLabels} from '../../src/lib/portal-copy.ts';
 import {paymentCopy} from '../../src/lib/v8-copy.ts';
 import {bookingCopy} from '../../src/lib/booking-copy.ts';
@@ -19,9 +21,9 @@ const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
- sl:{login:'prijava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',load:'tovor'},
+ sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',load:'tovor'},
  en:routes,
- de:{login:'anmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',load:'fracht'}
+ de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',load:'fracht'}
 };
 const loadId='77100000-0000-0000-0000-000000000001';
 const chatId='77100000-0000-0000-0000-000000000002';
@@ -31,9 +33,10 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,assurance='aal2'}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
+ paths.home=base+'/'+(lang==='sl'?'':lang+'/');
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager},labels:dictionary,links:paths});
  let profile=null;
@@ -41,6 +44,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let confirmed=false;
  let signupMetadata={};
  let cancellation=null;
+ let requestCancelled=false;
  const calls=[];
  await page.route(site+'/**',async route=>{
   const url=new URL(route.request().url());
@@ -56,12 +60,15 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return route.fulfill({status:202,json:{payment:orderId}});
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
-  if(!/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]+\/)$/.test(relative)) return route.fulfill({status:404});
-  const file=await readFile((pilotBuild || 'dist')+'/'+relative+(relative.endsWith('/')?'index.html':''),'utf8');
-  if(pilotBuild && relative.endsWith('/')) return route.fulfill({body:file,contentType:'text/html'});
-  if(relative.endsWith('/')) {
+  const html=!relative || relative.endsWith('/');
+  if(relative && !/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]*\/)$/.test(relative)) return route.fulfill({status:404});
+  const file=await readFile((pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
+  if(pilotBuild && html) return route.fulfill({body:file,contentType:'text/html'});
+  if(html) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
-   const body=file.replace(/(data-portal="[a-z-]+")([^>]*>)/,
+   const nav=JSON.stringify(JSON.parse(init).configuration).replaceAll('&','&amp;').replaceAll('"','&quot;');
+   const template=authNavigation?file.replace(/data-auth-nav(?:="")?(?=[\s>])/, 'data-auth-nav="'+nav+'"'):file;
+   const body=template.replace(/(data-portal="[a-z-]+")([^>]*>)/,
     '$1 data-init="'+escaped+'"$2<nav data-account-navigation></nav><p role="status" data-portal-status></p><div data-portal-body></div>');
    return route.fulfill({body,contentType:'text/html'});
   }
@@ -100,7 +107,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Monday',
      conditions:'Fixture terms',valid_until:'2026-12-31',status:'sent',actionable:true
     }]:[],
-    public_load:[{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,can_ask:false}],
+    marketplace_load_detail:{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,
+     state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier',
+     pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
+    marketplace_request_access:requestRole==='owner'?{
+     owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
+    }:null,
     public_load_questions:[{question:'Synthetic public question',answer:'Synthetic public answer'}],
     list_load_questions:[],load_publication:null,
     v8_available:v8,
@@ -132,7 +144,11 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      transport_status:'scheduled',created_at:'2026-11-26T12:00:00Z',history:[],claim:null};
     return respond(loadId);
    }
-   if(['decide_marketplace_offer','submit_marketplace_offer'].includes(key)) return route.fulfill({status:204,headers});
+   if(key==='cancel_marketplace_request') {
+    requestCancelled=true;
+    return route.fulfill({status:204,headers});
+   }
+   if(['decide_marketplace_offer','submit_marketplace_offer','ask_load_question'].includes(key)) return route.fulfill({status:204,headers});
    if(key==='send_transport_message') return route.fulfill({status:204,headers});
   }
   if(quickDeal && url.pathname==='/rest/v1/partner_applications') return respond([{id:'application',state:'approved'}]);
@@ -174,7 +190,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return respond(session);
   }
   if(url.pathname==='/auth/v1/token') {
-   return url.searchParams.get('grant_type')==='refresh_token'
+   return !allowRefresh && url.searchParams.get('grant_type')==='refresh_token'
     ? respond({message:'Refresh token invalid',error_code:'refresh_token_not_found'},400) : respond(session);
   }
   if(url.pathname==='/auth/v1/user') return respond({...user,factors:[]});
@@ -487,7 +503,7 @@ test('signed-out account and ordinary signed-in roles cannot load protected pane
 });
 
 test('ordinary sign-in routes an approved admin to management and requires MFA',async({page})=>{
- const {open}=await setup(page,{manager:true,v7:true,assurance:'aal1'});
+ const {open}=await setup(page,{manager:true,v7:true,assurance:'aal1',authNavigation:true});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -497,6 +513,8 @@ test('ordinary sign-in routes an approved admin to management and requires MFA',
  await expect(page.locator('#overview')).toHaveCount(0);
  await open('account');
  await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveAttribute('href',links.manager);
+ await open('home');
+ await expect(page.locator('header').getByRole('link',{name:'Management',exact:true})).toHaveAttribute('href',links.manager);
 });
 
 for(const assurance of ['aal1','aal2']) {
@@ -516,6 +534,9 @@ for(const assurance of ['aal1','aal2']) {
    await open('carrier');
    await expect(page.locator('#assignments')).toBeVisible();
   }
+  await open('home');
+  await expect(page.locator('header').getByRole('link',{name:'My account',exact:true})).toBeVisible();
+  await expect(page.locator('header').getByRole('link',{name:'Management',exact:true})).toBeVisible();
  });
 }
 
@@ -552,6 +573,44 @@ test('carrier can filter published transports and highlight the pickup and deliv
   .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
 });
 
+test('a marketplace title is a keyboard link and the listing shows only the schematic route',async({page})=>{
+ const {open}=await setup(page,{v7:true,marketplace:true});
+ await page.setViewportSize({width:360,height:800});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('carrier');
+ const title=page.locator('#marketplaceLoads').getByRole('link',{name:'Slovenia → Germany'});
+ await title.focus();
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Slovenia → Germany'})).toBeVisible();
+ await expect(page.getByText('Synthetic pallets')).toBeVisible();
+ await expect(page.getByText(labels.requestScheme)).toBeVisible();
+ await expect(page.getByText('Secret Lane 42')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('the owner can compare offers and cancel from the private part of a request',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,requestRole:'owner'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('load','?id='+loadId);
+ await expect(page.locator('#marketplaceOffers').getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
+ await expect(page.getByText(/Secret Lane 42/)).toBeVisible();
+ await page.locator('#requestAddresses summary').getByText(labels.requestCancel,{exact:true}).click();
+ await page.getByRole('checkbox',{name:labels.requestCancelConfirm}).check();
+ await page.getByRole('button',{name:labels.requestCancel,exact:true}).click();
+ await expect(page.getByText(new RegExp(labels.cancelled))).toBeVisible();
+ await expect(page.getByRole('button',{name:labels.requestCancel,exact:true})).toHaveCount(0);
+ expect(calls.find(call=>call.path.endsWith('/cancel_marketplace_request'))?.data).toEqual({p_load:loadId});
+});
+
 test('customer can decline a directly submitted carrier offer',async({page})=>{
  const {calls,open}=await setup(page,{v7:true,marketplace:true});
  await open('login');
@@ -565,3 +624,117 @@ test('customer can decline a directly submitted carrier offer',async({page})=>{
  await offers.getByRole('button',{name:labels.marketplaceReject,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:loadId,p_accept:false});
 });
+
+test('signing out in a second tab removes private information from an open request',async({page,context})=>{
+ const options={v7:true,marketplace:true,requestRole:'owner',authNavigation:true};
+ const {open}=await setup(page,options);
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('load','?id='+loadId);
+ await expect(page.getByText(/Secret Lane 42/)).toBeVisible();
+ const other=await context.newPage();
+ const tab=await setup(other,options);
+ await tab.open('logout');
+ await other.getByRole('button',{name:labels.logout,exact:true}).click();
+ await expect(page.getByText(/Secret Lane 42/)).toHaveCount(0);
+ await expect(page.getByText('Synthetic pallets')).toBeVisible();
+ await expect(page.locator('header').getByRole('link',{name:labels.login,exact:true})).toBeVisible();
+});
+
+const authSessionKey='dz-sb-dz-fixture-auth-token';
+const authLabels={
+ sl:{account:'Moj račun',management:'Upravljanje',menu:'Meni'},
+ en:{account:'My account',management:'Management',menu:'Menu'},
+ de:{account:'Mein Konto',management:'Verwaltung',menu:'Menü'}
+};
+
+for(const lang of ['sl','en','de']) {
+ test('shared login, refresh, a new tab and cross-tab logout · '+lang,async({page,context})=>{
+  const {open,dictionary}=await setup(page,{lang,authNavigation:true,manager:true});
+  await page.setViewportSize({width:390,height:850});
+  await open('login');
+  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+  await expect(page.getByRole('checkbox',{name:dictionary.remember})).not.toBeChecked();
+  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(v7Routes[lang].customer+'/$'));
+  await open('home');
+  await page.getByRole('button',{name:authLabels[lang].menu,exact:true}).click();
+  const header=page.locator('header');
+  await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeHidden();
+  await expect(header.getByRole('link',{name:authLabels[lang].management,exact:true})).toBeHidden();
+  await header.getByRole('link',{name:authLabels[lang].account,exact:true}).click();
+  await expect(page.getByText(user.email,{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(user.email,{exact:true})).toBeVisible();
+  const second=await context.newPage();
+  const tab=await setup(second,{lang,authNavigation:true});
+  await tab.open('home');
+  await expect(second.locator('header').getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+  const homeTab=await context.newPage();
+  const home=await setup(homeTab,{lang,authNavigation:true});
+  await home.open('home');
+  await expect(homeTab.locator('header').getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+  await tab.open('logout');
+  await second.getByRole('button',{name:dictionary.logout,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(v7Routes[lang].login+'/$'));
+  await expect(page.getByText(user.email,{exact:true})).toBeHidden();
+  await expect(homeTab.locator('header').getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
+  await tab.open('home');
+  await expect(second.locator('header').getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
+ });
+
+ for(const remembered of [false,true]) test('browser restart '+(remembered?'with':'without')+' remember me · '+lang,async({launchOptions})=>{
+  const profile=await mkdtemp(join(tmpdir(),'dzt-auth-browser-'));
+  let persistent;
+  try {
+   persistent=await chromium.launchPersistentContext(profile,launchOptions);
+   const page=persistent.pages()[0];
+   const options={lang,authNavigation:true,allowRefresh:true};
+   const {open,dictionary}=await setup(page,options);
+   await open('login');
+   await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+   await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+   const remember=page.getByRole('checkbox',{name:dictionary.remember});
+   await expect(remember).not.toBeChecked();
+   if(remembered) await remember.check();
+   await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+   await expect(page).toHaveURL(new RegExp(v7Routes[lang].customer+'/$'));
+   await persistent.close();
+   persistent=await chromium.launchPersistentContext(profile,launchOptions);
+   const restarted=persistent.pages()[0];
+   const tab=await setup(restarted,options);
+   await tab.open('home');
+   const header=restarted.locator('header');
+   if(remembered) {
+    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    const originalDeadline=await restarted.evaluate(key=>JSON.parse(localStorage.getItem(key)).expiresAt,authSessionKey);
+    await restarted.evaluate(key=>{
+     const stored=JSON.parse(localStorage.getItem(key));
+     const session=JSON.parse(stored.value);
+     stored.value=JSON.stringify({...session,expires_at:1});
+     localStorage.setItem(key,JSON.stringify(stored));
+    },authSessionKey);
+    await restarted.reload();
+    await expect.poll(()=>tab.calls.some(call=>call.search.includes('grant_type=refresh_token'))).toBeTruthy();
+    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    expect(await restarted.evaluate(key=>JSON.parse(localStorage.getItem(key)).expiresAt,authSessionKey)).toBe(originalDeadline);
+    await restarted.clock.install();
+    await restarted.reload();
+    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    await restarted.clock.fastForward(7*24*60*60*1000);
+    await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
+    expect(await restarted.evaluate(key=>localStorage.getItem(key),authSessionKey)).toBeNull();
+   } else {
+    await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
+    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeHidden();
+   }
+  } finally {
+   await persistent?.close();
+   await rm(profile,{recursive:true,force:true});
+  }
+ });
+}

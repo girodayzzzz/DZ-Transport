@@ -1,6 +1,6 @@
-import {createClient,type User} from '@supabase/supabase-js';
+import type {User} from '@supabase/supabase-js';
+import {sharedAuth} from './auth-session';
 import {mountDashboard} from './portal-dashboard';
-import {drawTransportMap,placeName} from './marketplace-map';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
 
 export type Field = {name:string; label:string; type?:string; min?:number; max?:number; step?:number; value?:string;
@@ -15,9 +15,8 @@ export async function mountPortal(root:HTMLElement) {
  const page=root.dataset.portal!;
  const body=root.querySelector<HTMLElement>('[data-portal-body]')!;
  const status=root.querySelector<HTMLElement>('[data-portal-status]')!;
- const client=createClient(configuration.url,configuration.key,{
-  auth:{storage:sessionStorage,flowType:'pkce',detectSessionInUrl:false}
- });
+ const sessionState=sharedAuth(configuration);
+ const {client}=sessionState;
  const absolute=(path:string)=>new URL(path,location.origin).href;
  const move=(target:string)=>location.replace(absolute(links[target]));
  const show=(message:string)=>{status.textContent=message;};
@@ -143,8 +142,9 @@ export async function mountPortal(root:HTMLElement) {
   section.append(feedback,authLink('login',labels.login));
   body.append(section);
  }
- const googleButton=()=>{
+ const googleButton=(remember?:HTMLInputElement|null)=>{
   if(configuration.google) form(body,[],labels.google,async ()=>{
+   sessionState.setOAuthPreference(remember?.checked===true);
    ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
   });
  };
@@ -177,50 +177,12 @@ export async function mountPortal(root:HTMLElement) {
     destination.searchParams.set('id',id);
     anchor.href=destination.href;
    }
-   const load=unwrap(await client.rpc('public_load',{p_load:id}))[0];
-   if(!load) {show(labels.loadUnavailable);return;}
-   const countries=new Intl.DisplayNames([document.documentElement.lang],{type:'region'});
-   const publication=await client.rpc('marketplace_public_route',{p_load:id});
-   const route={origin:String(load.origin_country),destination:String(load.destination_country),
-    pickup:publication.data?.pickup_place,delivery:publication.data?.delivery_place};
-   const pickup=labels.pickupPoint+' '+[placeName(route.pickup),countries.of(route.origin)].filter(Boolean).join(', ');
-   const delivery=labels.deliveryPoint+' '+[placeName(route.delivery),countries.of(route.destination)].filter(Boolean).join(', ');
-   const map=el('canvas');
-   map.width=800;
-   map.height=500;
-   map.className='marketplace-map';
-   map.setAttribute('role','img');
-   map.setAttribute('aria-label',pickup+' · '+delivery);
-   drawTransportMap(map,[],route);
-   body.append(el('p',labels[load.category] ?? load.category),el('p',pickup+' · '+delivery),map,el('p',labels.marketplaceMapHelp));
-   if(publication.data?.profile && links.publicProfile) {
-    const profile=el('a',labels.publicProfile);
-    profile.href=links.publicProfile+'?id='+publication.data.profile;
-    body.append(profile);
-   }
-   if(load.test_data) body.append(el('p',labels.testListing));
-   const list=el('section');
-   list.append(el('h2',labels.questions));
-   body.append(list);
-   const published=unwrap(await client.rpc('public_load_questions',{p_load:id})) as {question:string;answer:string|null}[];
-   if(!published.length) list.append(el('p',labels.empty));
-   for(const row of published) {
-    const card=el('article');
-    card.append(el('h3',row.question));
-    if(row.answer) card.append(el('p',row.answer));
-    list.append(card);
-   }
-   if(load.can_ask) {
-    list.append(el('p',labels.publicQuestionHelp));
-    const result=el('p');
-    result.setAttribute('role','status');
-    const ask=form(list,[{name:'body',label:labels.question,type:'textarea',max:1000}],labels.ask,async data=>{
-     unwrap(await client.rpc('ask_load_question',{p_load:id,p_public:true,p_body:value(data,'body')}));
-     ask.reset();
-     result.textContent=labels.questionReceived;
-    });
-    list.append(result);
-   }
+   const {data:{session}}=await auth.getSession();
+   sessionState.subscribe(current=>{
+    if(current?.user.id!==session?.user.id) location.reload();
+   });
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
+    loadUrl:links.load,profileUrl:links.publicProfile,requestId:id,customerUrl:links.customer,carrierUrl:links.carrier});
    return;
   }
   if (['callback','verify'].includes(page)) {
@@ -232,7 +194,7 @@ export async function mountPortal(root:HTMLElement) {
    const code=query.get('code');
    const recovering=type==='recovery' || query.get('type')==='recovery';
    if(token && (type==='email' || type==='recovery')) {
-    const {data,error}=await auth.verifyOtp({token_hash:token,type});
+    const {data,error}=await sessionState.startSession(false,()=>auth.verifyOtp({token_hash:token,type}));
     if(!error && data.session) {
      if(recovering) {
       sessionStorage.setItem('dz-recovery',data.session.user.id);
@@ -241,7 +203,7 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    } else if(code && page==='callback') {
-    const {data,error}=await auth.exchangeCodeForSession(code);
+    const {data,error}=await sessionState.startSession(!recovering && sessionState.takeOAuthPreference(),()=>auth.exchangeCodeForSession(code));
     if(!error) {move(await afterSignIn(data.session?.user));return;}
    }
    show(recovering ? labels.recoveryLinkUnavailable : query.size || fragment.size ? labels.linkUnavailable : labels.verifyHelp);
@@ -250,13 +212,15 @@ export async function mountPortal(root:HTMLElement) {
    return;
   }
   if(page==='login') {
-   form(body,[email,password],labels.login,async values=>{
-    const {data,error}=await auth.signInWithPassword({email:value(values,'email'),password:value(values,'password')});
+   const login=form(body,[email,password,{name:'remember',label:labels.remember,type:'checkbox',optional:true}],labels.login,async values=>{
+    const {data,error}=await sessionState.startSession(values.has('remember'),()=>auth.signInWithPassword({
+     email:value(values,'email'),password:value(values,'password')
+    }));
     ensure({error});
     move(await afterSignIn(data.user));
    });
    body.append(authLink('verify',labels.resendConfirmation));
-   googleButton();
+   googleButton(login.querySelector<HTMLInputElement>('[name=remember]'));
    return;
   }
   if(page==='register') {
@@ -275,13 +239,13 @@ export async function mountPortal(root:HTMLElement) {
     const chosenPassword=value(values,'password');
     if(chosenPassword!==value(values,'password_confirm')) return;
     const carrier=configuration.partner && value(values,'signup_intent')==='carrier';
-    const result=unwrap(await auth.signUp({
+    const result=unwrap(await sessionState.startSession(false,()=>auth.signUp({
      email:value(values,'email').trim(),password:chosenPassword,
      options:{emailRedirectTo:absolute(links.verify),data:{
       dz_signup_intent:carrier ? 'carrier' : 'customer',
       ...(carrier ? {dz_preferred_plan:preferredCarrierPlan(value(values,'preferred_plan')) ?? 'free'} : {})
      }}
-    }));
+    })));
     if(result.session) ensure(await auth.signOut());
     show(labels.registrationNext);
     body.replaceChildren();
@@ -337,8 +301,8 @@ export async function mountPortal(root:HTMLElement) {
    return;
   }
   const user=data.user;
-  auth.onAuthStateChange(event=>{
-   if (event==='SIGNED_OUT') {
+  sessionState.subscribe(session=>{
+   if(session?.user.id!==user.id) {
     body.replaceChildren();
     move('login');
    }
@@ -389,7 +353,7 @@ export async function mountPortal(root:HTMLElement) {
   } else if(page==='logout') {
    form(body,[],labels.logout,async ()=>{
     sessionStorage.removeItem('dz-recovery');
-    ensure(await auth.signOut({scope:'local'}));
+    await sessionState.endSession();
     move('login');
    });
   } else if(page==='account') {
