@@ -49,18 +49,19 @@ export function guestIntake({flag,action,validate,rpc,args}) {
   try {
    const verified=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
     method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip}),
-    redirect:'error',signal:AbortSignal.timeout(8000)
+    redirect:'manual',signal:AbortSignal.timeout(8000)
    });
    if(!verified.ok) return reply(503,{ok:false});
    const challenge=await verified.json();
    if(challenge.success!==true || challenge.hostname!==new URL(origin).hostname || challenge.action!==action) return reply(403,{ok:false});
    const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+rpc,{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+    method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json',apikey:env.SUPABASE_SECRET_KEY},
     body:JSON.stringify({
      p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,...args?.(payload)
     })
    });
+   if(database.status>=300 && database.status<400) return reply(503,{ok:false});
    const result=await database.json();
    if (!database.ok) return reply(result?.code==='P0002' ? 429 : 503,{ok:false});
    if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return reply(503,{ok:false});
