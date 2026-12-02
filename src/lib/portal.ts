@@ -387,7 +387,7 @@ export async function mountPortal(root:HTMLElement) {
       move('account');
      });
      body.append(section);
-    } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier));
+    } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
     else body.append(el('p',labels.application+' · '+(labels[application.state] ?? application.state)));
    }
    const publicProfile=await client.rpc('my_marketplace_profile');
@@ -455,7 +455,7 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    }
-   if(page==='carrier') {
+   if(page==='carrier' || page==='findTransport') {
     const role=unwrap(await approvedRole(user.id,'partner'));
     if(!role?.id) {
      show(labels.accessDenied);
@@ -463,7 +463,7 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    }
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
   }
  } catch {
   show(labels.error);

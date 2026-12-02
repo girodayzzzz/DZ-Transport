@@ -6,11 +6,11 @@ import {portalCopy,portalTitles,statusLabels} from '../lib/portal-copy';
 import {asset,localized,url,type Lang,type PortalPage} from '../lib/routes';
 const {lang,page}=Astro.props as {lang:Lang,page:PortalPage};
 const configuration=portalConfiguration(import.meta.env,interactive,isPilot);
-const active=configuration && (page!=='manager' || configuration.manager) && (page!=='carrier' || configuration.partner);
+const active=configuration && (page!=='manager' || configuration.manager) && (!['carrier','findTransport'].includes(page) || configuration.partner);
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels}).map(([key,values])=>[key,localized(lang,values)]));
 const links=Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)]));
 const authPage=page==='login' || page==='register';
-const navigation=page==='account' ? ['customer','carrier','deletion','logout'] : ['customer','account','logout'];
+const navigation=page==='account' ? ['customer','carrier','deletion','logout'] : page==='findTransport' ? ['carrier','account','logout'] : ['customer','account','logout'];
 ---
 <Layout {lang} {page}>
  {!authPage && <section class="page-hero"><div class="wrap"><h1>{labels[page]}</h1></div></section>}
@@ -172,7 +172,15 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
  .marketplace-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 10rem),1fr));gap:.75rem;margin-bottom:1rem}
  .marketplace-filters select {min-width:0}
  .marketplace-board {display:grid;gap:1rem;align-items:start}
+ .marketplace-view {display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem}
+ .marketplace-view button[aria-pressed=true] {background:var(--navy);color:var(--paper)}
+ .marketplace-results-count {font-weight:650}
+ @media (max-width:1099px) {
+  .marketplace-board[data-view=list] .marketplace-map-panel,
+  .marketplace-board[data-view=map] .marketplace-results {display:none}
+ }
  @media (min-width:1100px) {
+  .marketplace-view {display:none}
   .marketplace-board {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .marketplace-map-panel {position:sticky;top:1rem}
   .marketplace-board .transport-cards {margin-top:0}

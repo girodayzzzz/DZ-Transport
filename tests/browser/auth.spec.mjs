@@ -14,16 +14,16 @@ const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
 const routes={
  login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
  callback:'auth-callback',account:'account',logout:'logout',deletion:'account-deletion',customer:'customer-portal',
- carrier:'partner-portal',manager:'transport-manager',load:'load'
+ carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',load:'load'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
 const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
- sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',load:'tovor'},
+ sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',findTransport:'najdi-prevoz',load:'tovor'},
  en:routes,
- de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',load:'fracht'}
+ de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',findTransport:'transporte-finden',load:'fracht'}
 };
 const loadId='77100000-0000-0000-0000-000000000001';
 const chatId='77100000-0000-0000-0000-000000000002';
@@ -99,7 +99,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const fixtures={
     booking_commission_preview:5000,
     marketplace_loads:marketplace?[
-     {load_id:loadId,category:'cargo',origin_country:'SI',destination_country:'DE',test_data:false,bid_status:null},
+     {load_id:loadId,category:'cargo',origin_country:'SI',destination_country:'DE',pickup_place:'SI-1159149461',test_data:false,bid_status:null},
      {load_id:chatId,category:'pallet',origin_country:'AT',destination_country:'SI',test_data:false,bid_status:'sent'}
     ]:[],
     marketplace_customer_offers:marketplace?[{
@@ -548,16 +548,23 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
  await open('carrier');
+ await page.getByRole('link',{name:labels.findTransport,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.findTransport);
  const board=page.locator('#marketplaceLoads');
  await expect(board.getByRole('img',{name:labels.marketplaceMap})).toBeVisible();
- await expect(board.getByRole('heading',{name:'Slovenia → Germany'})).toBeVisible();
+ await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeVisible();
+ await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeVisible();
+ await expect(board.locator('.transport-card').filter({hasText:'Austria → Slovenia'}).locator('summary')).toHaveCount(0);
+ await board.getByRole('searchbox',{name:labels.marketplacePickupSearch}).fill('Ljubljana');
+ await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeHidden();
+ await board.getByRole('searchbox',{name:labels.marketplacePickupSearch}).clear();
  await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeVisible();
  await board.getByRole('combobox',{name:new RegExp(labels.pickupPoint)}).selectOption('SI');
  await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeHidden();
  await board.getByRole('button',{name:labels.mapSelectRoute,exact:true}).click();
  await expect(board.getByRole('button',{name:labels.mapOverview,exact:true})).toBeVisible();
- const offer=board.locator('.transport-card').filter({hasText:'Slovenia → Germany'});
- await offer.locator('summary').filter({hasText:labels.submit}).click();
+ const offer=board.locator('.transport-card').filter({hasText:'Ljubljana, Slovenia → Germany'});
+ await offer.locator('summary').filter({hasText:labels.offerTransport}).click();
  await offer.locator('[name="p_amount"]').fill('50000');
  await expect(offer.getByText(/EUR|€/).filter({hasText:'500'})).toBeVisible();
  await offer.locator('[name="p_vat"]').fill('VAT included');
@@ -568,7 +575,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  const pdf=Buffer.from('%PDF-fixture');
  await offer.locator('[name="insurance"]').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf});
  await offer.locator('input[type=checkbox]').check();
- await offer.getByRole('button',{name:labels.submit,exact:true}).click();
+ await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
 });
@@ -581,12 +588,18 @@ test('a marketplace title is a keyboard link and the listing shows only the sche
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
- await open('carrier');
- const title=page.locator('#marketplaceLoads').getByRole('link',{name:'Slovenia → Germany'});
+ await open('findTransport');
+ const board=page.locator('#marketplaceLoads');
+ const map=board.getByRole('img',{name:labels.marketplaceMap});
+ await expect(map).toBeHidden();
+ await board.getByRole('button',{name:labels.marketplaceMap,exact:true}).click();
+ await expect(map).toBeVisible();
+ await board.getByRole('button',{name:labels.marketplaceList,exact:true}).click();
+ const title=page.locator('#marketplaceLoads').getByRole('link',{name:'Ljubljana, Slovenia → Germany'});
  await title.focus();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
- await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Slovenia → Germany'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Ljubljana, Slovenia → Germany'})).toBeVisible();
  await expect(page.getByText('Synthetic pallets')).toBeVisible();
  await expect(page.getByText(labels.requestScheme)).toBeVisible();
  await expect(page.getByText('Secret Lane 42')).toHaveCount(0);

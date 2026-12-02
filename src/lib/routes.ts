@@ -37,6 +37,7 @@ export const slugs = {
   customer:['portal-stranke','customer-portal','kundenportal'],
   carrier:['portal-prevozniki','partner-portal','partnerportal'],
   manager:['upravljanje','transport-manager','transport-manager'],
+  findTransport:['najdi-prevoz','find-transport','transporte-finden'],
   load:['tovor','load','fracht'],
   publicProfile:['profil','profile','profil'],
   missing:['404','404','404']
