@@ -14,6 +14,7 @@ export const portalTitles = {
  deletion: ['Zahteva za izbris računa','Request account deletion','Kontolöschung beantragen'],
  customer: ['Portal za stranke','Customer portal','Kundenportal'],
  carrier: ['Portal za prevoznike','Partner portal','Partnerportal'],
+ findTransport: ['Najdi prevoz','Find transport','Transporte finden'],
  manager: ['DZ Transport Manager','DZ Transport Manager','DZ Transport Manager']
 };
 
@@ -73,6 +74,11 @@ export const portalCopy = {
  passwordMismatch: ['Gesli se ne ujemata.','Passwords do not match.','Die Passwörter stimmen nicht überein.'],
  preferredPlan: ['Želeni paket','Preferred plan','Gewünschter Tarif'],
  preferredPlanHelp: ['Izbira je informativna. Paket lahko kupite po odobritvi prijave.','This is a preference. You can purchase a plan after your application is approved.','Die Auswahl ist unverbindlich. Nach Genehmigung können Sie einen Tarif buchen.'],
+ offerTransport: ['Oddaj ponudbo','Submit a quote','Angebot abgeben'],
+ marketplaceList: ['Seznam','List','Liste'],
+ marketplacePickupSearch: ['Kraj prevzema','Pickup city','Abholort'],
+ marketplaceDeliverySearch: ['Kraj dostave','Delivery city','Zielort'],
+ marketplaceResultCount: ['Število prevozov','Transports found','Gefundene Transporte'],
  marketplaceLoads: ['Objavljeni prevozi','Published transports','Veröffentlichte Transporte'],
  marketplaceOffers: ['Ponudbe prevoznikov','Carrier offers','Angebote der Transportunternehmen'],
  marketplaceMap: ['Zemljevid relacij','Route map','Streckenkarte'],

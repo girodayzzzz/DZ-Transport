@@ -23,6 +23,7 @@ type Context = {
  requestId?:string;
  customerUrl?:string;
  carrierUrl?:string;
+ findTransportUrl?:string;
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
@@ -43,7 +44,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,loadUrl,profileUrl,preferredPlan,requestId:loadId,customerUrl,carrierUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,loadUrl,profileUrl,preferredPlan,requestId:loadId,customerUrl,carrierUrl,findTransportUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let requestLinks:Row[]=[];
  const language=['sl','en','de'].indexOf(document.documentElement.lang);
@@ -546,14 +547,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  function bidForm(parent:HTMLElement,id:string,published=false) {
   const details=el('details');
-  details.append(el('summary',labels.submit));
+  const caption=published ? labels.offerTransport : labels.submit;
+  details.append(el('summary',caption));
   details.append(el('p',labels.bindingBid),el('p',labels.billingOfferRate));
   let previewedAmount=0;
   const priceFields=paymentsEnabled ? [field('p_amount','amount',{type:'number',min:50,max:99999999}),
    field('p_currency','currency',{options:options(['EUR'])}),...amountFields.slice(2)] : amountFields;
   const insuranceType=field('insuranceType','insuranceType',{options:options(['carrier_liability','cargo_policy'])});
   const quote=form(details,[...priceFields,field('schedule','bookingSchedule',{max:500}),
-   field('conditions','bookingTerms',{type:'textarea',max:1500}),...(published?[insuranceType]:[]),acceptTerms],labels.submit,async data=>{
+   field('conditions','bookingTerms',{type:'textarea',max:1500}),...(published?[insuranceType]:[]),acceptTerms],caption,async data=>{
    if(previewedAmount!==Number(read(data,'p_amount'))) throw Error(labels.error);
    const attachment=data.get('insurance');
    const insurance=published && attachment instanceof File && attachment.size
@@ -630,7 +632,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const origin=select(labels.pickupPoint,choices('origin_country',country));
   const destination=select(labels.deliveryPoint,choices('destination_country',country));
   const category=select(labels.cargo,choices('category',text));
-  panel.append(filters);
+  const search=(caption:string)=>{
+   const label=el('label',caption);
+   const input=el('input');
+   input.type='search';
+   label.append(input);
+   filters.append(label);
+   return input;
+  };
+  const pickup=search(labels.marketplacePickupSearch);
+  const delivery=search(labels.marketplaceDeliverySearch);
+  const searchKey=(value:string)=>value.trim().toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+  const count=el('p');
+  count.className='marketplace-results-count';
+  count.setAttribute('role','status');
+  panel.append(filters,count);
   const map=el('canvas');
   map.width=800;
   map.height=500;
@@ -643,6 +659,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   resetMap.type='button';
   resetMap.className='button secondary';
   const results=el('div');
+  results.className='marketplace-results';
   const empty=el('p',labels.noMatchingTransports);
   empty.setAttribute('role','status');
   let selected:MapRoute|undefined;
@@ -663,6 +680,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    showRoute.className='button secondary';
    showRoute.addEventListener('click',()=>{
     selected=route;
+    setView('map');
     renderMap();
     caption.scrollIntoView({block:'nearest'});
    });
@@ -672,25 +690,47 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   },row=>loadUrl+'?id='+row.load_id);
   const cardsList=Array.from(results.querySelectorAll<HTMLElement>('.transport-card'));
   const filter=()=>{
+   const pickupQuery=searchKey(pickup.value);
+   const deliveryQuery=searchKey(delivery.value);
    cardsList.forEach((card,index)=>{
     const row=loads[index];
+    const route=mapRoutes[index];
     card.hidden=Boolean((origin.value && origin.value!==row.origin_country) ||
      (destination.value && destination.value!==row.destination_country) ||
-     (category.value && category.value!==row.category));
+     (category.value && category.value!==row.category) ||
+     !searchKey(placeName(route.pickup) ?? '').includes(pickupQuery) ||
+     !searchKey(placeName(route.delivery) ?? '').includes(deliveryQuery));
    });
-   empty.hidden=cardsList.some(card=>!card.hidden);
+   const visibleCount=cardsList.filter(card=>!card.hidden).length;
+   count.textContent=labels.marketplaceResultCount+' · '+visibleCount;
+   empty.hidden=visibleCount>0;
    renderMap();
   };
-  filters.addEventListener('change',filter);
+  filters.addEventListener('input',filter);
   resetMap.addEventListener('click',()=>{selected=undefined;renderMap();});
   const board=el('div');
   board.className='marketplace-board';
+  const views=el('div');
+  views.className='marketplace-view';
+  const listButton=el('button',labels.marketplaceList);
+  const mapButton=el('button',labels.marketplaceMap);
+  const setView=(view:'list'|'map')=>{
+   board.dataset.view=view;
+   listButton.setAttribute('aria-pressed',String(view==='list'));
+   mapButton.setAttribute('aria-pressed',String(view==='map'));
+  };
+  listButton.className=mapButton.className='button secondary';
+  listButton.type=mapButton.type='button';
+  listButton.addEventListener('click',()=>setView('list'));
+  mapButton.addEventListener('click',()=>setView('map'));
+  views.append(listButton,mapButton);
+  setView('list');
   const mapPanel=el('div');
   mapPanel.className='marketplace-map-panel';
   mapPanel.append(map,caption,resetMap);
   results.append(empty);
   board.append(mapPanel,results);
-  panel.append(board);
+  panel.append(views,board);
   filter();
  }
 
@@ -719,10 +759,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const overview=section('overview');
   countsPanel(overview,[['marketplaceLoads',marketplace.length],['opportunities',opportunities.filter(row=>row.open && !row.marketplace).length],['offers',submitted.length],['assignments',assignments.length]]);
   body.prepend(overview);
+  if(findTransportUrl) {
+   const marketplacePanel=section('marketplaceLoads');
+   overview.after(marketplacePanel);
+   link(marketplacePanel,findTransportUrl,'findTransport').className='button primary';
+  }
   carrierPlan=String(await rpc('my_carrier_plan',{}));
   await billingPanel();
   if(quickDeal) await carrierDeals();
-  marketplaceBoard(marketplace);
   const available=section('opportunities');
   const open=opportunities.filter(row=>row.open && !row.marketplace);
   const results=el('div');
@@ -1687,6 +1731,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const availability=await client.rpc('v8_available');
    paymentsEnabled=!availability.error && availability.data===true;
    if(loadId) {await requestDetails(loadId);return;}
+   if(page==='findTransport') {
+    carrierPlan=String(await rpc('my_carrier_plan',{}));
+    marketplaceBoard(await marketplaceRows('marketplace_loads'));
+    show('');
+    return;
+   }
    if(page==='customer' || page==='carrier') {
     const links=await client.rpc('marketplace_request_links');
     requestLinks=Array.isArray(links.data)?links.data:[];
