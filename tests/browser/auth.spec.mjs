@@ -68,7 +68,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
    const nav=JSON.stringify(JSON.parse(init).configuration).replaceAll('&','&amp;').replaceAll('"','&quot;');
    const template=authNavigation?file.replace(/data-auth-nav(?:="")?(?=[\s>])/, 'data-auth-nav="'+nav+'"'):file;
-   const body=template.replace(/(data-portal="[a-z-]+")([^>]*>)/,
+   const body=template.replace(/(data-portal="[a-zA-Z-]+")([^>]*>)/,
     '$1 data-init="'+escaped+'"$2<nav data-account-navigation></nav><p role="status" data-portal-status></p><div data-portal-body></div>');
    return route.fulfill({body,contentType:'text/html'});
   }
@@ -542,6 +542,9 @@ for(const assurance of ['aal1','aal2']) {
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page})=>{
  const {calls,open}=await setup(page,{v7:true,marketplace:true});
+ await open('findTransport');
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.authRequired);
+ expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -599,7 +602,7 @@ test('a marketplace title is a keyboard link and the listing shows only the sche
  await title.focus();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
- await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Ljubljana, Slovenia → Germany'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Slovenia → Germany'})).toBeVisible();
  await expect(page.getByText('Synthetic pallets')).toBeVisible();
  await expect(page.getByText(labels.requestScheme)).toBeVisible();
  await expect(page.getByText('Secret Lane 42')).toHaveCount(0);
