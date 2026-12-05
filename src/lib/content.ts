@@ -61,9 +61,9 @@ export const intro: Record<Page,string[]> = {
 export const process = [
  ['Oddajte povpraševanje za prevoz.','Submit your transport inquiry.','Senden Sie Ihre Transportanfrage.'],
  ['Pregledamo vaše zahteve.','We review your transport requirements.','Wir prüfen Ihre Transportanforderungen.'],
- ['Prejmete individualno ponudbo.','Receive an individual transport offer.','Sie erhalten ein individuelles Transportangebot.'],
- ['Potrdite ponudbo.','Confirm the offer.','Bestätigen Sie das Angebot.'],
- ['Uskladimo izvedbo prevoza.','Transport arrangements are coordinated.','Wir koordinieren die Transportabwicklung.']
+ ['Ko prejmete ponudbe, primerjate ceno in termin.','When you receive offers, compare prices and dates.','Sobald Angebote eingehen, vergleichen Sie Preise und Termine.'],
+ ['Izberete ponudbo, ki vam ustreza.','Choose the offer that suits you.','Wählen Sie das passende Angebot aus.'],
+ ['Po potrditvi se z izbranim prevoznikom dogovorite za prevzem in dostavo.','Once confirmed, arrange pickup and delivery with the selected carrier.','Nach der Bestätigung stimmen Sie Abholung und Zustellung mit dem ausgewählten Transportunternehmen ab.']
 ];
 export const reasons = [
  ['Individualne rešitve','Individual transport solutions','Individuelle Transportlösungen'],
@@ -78,7 +78,7 @@ export const coverage = ['Domači in mednarodni prevozi so odvisni od relacije, 
 export const faq = [
  [['Ali je povpraševanje že naročilo?','Is an inquiry a booking?','Ist die Anfrage bereits eine Buchung?'],booking],
  [['Kje lahko organizirate prevoz?','Where can you arrange transport?','Wo können Sie Transporte organisieren?'],coverage],
- [['Kako dobim ceno?','How do I get a price?','Wie erhalte ich einen Preis?'],['Na podlagi relacije, tovora in terminov pripravimo individualno ponudbo, ko je prevoz izvedljiv.','When transport is feasible, we prepare an individual offer based on your route, cargo and dates.','Wenn ein Transport möglich ist, erstellen wir anhand von Strecke, Ladung und Terminen ein individuelles Angebot.']],
+ [['Kako dobim ceno?','How do I get a price?','Wie erhalte ich einen Preis?'],['Cena je odvisna od relacije, tovora in terminov. Ko prejmete ponudbe, lahko primerjate ceno in pogoje.','The price depends on your route, cargo and dates. When offers arrive, you can compare prices and terms.','Der Preis hängt von Strecke, Ladung und Terminen ab. Eingegangene Angebote können Sie nach Preis und Bedingungen vergleichen.']],
  [['Ali lahko prijavim reguliran tovor?','Can I inquire about regulated cargo?','Kann ich regulierte Güter anfragen?'],['Da. Označite tovor kot reguliran ali nevaren. Izvedljivost in pogoje preverimo individualno.','Yes. Flag it as regulated or hazardous so we can assess feasibility and conditions individually.','Ja. Kennzeichnen Sie die Ladung als reguliert oder gefährlich, damit wir Machbarkeit und Bedingungen im Einzelfall prüfen können.']]
 ];
 export const serviceDetails: Record<string,string[][]> = {
