@@ -108,7 +108,7 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
   </div>
   <div class="wrap copyright">© {new Date().getFullYear()} DZ Transport</div>
  </footer>
- {!authEntry && !['inquiry','partners'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
+ {!isPortal(page) && !['inquiry','partners'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
  <script>
   const authNav=document.querySelector<HTMLElement>('[data-auth-nav]')?.dataset.authNav;
   if(authNav) void import('../lib/auth-navigation').then(({mountAuthNavigation})=>mountAuthNavigation(JSON.parse(authNav)));

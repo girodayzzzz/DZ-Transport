@@ -14,7 +14,7 @@ const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
 const routes={
  login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
  callback:'auth-callback',account:'account',logout:'logout',deletion:'account-deletion',customer:'customer-portal',
- carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',load:'load'
+ carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
 const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels})
@@ -33,7 +33,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -45,6 +45,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let signupMetadata={};
  let cancellation=null;
  let requestCancelled=false;
+ let acceptedOffer=null;
  let proof=false;
  let deliveryRating=null;
  const calls=[];
@@ -107,8 +108,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_customer_offers:marketplace?[{
      id:loadId,inquiry_id:loadId,reference:loadReference,carrier:'Marketplace Carrier',amount_minor:50000,
      currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Monday',
-     conditions:'Fixture terms',valid_until:'2026-12-31',status:'sent',actionable:true
-    }]:[],
+     conditions:'Fixture terms',valid_until:'2026-12-31',status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
+     ...(comparison?{profile:chatId}:{})
+    },...(comparison?[{
+     id:chatId,inquiry_id:loadId,reference:loadReference,carrier:'Second Carrier',amount_minor:40000,
+     currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Tuesday',
+     conditions:'Second terms',valid_until:'2026-12-30',status:acceptedOffer===chatId?'accepted':'sent',actionable:!acceptedOffer
+    }]:[])]:[],
+    marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier',
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
@@ -157,6 +164,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     requestCancelled=true;
     return route.fulfill({status:204,headers});
    }
+   if(key==='decide_marketplace_offer' && data.p_accept) acceptedOffer=data.p_offer;
    if(['decide_marketplace_offer','submit_marketplace_offer','ask_load_question'].includes(key)) return route.fulfill({status:204,headers});
    if(key==='mark_notification_read') return route.fulfill({status:204,headers});
    if(key==='send_transport_message') return route.fulfill({status:204,headers});
@@ -370,7 +378,9 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
   .toMatchObject({p_conversation:chatId,p_body:'Fixture reply'});
 
  await open('carrier');
- await expect(page.locator('#assignments').getByText(copy.scheduled,{exact:false})).toBeVisible();
+ await expect(page.locator('#assignments .transport-card').getByText(copy.scheduled,{exact:false})).toBeVisible();
+ await expect(page.locator('#assignments').getByText(orderId,{exact:true})).toHaveCount(0);
+ await expect(page.locator('.mobile-quote')).toHaveCount(0);
  await expect(page.getByRole('heading',{name:copy.fees,exact:true})).toBeVisible();
  await expect(page.locator('#fees article').getByText(copy.feeAmount,{exact:false})).toBeVisible();
  await expect(page.locator('#fees').getByText('7 %',{exact:false})).toBeVisible();
@@ -681,6 +691,37 @@ test('the owner can compare offers and cancel from the private part of a request
  await expect(page.getByText(new RegExp(labels.cancelled))).toBeVisible();
  await expect(page.getByRole('button',{name:labels.requestCancel,exact:true})).toHaveCount(0);
  expect(calls.find(call=>call.path.endsWith('/cancel_marketplace_request'))?.data).toEqual({p_load:loadId});
+});
+
+test('mobile offers show the price, support comparison, and link to the confirmed booking',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,comparison:true,booking:true});
+ await page.setViewportSize({width:390,height:844});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ const offers=page.locator('#marketplaceOffers');
+ const cards=offers.locator('.offer-card');
+ await expect(cards).toHaveCount(2);
+ await expect(page.locator('.mobile-quote')).toHaveCount(0);
+ await expect(cards.first().locator('.offer-price strong')).toHaveText('€500.00');
+ await cards.first().scrollIntoViewIfNeeded();
+ await expect(cards.first().getByText(/4.7\/5/)).toBeVisible();
+ await expect(cards.first().getByText('Fixture terms',{exact:true})).toBeHidden();
+ await cards.first().getByText(labels.offerDetails,{exact:true}).click();
+ await expect(cards.first().getByText('Fixture terms',{exact:true})).toBeVisible();
+ await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerLowestFirst');
+ await expect(cards.first().getByRole('heading',{name:'Second Carrier'})).toBeVisible();
+ await expect(cards.first().locator('.offer-price strong')).toHaveText('€400.00');
+ await cards.first().locator('summary').getByText(labels.accept,{exact:true}).click();
+ await cards.first().getByRole('checkbox',{name:bookingCopy(1).bookingConfirm}).check();
+ await cards.first().getByRole('button',{name:labels.accept,exact:true}).click();
+ const booking=offers.getByRole('link',{name:labels.orderOpen,exact:true});
+ await expect(booking).toBeVisible();
+ expect(calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:chatId,p_accept:true});
+ await booking.click();
+ await expect(page.locator('#booking-'+orderId)).toHaveAttribute('open','');
 });
 
 test('customer can decline a directly submitted carrier offer',async({page})=>{

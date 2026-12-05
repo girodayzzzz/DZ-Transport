@@ -49,6 +49,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
+ let offerRatingObserver: IntersectionObserver | undefined;
+ const offerRatings=new Map<string,Promise<{average:number;count:number}|null>>();
  let requestLinks:Row[]=[];
  const language=['sl','en','de'].indexOf(document.documentElement.lang);
  const v8Labels=paymentCopy(language);
@@ -245,7 +247,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   style:'currency',currency:'EUR'
  }).format(amount/100) : '—';
 
- function marketplaceOfferCards(panel:HTMLElement,marketplace:Row[],orders:Row[],direct=false) {
+ function marketplaceOfferCards(panel:HTMLElement,marketplace:Row[],orders:Row[],direct=false,confirmedOrderUrl?:string) {
    const groups=new Map<Row[string],Row[]>();
    for(const offer of marketplace) {
     const group=groups.get(offer.inquiry_id) ?? [];
@@ -286,8 +288,57 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     panel.append(comparison);
    }
    function renderOffer(parent:HTMLElement,row:Row) {
-    showBookingTerms(parent,row,true);
-    if(profileUrl && row.profile) link(parent,profileUrl+'?id='+row.profile,'publicProfile');
+    parent.classList.add('offer-card');
+    const price=el('p',labels.bookingTotal);
+    price.className='offer-price';
+    price.append(el('strong',bookingMoney(row.amount_minor,row.currency)));
+    const facts=el('dl');
+    facts.className='offer-facts';
+    const valid=row.valid_until ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'})
+     .format(new Date(String(row.valid_until)+'T00:00:00Z')) : '—';
+    for(const [key,value] of [['bookingSchedule',row.schedule],['valid',valid]]) {
+     const fact=el('div');
+     fact.append(el('dt',labels[String(key)]),el('dd',String(value || '—')));
+     facts.append(fact);
+    }
+    parent.append(price,facts);
+    if(profileUrl && row.profile) {
+     const profile=link(parent,profileUrl+'?id='+row.profile,'publicProfile');
+     const rating=el('span');
+     rating.className='offer-rating';
+     rating.dataset.offerProfile=String(row.profile);
+     profile.after(rating);
+     offerRatingObserver ??= new IntersectionObserver(entries=>{
+      for(const entry of entries) if(entry.isIntersecting) {
+       offerRatingObserver?.unobserve(entry.target);
+       const target=entry.target as HTMLElement;
+       const id=target.dataset.offerProfile!;
+       let pending=offerRatings.get(id);
+       if(!pending) {
+        pending=Promise.resolve(client.rpc('marketplace_carrier_rating',{p_profile:id})).then(({data,error})=>{
+         if(error) offerRatings.delete(id);
+         return data ?? null;
+        },()=>{
+         offerRatings.delete(id);
+         return null;
+        });
+        offerRatings.set(id,pending);
+       }
+       void pending.then(result=>{
+        if(result?.count) {
+         const average=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(result.average);
+         target.textContent=labels.carrierRating+' · '+average+'/5 ('+result.count+')';
+        }
+       });
+      }
+     },{rootMargin:'120px'});
+     offerRatingObserver.observe(rating);
+    }
+    const terms=el('details');
+    terms.className='offer-terms';
+    terms.append(el('summary',labels.offerDetails));
+    showBookingTerms(terms,row,true);
+    parent.append(terms);
     if(row.insurance_kind && ['sent','accepted'].includes(String(row.status))) {
      parent.append(el('p',text(String(row.insurance_kind))),el('p',labels.insuranceHelp));
      form(parent,[],labels.insuranceDownload,async()=>{
@@ -298,16 +349,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
     if(row.status==='accepted') {
      const order=orders.find(order=>order.inquiry_id===row.inquiry_id);
+     if(order && bookingOrders.some(booking=>booking.order_id===order.id)) bookingLink(parent,String(order.id),'orderOpen');
+     else if(confirmedOrderUrl) link(parent,confirmedOrderUrl,'orderOpen').className='button secondary';
      if(order) chatLink(parent,order.id);
     }
     if(!row.actionable) return;
     if(paymentsEnabled && !direct) link(parent,'#payableBids','payableBids');
-    else if(paymentsEnabled) action(parent,'payBid',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
-     await checkout('quote',String(row.id));
-    });
-    else action(parent,'accept',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
-     await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:true});
-    });
+    else {
+     const confirm=action(parent,paymentsEnabled?'payBid':'accept',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
+      if(paymentsEnabled) await checkout('quote',String(row.id));
+      else await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:true});
+     });
+     const confirmation=confirm.closest('details')!;
+     confirmation.addEventListener('toggle',()=>{if(confirmation.open) terms.open=true;});
+    }
     action(parent,'marketplaceReject',[],async()=>{
      await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:false});
     });
@@ -888,19 +943,36 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   table(section('offers'),submitted,[['opportunity_id','opportunities'],...quoteColumns.slice(1)],(parent,row)=>{
    if(row.status==='sent') action(parent,'withdrawBooking',[],async()=>{await rpc('withdraw_booking_offer',{p_bid:row.id});});
   });
-  table(section('assignments'),assignments,[['order_id','orders'],['instructions','instructions']],(parent,row)=>{
-   const order=orders.find(order=>order.id===row.order_id);
-   if(!order) return;
-   requestDetailLink(parent,order.inquiry_id);
-   chatLink(parent,order.id);
-   if(bookingOrders.some(item=>item.order_id===order.id)) bookingLink(parent,String(order.id));
-   questionPanel(parent,String(order.inquiry_id),false,false);
-   const current=history.find(item=>item.inquiry_id===order.inquiry_id)?.status;
-   if(current) parent.append(el('p',labels.status+' · '+text(String(current))));
-   const next=partnerSteps[String(current)];
-   if(next) action(parent,'update',[field('next','status',{options:options([next])})],async data=>{
-    await rpc('advance_transport',{p_inquiry:order.inquiry_id,p_next:read(data,'next')});
-   });
+  const currentAssignments=assignments.map(row=>{
+   const order=orders.find(item=>item.id===row.order_id);
+   const booking=bookingOrders.find(item=>item.order_id===row.order_id);
+   const reference=booking?.reference ?? conversations.find(item=>item.order_id===row.order_id)?.reference ?? null;
+   const shortReference=typeof reference==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reference)
+    ? reference.slice(0,8).toUpperCase() : reference;
+   const status=history.find(item=>item.inquiry_id===order?.inquiry_id)?.status ?? booking?.status ?? null;
+   const route=[booking?.origin,booking?.destination].filter(Boolean).join(' → ');
+   return {...row,inquiryId:order?.inquiry_id ?? null,route,reference:shortReference,status};
+  });
+  const panelAssignments=section('assignments');
+  panelAssignments.classList.add('assignment-panel');
+  cards(panelAssignments,currentAssignments,row=>String(row.route || labels.transportAssignment),[
+   ['reference','reference'],['instructions','instructions']
+  ],(parent,row)=>{
+   const controls=el('div');
+   controls.className='assignment-links';
+   if(row.inquiryId) requestDetailLink(controls,row.inquiryId);
+   if(bookingOrders.some(item=>item.order_id===row.order_id)) bookingLink(controls,String(row.order_id),'orderOpen');
+   chatLink(controls,row.order_id);
+   if(controls.childElementCount) parent.append(controls);
+   if(!row.inquiryId) return;
+   questionPanel(parent,String(row.inquiryId),false,false);
+   const next=partnerSteps[String(row.status)];
+   if(next) {
+    const update=action(parent,'update',[],async()=>{
+     await rpc('advance_transport',{p_inquiry:row.inquiryId,p_next:next});
+    });
+    update.prepend(el('p',labels.nextTransportStatus+' · '+text(next)));
+   }
   });
  }
 
@@ -1182,9 +1254,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   parent.append(anchor);
   return anchor;
  };
- function bookingLink(parent:HTMLElement,id:string) {
+ function bookingLink(parent:HTMLElement,id:string,label='bookingCases') {
   const href='#booking-'+id;
-  link(parent,href,'bookingCases').addEventListener('click',()=>{
+  link(parent,href,label).addEventListener('click',()=>{
    const item=document.getElementById(href.slice(1));
    if(item instanceof HTMLDetailsElement) item.open=true;
   });
@@ -1632,10 +1704,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  function showBookingTerms(parent:HTMLElement,offer:Row,compact=false) {
   const list=el('dl');
   const details=[
-   ...(compact?[]:[['bookingSeller',String(offer.carrier)]]),['bookingTotal',bookingMoney(offer.amount_minor,offer.currency)],
+   ...(compact?[]:[['bookingSeller',String(offer.carrier)],['bookingTotal',bookingMoney(offer.amount_minor,offer.currency)]]),
    ['vat',String(offer.vat)],['buyerFee',bookingMoney(0,offer.currency)],
-   ...(compact?[]:[['pickupPoint',String(offer.origin)],['deliveryPoint',String(offer.destination)]]),
-   ['bookingSchedule',String(offer.schedule)],['bookingTerms',String(offer.conditions)],['valid',String(offer.valid_until)]
+   ...(compact?[]:[['pickupPoint',String(offer.origin)],['deliveryPoint',String(offer.destination)],['bookingSchedule',String(offer.schedule)]]),
+   ['bookingTerms',String(offer.conditions)],...(compact?[]:[['valid',String(offer.valid_until)]])
   ];
   for(const [key,value] of details) list.append(el('dt',text(key)),el('dd',value));
   parent.append(list,el('p',labels.bookingContract));
@@ -1859,7 +1931,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(next.length<100) break;
     }
     const panel=section('marketplaceOffers');
-    marketplaceOfferCards(panel,access.pending_payment ? offers.map(offer=>({...offer,actionable:false})) : offers,[],true);
+    const orderUrl=customerUrl && access.order_id ? customerUrl+'#booking-'+access.order_id : undefined;
+    marketplaceOfferCards(panel,access.pending_payment ? offers.map(offer=>({...offer,actionable:false})) : offers,[],true,orderUrl);
    }
   }
   if(load.can_bid) {
@@ -1898,6 +1971,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  async function refresh() {
 
   stopChat?.();
+  offerRatingObserver?.disconnect();
   body.replaceChildren();
   show(labels.working);
   try {
