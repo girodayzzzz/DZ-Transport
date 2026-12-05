@@ -3,10 +3,11 @@ import {localizedDisclosure, interactive,isProduction} from '../lib/site-config.
 import {corridors} from '../lib/corridors';
 import settings from '../../config/site.json';
 import {intro,t,titles,faq,process,booking,serviceDetails} from '../lib/content';
-import {portalTitles} from '../lib/portal-copy';
+import {portalCopy,portalTitles} from '../lib/portal-copy';
+import {billingCopy,carrierPlans} from '../lib/billing-copy';
 import {business,editorial} from '../lib/editorial';
 import {copy} from '../lib/form-copy';
-import {asset,url,type Page,type Lang} from '../lib/routes';
+import {asset,position,url,type Page,type Lang} from '../lib/routes';
 import Layout from './Layout.astro';
 import Home from './Home.astro';
 import Cards from './Cards.astro';
@@ -16,6 +17,9 @@ const category:Partial<Record<Page,string>>={vehicle:'car',pallet:'pallet',cargo
 const selected=category[page];
 const corridor=corridors[page as keyof typeof corridors];
 const quote=t(lang,['Zahtevajte ponudbo','Request a Transport Quote','Transportangebot anfragen']);
+const carrierEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
+const billing=billingCopy(position(lang));
+const euro=new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'});
 const legal=['privacy','terms','cookies'].includes(page);
 const sections=editorial[page as keyof typeof editorial] || [];
 const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','phoneNext','emailNext','partnerNext'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
@@ -28,9 +32,9 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {selected && <a class="button primary" href={url(lang,'inquiry')+'?transportCategory='+selected+(page==='express'?'&urgent=1':'')}>{quote}</a>}
-     {page==='partners' && interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true' && <div class="actions">
+     {page==='partners' && carrierEnabled && <div class="actions">
       <a class="button primary" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a>
-      <a class="button light" href={url(lang,'register')+'?role=carrier'}>{t(lang,['Ustvari račun prevoznika','Create a carrier account','Transportpartnerkonto erstellen'])}</a>
+      <a class="button light" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
      </div>}
     </div>
     {selected && <img src={asset('images/'+page+'-800.webp')}
@@ -52,6 +56,17 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <p>{t(lang,['Skrbnik pregleda prijavo in pred sodelovanjem preveri zmogljivosti, zavarovanje ter ustrezna dovoljenja. Dostop do portala za prevoznike zahteva račun in ločeno odobritev.','An administrator reviews your application and checks your capacity, insurance and relevant licences before cooperation begins. Carrier portal access requires an account and separate approval.','Ein Administrator prüft Ihre Bewerbung sowie Kapazitäten, Versicherung und erforderliche Genehmigungen vor Beginn der Zusammenarbeit. Der Zugang zum Transportpartnerportal setzt ein Konto und eine gesonderte Freigabe voraus.'])}</p>
      <a class="button primary" href="#partner-application">{t(lang,['Oddajte prijavo','Apply to become a partner','Bewerbung einreichen'])}</a>
     </div>
+    {carrierEnabled && <section id="carrier-plans" class="carrier-plans">
+     <h2>{t(lang,['Paketi za prevoznike','Carrier plans','Tarife für Transportunternehmen'])}</h2>
+     <div class="carrier-plan-grid">
+      {carrierPlans.map(([plan,amount,commission])=><article>
+       <h3>{plan[0].toUpperCase()+plan.slice(1)}</h3>
+       <p><strong>{euro.format(amount)}</strong> {billing.billingMonth}</p>
+       <p>{commission} % {billing.billingCommission}</p>
+      </article>)}
+     </div>
+     <p>{t(lang,['Plačljive pakete lahko sklenejo odobreni prevozniki v svojem portalu. Končni znesek in morebitni DDV sta prikazana pred plačilom.','Approved carriers can subscribe to paid plans in their portal. The final amount and any applicable VAT are shown before payment.','Freigegebene Transportunternehmen können kostenpflichtige Tarife im Portal buchen. Der Endbetrag und die gegebenenfalls anfallende Mehrwertsteuer werden vor der Zahlung angezeigt.'])}</p>
+    </section>}
     <Forms {lang} kind="partner"/>
    </>}
    {page==='business' && <div class="business-grid"><div><h2>{t(lang,['Komu je namenjeno','Who we work with','Für wen wir Transporte koordinieren'])}</h2><ul class="reasons">{business.map(([heading,body])=><li><h3>{t(lang,heading)}</h3><p>{t(lang,body)}</p></li>)}</ul></div><article><h2>{t(lang,['Poslovno povpraševanje','Business inquiry','Geschäftliche Anfrage'])}</h2><p>{t(lang,['Za redne prevoze opišite pogostost, običajne relacije, količine in posebne zahteve.','For recurring shipments, describe frequency, typical routes, volumes and special requirements.','Nennen Sie bei regelmäßigen Sendungen Häufigkeit, typische Strecken, Mengen und besondere Anforderungen.'])}</p><div class="actions"><a class="button primary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=once'}>{t(lang,['Enkratni prevoz','One-time shipment','Einmaliger Transport'])}</a><a class="button secondary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=recurring'}>{t(lang,['Redni prevozi','Recurring shipments','Regelmäßige Transporte'])}</a></div></article></div>}

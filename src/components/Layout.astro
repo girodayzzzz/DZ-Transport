@@ -3,11 +3,11 @@ import '../styles/site.css';
 import company from '../../config/site.json';
 import {interactive,isPilot,isProduction,legalPages} from '../lib/site-config.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
-import {portalTitles} from '../lib/portal-copy';
+import {portalCopy,portalTitles} from '../lib/portal-copy';
 import {titles,intro,t,faq} from '../lib/content';
 import {asset,absolute,isPortal,enabledLanguages,defaultLanguage,url,services,type Page,type Lang} from '../lib/routes';
 const {page,lang} = Astro.props as {page:Page,lang:Lang};
-const quote=t(lang,['Zahtevajte ponudbo','Request a Transport Quote','Transportangebot anfragen']);
+const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const canonical=absolute(url(lang,page),Astro.site);
 const title=t(lang,titles[page])+' | DZ Transport';
 const description=t(lang,intro[page]);
@@ -27,15 +27,35 @@ if (page!=='home' && page!=='confirmation' && page!=='missing') {
   '@type':'ListItem',position:index+1,name:item==='home'?home:t(lang,titles[item]),item:absolute(url(lang,item),Astro.site)
  }))});
 }
-const navGroups=[
- {label:t(lang,titles.services),pages:['services',...services] as Page[]},
- {label:t(lang,['Sodelovanje','Work with us','Zusammenarbeit']),pages:['business','partners'] as Page[]},
- {label:t(lang,['Informacije','Information','Informationen']),pages:['process','faq','about','contact'] as Page[]}
-];
-const footerGroups=[['services','vehicle','pallet','cargo','moving','express','special'],['process','business','partners','faq','about','contact'],['privacy','terms','cookies']] as Page[][];
 const preview=!isProduction;
 const authConfiguration=portalConfiguration(import.meta.env,interactive,isPilot);
+const carrierEnabled=authConfiguration?.partner;
 const authEntry=page==='login' || page==='register';
+const carrierLinks=[
+ ...(carrierEnabled ? [{href:url(lang,'findTransport'),label:t(lang,portalTitles.findTransport),current:page==='findTransport'}] : []),
+ {href:url(lang,'partners'),label:t(lang,portalCopy.carrierJoin),current:page==='partners'},
+ ...(carrierEnabled ? [{href:url(lang,'partners')+'#carrier-plans',label:t(lang,portalCopy.carrierPlansLink),current:false}] : [])
+];
+const pageLink=(item:Page)=>({href:url(lang,item),label:t(lang,titles[item]),current:page===item});
+const navGroups=[
+ {label:t(lang,titles.services),links:['services',...services].map(item=>pageLink(item as Page))},
+ {label:t(lang,portalCopy.carrierMenu),links:carrierLinks},
+ {label:t(lang,['Informacije','Information','Informationen']),links:(['process','faq','about','contact'] as const).map(pageLink)}
+];
+const footerGroups=[
+ {label:t(lang,['Za stranke','For customers','Für Kunden']),links:[{href:url(lang,'inquiry'),label:quote},...(['services','business','process'] as const).map(pageLink)]},
+ {label:t(lang,['Za prevoznike','For carriers','Für Frachtführer']),links:carrierLinks},
+ {label:t(lang,['Podpora','Support','Hilfe']),links:[
+  ...(['contact','faq','about'] as const).map(pageLink),
+  ...(company.telephone ? [{href:'tel:'+company.telephone.replace(/\s/g,''),label:company.telephone}] : []),
+  ...(company.email ? [{href:'mailto:'+company.email,label:company.email}] : [])
+ ]},
+ {label:t(lang,['Pravno','Legal','Rechtliches']),links:(['privacy','terms','cookies'] as const).map(pageLink)}
+];
+const accountLabel=t(lang,['Moj račun','My account','Mein Konto']);
+const portalLinks=(['customer','carrier','manager'] as const).map(key=>({
+ key,href:url(lang,key),label:t(lang,key==='manager'?['Upravljanje','Management','Verwaltung']:portalTitles[key])
+}));
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)
  && !isPortal(page) && !['inquiry','partners','confirmation','missing'].includes(page) ? company.analytics.cloudflareToken : '';
 const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPages].includes(page);
@@ -77,12 +97,19 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
   <div class="wrap header-row">
    <a class="brand" href={url(lang,'home')}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><span>DZ <strong>TRANSPORT</strong></span></a>
    <nav id="mobile-nav" class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
+    {portalLinks.map(link=><a class="mobile-portal-link" hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
+    <details class="header-account" hidden data-auth-show="account">
+     <summary>{accountLabel}</summary>
+     <div class="dropdown">
+      {portalLinks.map(link=><a hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
+      <a href={url(lang,'account')} aria-current={page==='account'?'page':undefined}>{t(lang,portalTitles.account)}</a>
+      <button type="button" class="sign-out-link" data-sign-out={url(lang,'login')}>{t(lang,portalTitles.logout)}</button>
+     </div>
+    </details>
     <a href={url(lang,'home')} aria-current={page==='home'?'page':undefined}>{home}</a>
-    {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.pages.map(item=><a href={url(lang,item)} aria-current={page===item?'page':undefined}>{t(lang,titles[item])}</a>)}</div></details>)}
-    {(!authEntry || authConfiguration) && <a data-auth-show="guest" href={url(lang,'login')} aria-current={page==='login'?'page':undefined}>{t(lang,titles.login)}</a>}
-    <a hidden data-auth-show="account" href={url(lang,'account')} aria-current={page==='account'?'page':undefined}>{t(lang,['Moj račun','My account','Mein Konto'])}</a>
-    <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={url(lang,'login')}>{t(lang,portalTitles.logout)}</button>
-    <a hidden data-auth-show="manager" href={url(lang,'manager')} aria-current={page==='manager'?'page':undefined}>{t(lang,['Upravljanje','Management','Verwaltung'])}</a>
+    {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.links.map(link=><a href={link.href} aria-current={link.current?'page':undefined}>{link.label}</a>)}</div></details>)}
+    <a href={url(lang,'business')} aria-current={page==='business'?'page':undefined}>{t(lang,titles.business)}</a>
+    {(!authEntry || authConfiguration) && <a data-auth-show="guest" href={url(lang,'login')+(page==='findTransport'?'?next=findTransport':'')} aria-current={page==='login'?'page':undefined}>{t(lang,titles.login)}</a>}
    </nav>
    <div class="header-actions">
     <details class="languages"><summary aria-label={t(lang,['Jezik','Language','Sprache'])}>{lang.toUpperCase()}</summary><div class="dropdown">
@@ -104,9 +131,12 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  <footer class="footer">
   <div class="wrap footer-main">
    <div><a class="brand" href={url(lang,'home')}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="40" height="40"/><span>DZ <strong>TRANSPORT</strong></span></a><p>{t(lang,titles.home)}</p>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div>
-   {footerGroups.map((group,index)=><div><h2>{[t(lang,titles.services),t(lang,['O platformi','About the platform','Zur Plattform']),t(lang,['Pravne informacije','Legal information','Rechtliches'])][index]}</h2>{group.map(item=><a href={url(lang,item)}>{t(lang,titles[item])}</a>)}</div>)}
+   {footerGroups.map(group=><div><h2>{group.label}</h2>{group.links.map(link=><a href={link.href}>{link.label}</a>)}</div>)}
   </div>
-  <div class="wrap copyright">© {new Date().getFullYear()} DZ Transport</div>
+  <div class="wrap copyright">
+   <p>© {new Date().getFullYear()} {company.name}</p>
+   {company.operator && <p>{[company.operator,company.address,company.registration && t(lang,['Matična številka','Registration number','Registernummer'])+' '+company.registration,company.vat && t(lang,['ID za DDV','VAT ID','USt-IdNr.'])+' '+company.vat].filter(Boolean).join(' · ')}</p>}
+  </div>
  </footer>
  {!isPortal(page) && !['inquiry','partners'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
  <script>

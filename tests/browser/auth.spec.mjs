@@ -609,6 +609,7 @@ test('ordinary sign-in routes an approved admin to management and requires MFA',
  await open('account');
  await expect(page.getByRole('link',{name:labels.manager,exact:true})).toHaveAttribute('href',links.manager);
  await open('home');
+ await page.locator('header .header-account > summary').click();
  await expect(page.locator('header').getByRole('link',{name:'Management',exact:true})).toHaveAttribute('href',links.manager);
 });
 
@@ -639,7 +640,7 @@ for(const assurance of ['aal1','aal2']) {
    await expect(page.getByLabel(labels.registrationRole,{exact:true})).toHaveValue('carrier');
   }
   await open('home');
-  await expect(page.locator('header').getByRole('link',{name:'My account',exact:true})).toBeVisible();
+  await page.locator('header .header-account > summary').click();
   await expect(page.locator('header').getByRole('link',{name:'Management',exact:true})).toBeVisible();
   await open('account');
   await page.locator('.portal-links').getByRole('button',{name:labels.logout,exact:true}).click();
@@ -647,10 +648,46 @@ for(const assurance of ['aal1','aal2']) {
  });
 }
 
+for(const google of [false,true]) test('approved carrier returns to the finder after '+(google?'Google':'password')+' sign-in',async({page})=>{
+ const {calls,open}=await setup(page,{v7:true,partner:true,marketplace:true,google,authNavigation:true});
+ await open('findTransport');
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
+ await expect(page.getByRole('link',{name:labels.carrierCreateAccount})).toHaveAttribute('href',links.register+'?role=carrier');
+ expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
+ await page.getByRole('link',{name:labels.carrierSignIn}).click();
+ await expect(page).toHaveURL(origin+links.login+'?next=findTransport');
+ if(google) {
+  await page.getByRole('button',{name:labels.google}).click();
+  await page.getByRole('link',{name:'Approve fixture consent'}).click();
+ } else {
+  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+  await page.getByLabel(labels.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:labels.login,exact:true}).click();
+ }
+ await expect(page).toHaveURL(origin+links.findTransport);
+ await expect(page.locator('#marketplaceLoads')).toBeVisible();
+ await page.locator('header .header-account > summary').click();
+ await expect(page.locator('header').getByRole('link',{name:labels.carrier,exact:true})).toHaveAttribute('href',links.carrier);
+});
+
+test('finder return requires an approved role and only accepts a named local destination',async({page})=>{
+ const {calls,open}=await setup(page,{partner:true});
+ for(const next of ['findTransport','https://other.example.invalid']) {
+  await open('login','?next='+encodeURIComponent(next));
+  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+  await page.getByLabel(labels.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:labels.login,exact:true}).click();
+  await expect(page).toHaveURL(origin+links.customer);
+ }
+ await open('findTransport');
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderApprovalHelp);
+ expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
+});
+
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page})=>{
  const {calls,open}=await setup(page,{v7:true,marketplace:true});
  await open('findTransport');
- await expect(page.locator('[data-portal-status]')).toHaveText(labels.authRequired);
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
  expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
@@ -837,9 +874,9 @@ test('signing out in a second tab removes private information from an open reque
 
 const authSessionKey='dz-sb-dz-fixture-auth-token';
 const authLabels={
- sl:{account:'Moj račun',management:'Upravljanje',menu:'Meni'},
- en:{account:'My account',management:'Management',menu:'Menu'},
- de:{account:'Mein Konto',management:'Verwaltung',menu:'Menü'}
+ sl:{management:'Upravljanje',menu:'Meni'},
+ en:{management:'Management',menu:'Menu'},
+ de:{management:'Verwaltung',menu:'Menü'}
 };
 
 for(const lang of ['sl','en','de']) {
@@ -857,18 +894,21 @@ for(const lang of ['sl','en','de']) {
   const header=page.locator('header');
   await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeHidden();
   await expect(header.getByRole('link',{name:authLabels[lang].management,exact:true})).toBeHidden();
-  await header.getByRole('link',{name:authLabels[lang].account,exact:true}).click();
+  await expect(header.getByRole('link',{name:dictionary.customer,exact:true})).toBeVisible();
+  await header.locator('.header-account > summary').click();
+  await header.getByRole('link',{name:dictionary.account,exact:true}).click();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
   const second=await context.newPage();
   const tab=await setup(second,{lang,authNavigation:true});
   await tab.open('home');
-  await expect(second.locator('header').getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+  await expect(second.locator('header').locator('.header-account > summary')).toBeVisible();
   const homeTab=await context.newPage();
   const home=await setup(homeTab,{lang,authNavigation:true});
   await home.open('home');
-  await expect(homeTab.locator('header').getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+  await expect(homeTab.locator('header').locator('.header-account > summary')).toBeVisible();
+  await second.locator('header .header-account > summary').click();
   await second.locator('header').getByRole('button',{name:dictionary.logout,exact:true}).click();
   await expect(second).toHaveURL(new RegExp(v7Routes[lang].login+'/$'));
   await expect(page).toHaveURL(new RegExp(v7Routes[lang].login+'/$'));
@@ -901,7 +941,7 @@ for(const lang of ['sl','en','de']) {
    await tab.open('home');
    const header=restarted.locator('header');
    if(remembered) {
-    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    await expect(header.locator('.header-account > summary')).toBeVisible();
     const originalDeadline=await restarted.evaluate(key=>JSON.parse(localStorage.getItem(key)).expiresAt,authSessionKey);
     await restarted.evaluate(key=>{
      const stored=JSON.parse(localStorage.getItem(key));
@@ -911,17 +951,17 @@ for(const lang of ['sl','en','de']) {
     },authSessionKey);
     await restarted.reload();
     await expect.poll(()=>tab.calls.some(call=>call.search.includes('grant_type=refresh_token'))).toBeTruthy();
-    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    await expect(header.locator('.header-account > summary')).toBeVisible();
     expect(await restarted.evaluate(key=>JSON.parse(localStorage.getItem(key)).expiresAt,authSessionKey)).toBe(originalDeadline);
     await restarted.clock.install();
     await restarted.reload();
-    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
+    await expect(header.locator('.header-account > summary')).toBeVisible();
     await restarted.clock.fastForward(7*24*60*60*1000);
     await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
     expect(await restarted.evaluate(key=>localStorage.getItem(key),authSessionKey)).toBeNull();
    } else {
     await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
-    await expect(header.getByRole('link',{name:authLabels[lang].account,exact:true})).toBeHidden();
+    await expect(header.locator('.header-account > summary')).toBeHidden();
    }
   } finally {
    await persistent?.close();

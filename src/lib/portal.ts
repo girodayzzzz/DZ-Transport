@@ -1,5 +1,6 @@
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
+import {accountPortal,approvedRole} from './portal-role';
 import {mountDashboard} from './portal-dashboard';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
 
@@ -112,19 +113,12 @@ export async function mountPortal(root:HTMLElement) {
  const password:Field={name:'password',label:labels.password,type:'password',autocomplete:'current-password'};
  const strongPassword={...password,min:12,max:72,autocomplete:'new-password'};
  const auth=client.auth;
- const approvedRole=(userId:string,role:'admin'|'partner')=>
-  client.from('user_roles').select('id').eq('user_id',userId).eq('role',role).eq('approved',true).maybeSingle();
- async function afterSignIn(user:User|null|undefined) {
-  if(configuration.manager && user?.email_confirmed_at) {
-   const {data}=await approvedRole(user.id,'admin');
-   if(data?.id) return 'manager';
-  }
-  if(configuration.partner && user?.email_confirmed_at) {
-   const {data}=await approvedRole(user.id,'partner');
-   if(data?.id) return 'carrier';
-   if(user.user_metadata.dz_signup_intent==='carrier') return 'account';
-  }
-  return 'customer';
+ const returnToFinder=page==='login' && new URLSearchParams(location.search).get('next')==='findTransport';
+ async function afterSignIn(user:User|null|undefined,findTransport=false) {
+  if(!user) return 'customer';
+  if(findTransport && configuration.partner && user.email_confirmed_at &&
+   (await approvedRole(client,user.id,'partner')).data?.id) return 'findTransport';
+  return accountPortal(client,user,configuration);
  }
  const authLink=(target:string,caption:string)=>{
   const link=el('a',caption);
@@ -149,7 +143,7 @@ export async function mountPortal(root:HTMLElement) {
  }
  const googleButton=(remember?:HTMLInputElement|null)=>{
   if(configuration.google) form(body,[],labels.google,async ()=>{
-   sessionState.setOAuthPreference(remember?.checked===true);
+   sessionState.setOAuthPreference(remember?.checked===true,returnToFinder);
    ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
   });
  };
@@ -215,8 +209,9 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    } else if(code && page==='callback') {
-    const {data,error}=await sessionState.startSession(!recovering && sessionState.takeOAuthPreference(),()=>auth.exchangeCodeForSession(code));
-    if(!error) {move(await afterSignIn(data.session?.user));return;}
+    const preference=sessionState.takeOAuthPreference();
+    const {data,error}=await sessionState.startSession(!recovering && preference.remember,()=>auth.exchangeCodeForSession(code));
+    if(!error) {move(await afterSignIn(data.session?.user,!recovering && preference.findTransport));return;}
    }
    show(recovering ? labels.recoveryLinkUnavailable : query.size || fragment.size ? labels.linkUnavailable : labels.verifyHelp);
    if(recovering) body.append(authLink('forgot',labels.forgot));
@@ -229,7 +224,7 @@ export async function mountPortal(root:HTMLElement) {
      email:value(values,'email'),password:value(values,'password')
     }));
     ensure({error});
-    move(await afterSignIn(data.user));
+    move(await afterSignIn(data.user,returnToFinder));
    });
    body.append(authLink('verify',labels.resendConfirmation));
    googleButton(login.querySelector<HTMLInputElement>('[name=remember]'));
@@ -307,10 +302,22 @@ export async function mountPortal(root:HTMLElement) {
   }
   const {data,error}=await auth.getUser();
   if(error || !data.user?.email_confirmed_at) {
-   show(labels.authRequired);
-   const link=el('a',labels.login);
-   link.href=links.login;
-   body.append(link);
+   if(page==='findTransport') {
+    show(labels.finderSignInHelp);
+    const actions=el('div');
+    actions.className='actions';
+    const login=authLink('login',labels.carrierSignIn);
+    login.href=links.login+'?next=findTransport';
+    login.className='button primary';
+    const register=authLink('register',labels.carrierCreateAccount);
+    register.href=links.register+'?role=carrier';
+    register.className='button secondary';
+    actions.append(login,register);
+    body.append(actions);
+   } else {
+    show(labels.authRequired);
+    body.append(authLink('login',labels.login));
+   }
    return;
   }
   const user=data.user;
@@ -370,7 +377,7 @@ export async function mountPortal(root:HTMLElement) {
    });
   } else if(page==='account') {
    if(configuration.manager) {
-    const {data}=await approvedRole(user.id,'admin');
+    const {data}=await approvedRole(client,user.id,'admin');
     if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
    }
    const profile=unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle());
@@ -459,7 +466,7 @@ export async function mountPortal(root:HTMLElement) {
    }
   } else {
    if(page==='manager') {
-    const role=unwrap(await approvedRole(user.id,'admin'));
+    const role=unwrap(await approvedRole(client,user.id,'admin'));
     if(!role?.id) {show(labels.accessDenied);return;}
     const assurance=unwrap(await auth.mfa.getAuthenticatorAssuranceLevel());
     if(assurance?.currentLevel!=='aal2') {
@@ -474,9 +481,9 @@ export async function mountPortal(root:HTMLElement) {
     }
    }
    if(page==='carrier' || page==='findTransport') {
-    const role=unwrap(await approvedRole(user.id,'partner'));
+    const role=unwrap(await approvedRole(client,user.id,'partner'));
     if(!role?.id) {
-     show(labels.accessDenied);
+     show(page==='findTransport' ? labels.finderApprovalHelp : labels.accessDenied);
      body.append(authLink('account',labels.account));
      return;
     }

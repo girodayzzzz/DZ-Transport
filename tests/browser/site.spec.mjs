@@ -71,7 +71,7 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
   await page.goto(path('/'));
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  if(width<=1000){
+  if(width<1200){
    const menu=page.getByRole('button',{name:'Meni',exact:true});
    await menu.click();
    await expect(page.getByRole('navigation',{name:'Glavna navigacija'})).toBeVisible();
@@ -423,6 +423,38 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await page.goto(navigate(confirmation));
  await expect(page.locator('[data-confirmation-copy]')).toBeHidden();
  await expect(page.locator('.page-hero')).toContainText(['oddaja obrazcev izključena','Form submission is disabled','Formularversand deaktiviert'][locale]);
+});
+
+test('pilot build exposes the localized carrier entry, plan links, and support footer',async({page})=>{
+ test.skip(!pilotBuild,'Requires a local pilot build');
+ await useFiles(page);
+ const routes=[
+  ['', 'najdi-prevoz', 'partnerji', 'Za prevoznike', 'Meni'],
+  ['/en', 'find-transport', 'partners', 'For carriers', 'Menu'],
+  ['/de', 'transporte-finden', 'partner', 'Für Transportunternehmen', 'Menü']
+ ];
+ for(const [prefix,finder,partners,group,menu] of routes) {
+  const finderPath=root+prefix+'/'+finder+'/';
+  const header=page.locator('header');
+  for(const width of [1440,1200,1024,320]) {
+   await page.setViewportSize({width,height:820});
+   await page.goto(path(prefix+'/'));
+   await expect(page.locator('.hero .light')).toHaveAttribute('href',finderPath);
+   if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
+   await header.locator('summary').filter({hasText:group}).click();
+   await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  const planPath=root+prefix+'/'+partners+'/#carrier-plans';
+  await expect(page.locator('footer').locator('a[href="'+planPath+'"]')).toBeVisible();
+  await expect(page.locator('footer a[href^="tel:"]')).toBeVisible();
+  await expect(page.locator('footer a[href^="mailto:"]')).toBeVisible();
+  await header.locator('a[href="'+planPath+'"]').click();
+  const plans=page.locator('#carrier-plans');
+  await expect(plans.getByRole('heading',{name:'Basic'})).toBeVisible();
+  await expect(plans.getByRole('heading',{name:'Pro'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ }
 });
 
 test('pilot build submits both guest forms with development fixtures',async({page})=>{
