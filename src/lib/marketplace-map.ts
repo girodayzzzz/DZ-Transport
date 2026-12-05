@@ -19,6 +19,21 @@ function location(country:string,id?:string) {
  return place ? [place.lon,place.lat] : centres[country];
 }
 
+export function nearbyPlace(country: string, place: string | undefined, search: string, radiusKm: number) {
+ const destination=place && places[place];
+ if(!destination) return false;
+ const radians=(degrees:number)=>degrees*Math.PI/180;
+ const matches=Object.entries(places).filter(([id,data])=>id.startsWith(country+'-') && placeSearchKey(data.name)===search);
+ return matches.some(([,candidate])=>{
+  const latitude=radians(destination.lat-candidate.lat);
+  const longitude=radians(destination.lon-candidate.lon);
+  const distance=Math.sin(latitude/2)**2 + Math.cos(radians(destination.lat))*Math.cos(radians(candidate.lat))*Math.sin(longitude/2)**2;
+  return 12742*Math.asin(Math.min(1,Math.sqrt(distance)))<=radiusKm;
+ });
+}
+
+export const placeSearchKey=(value:string)=>value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+
 export function drawTransportMap(canvas:HTMLCanvasElement,routes:MapRoute[],selected?:MapRoute) {
  const ctx=canvas.getContext('2d');
  if(!ctx) return;

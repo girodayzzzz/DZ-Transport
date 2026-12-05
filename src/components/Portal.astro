@@ -145,11 +145,20 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
   min-width:0;
   scroll-margin-top:1rem;
  }
+ .portal .dashboard-sections-ready > article[hidden] {display:none}
+ .dashboard-sections-ready > #overview {
+  background:linear-gradient(140deg,#f1f5fa,var(--paper) 60%);
+  border-color:#cdd8e4;
+ }
  .dashboard-sections-ready > article > h2 {font-size:clamp(1.35rem, 3vw, 2.1rem)}
  .dashboard-sections-ready > article > .portal-table thead {background:var(--muted)}
  .dashboard-sections-ready > .dashboard-sections {
-  padding:.75rem;
-  background:var(--muted);
+  display:flex;
+  flex-wrap:wrap;
+  gap:.35rem;
+  padding:.5rem;
+  background:var(--paper);
+  border:1px solid var(--line);
   border-radius:.75rem;
  }
  .dashboard-sections a {
@@ -160,6 +169,16 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
   color:var(--navy);
   font-weight:650;
  }
+ .dashboard-sections a[aria-current] {background:var(--navy);color:var(--paper);border-radius:.45rem;text-decoration:none}
+ .dashboard-counts a {text-underline-offset:.2em}
+ .offer-comparison + .offer-comparison {margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--line)}
+ .offer-comparison > label {max-width:16rem;margin-block:.6rem}
+ .offer-comparison .transport-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))}
+ .marketplace-saved {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin-block:.75rem}
+ .conversation-card {border:1px solid var(--line);border-radius:.6rem;padding:.7rem 1rem}
+ .conversation-card summary {font-weight:700}
+ .conversation-card form[hidden] {display:none}
+ .unread-badge:not(:empty) {margin-inline-start:.6rem;background:var(--muted);padding:.15rem .4rem;border-radius:.3rem;font-size:.85rem}
  .dashboard-counts {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%, 8rem),1fr));
@@ -170,6 +189,7 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
  .dashboard-counts dt {color:var(--quiet);font-size:.87rem;font-weight:650}
  .dashboard-counts dd {color:var(--navy);font-size:1.6rem;font-weight:800;margin:0}
  .marketplace-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 10rem),1fr));gap:.75rem;margin-bottom:1rem}
+ .marketplace-filters label[hidden] {display:none}
  .marketplace-filters select {min-width:0}
  .marketplace-board {display:grid;gap:1rem;align-items:start}
  .marketplace-view {display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem}

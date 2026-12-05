@@ -36,7 +36,7 @@ begin
  exception when raise_exception then null; end;
 end $$;
 select public.publish_marketplace_request('15100000-0000-0000-0000-000000000001','cargo','SI','DE',true,true,
- 'SI-1159149461','DE-1159151529','{"summary":"Two pallets","pickup_postal":"1000","delivery_city":"Potsdam","weight_kg":350,"length_cm":120}');
+ 'SI-1159149461','DE-1159151529','{"summary":"Two pallets","pickup_postal":"1000","pickup_date":"2027-01-08","delivery_city":"Potsdam","weight_kg":350,"length_cm":120}');
 
 set local role anon;
 set local request.jwt.claims='{"role":"anon"}';
@@ -66,6 +66,9 @@ begin
   or exists(select 1 from public.marketplace_customer_offers(0,load_id))
   or not (public.marketplace_load_detail(load_id)->>'can_bid')::boolean then
   raise exception 'Incorrect pre-confirmation carrier access'; end if;
+ if (select pickup_date from public.marketplace_loads_with_dates() where marketplace_loads_with_dates.load_id=
+  '15200000-0000-0000-0000-000000000001') is distinct from date '2027-01-08'
+ then raise exception 'The carrier board did not expose the reviewed pickup date'; end if;
 end $$;
 select public.ask_load_question('15200000-0000-0000-0000-000000000001',true,'Are the pallets stackable?');
 select public.submit_marketplace_offer('15200000-0000-0000-0000-000000000001',20000,'EUR','VAT included',current_date+2,'free','Monday','Standard transport');
@@ -86,6 +89,8 @@ begin
  perform public.decide_marketplace_offer(loser,false);
  perform public.decide_marketplace_offer(winner,true);
  perform public.decide_marketplace_offer(winner,true);
+ if exists(select 1 from public.marketplace_loads_with_dates()) then
+  raise exception 'Customer can use carrier-only board'; end if;
  if (select count(*) from public.transport_orders)<>1 or public.marketplace_request_access(load_id)->>'chat_id' is null then
   raise exception 'Acceptance did not create one order and chat'; end if;
  begin
@@ -156,5 +161,60 @@ begin
  if public.marketplace_request_access('15200000-0000-0000-0000-000000000003')->>'pickup_address' is distinct from 'Secret Lane 42'
   or public.marketplace_request_access('15200000-0000-0000-0000-000000000003')->>'chat_id' is null then
   raise exception 'Paid confirmed order did not unlock the selected carrier'; end if;
+end $$;
+
+-- Verify that only booking participants can exchange evidence, and that ratings
+-- are bound to one completed transport and the carrier's visible public profile.
+reset role;
+update public.transport_inquiries set status='delivered' where id='15100000-0000-0000-0000-000000000001';
+insert into dz_private.marketplace_profiles(user_id,public_id,display_name,visible)
+values('15000000-0000-0000-0000-000000000002','15400000-0000-0000-0000-000000000001','Test carrier',true);
+select set_config('test.order_id',(select id::text from public.transport_orders
+ where inquiry_id='15100000-0000-0000-0000-000000000001'),true);
+set local role authenticated;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+begin
+ begin
+  perform public.rate_completed_carrier(current_setting('test.order_id')::uuid,5::smallint);
+  raise exception 'Review before completion' using errcode='XX000';
+ exception when raise_exception then null; end;
+end $$;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000002","aal":"aal1"}';
+select public.upload_delivery_proof(current_setting('test.order_id')::uuid,'JVBERi10ZXN0');
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000003","aal":"aal1"}';
+do $$
+declare booking uuid:=current_setting('test.order_id')::uuid;
+begin
+ if exists(select 1 from public.delivery_order_state(array[booking]))
+  or public.download_delivery_proof(booking) is not null then
+  raise exception 'Competing carrier can access proof'; end if;
+ begin
+  perform public.upload_delivery_proof(booking,'JVBERi10ZXN0');
+  raise exception 'Competing carrier can upload' using errcode='XX000';
+ exception when raise_exception then null; end;
+end $$;
+reset role;
+update public.transport_inquiries set status='completed' where id='15100000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+declare booking uuid:=current_setting('test.order_id')::uuid;
+begin
+ if public.download_delivery_proof(booking) is distinct from 'JVBERi10ZXN0' then
+  raise exception 'Owner cannot download proof'; end if;
+ perform public.rate_completed_carrier(booking,5::smallint);
+ perform public.rate_completed_carrier(booking,1::smallint);
+ if (select rating from public.delivery_order_state(array[booking])) is distinct from 5::smallint
+ then raise exception 'Duplicate rating changed the recorded review'; end if;
+end $$;
+set local role anon;
+set local request.jwt.claims='{"role":"anon"}';
+do $$
+begin
+ if public.marketplace_carrier_rating('15400000-0000-0000-0000-000000000001')
+  is distinct from '{"count":1,"average":5.0}'::jsonb
+  or has_function_privilege('anon','public.download_delivery_proof(uuid)','execute')
+ then raise exception 'Incorrect public rating or private proof grants'; end if;
 end $$;
 rollback;

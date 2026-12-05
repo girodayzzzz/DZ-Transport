@@ -165,7 +165,14 @@ export async function mountPortal(root:HTMLElement) {
    card.className='transport-card';
    card.append(el('h2',profile.name),el('p',profile.carrier?labels.publicProfileCarrier:labels.publicProfileCustomer),
     el('p',labels.completedCustomer+' · '+profile.completed_customer));
-   if(profile.carrier) card.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
+   if(profile.carrier) {
+    card.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
+    const {data:rating}=await client.rpc('marketplace_carrier_rating',{p_profile:id});
+    if(rating?.count) {
+     const average=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(rating.average);
+     card.append(el('p',labels.carrierRating+' · '+average+'/5 ('+rating.count+')'));
+    }
+   }
    body.append(card);
    return;
   }
