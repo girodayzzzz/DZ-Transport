@@ -5,6 +5,8 @@ const dictionary = {
  quickDealRegions:['Vpiši okvirni regiji prevzema in dostave. V opis tovora izpusti osebne podatke.','Enter approximate pickup and delivery regions. Keep personal details out of the cargo description.','Ungefähre Abhol- und Lieferregion angeben. Personenbezogene Daten in der Frachtbeschreibung weglassen.'],
  legacyFees:['Provizije V7 brez povezave s Stripe','V7 commissions without a Stripe link','V7-Provisionen ohne Stripe-Verknüpfung'],
  payments:['Plačila za prevoz','Transport payments','Transportzahlungen'],
+ paymentEntry:['Plačilo prevoza','Transport payment','Transportzahlung'],
+ paymentIdentifier:['ID plačila','Payment ID','Zahlungs-ID'],
  paymentAlerts:['Obvestila o plačilih','Payment notifications','Zahlungsmitteilungen'],
  testPayments:['Stripe testni način','Stripe test mode','Stripe-Testmodus'],
  payableBids:['Ponudbe prevoznikov','Carrier bids','Transportangebote'],

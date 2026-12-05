@@ -126,27 +126,48 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   parent.append(list);
  };
- const table=(parent:HTMLElement,data:Row[],columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void)=>{
+ const table=(parent:HTMLElement,data:Row[],columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void,mobileCards=false)=>{
   if(!data.length) {parent.append(el('p',labels.empty));return;}
   const wrapper=el('div');
-  wrapper.className='portal-table';
+  wrapper.className=mobileCards?'portal-table portal-table-cards':'portal-table';
   const grid=el('table');
-  const head=grid.createTHead().insertRow();
-  for(const [,label] of columns) {
-   const th=el('th',text(label));
-   th.scope='col';
-   head.append(th);
+  const header=grid.createTHead();
+  const head=header.insertRow();
+  if(mobileCards) {
+   grid.setAttribute('role','table');
+   header.setAttribute('role','rowgroup');
+   head.setAttribute('role','row');
   }
-  if(actions) {
-   const th=el('th',labels.update);
+  for(const label of [...columns.map(([,label])=>text(label)),...(actions?[labels.update]:[])]) {
+   const th=el('th',label);
    th.scope='col';
+   if(mobileCards) th.setAttribute('role','columnheader');
    head.append(th);
   }
   const list=grid.createTBody();
+  if(mobileCards) list.setAttribute('role','rowgroup');
   for(const row of data) {
    const tr=list.insertRow();
-   for(const [key] of columns) tr.insertCell().textContent=cell(key,row[key]);
-   if(actions) actions(tr.insertCell(),row);
+   if(mobileCards) tr.setAttribute('role','row');
+   for(const [key,label] of columns) {
+    const td=tr.insertCell();
+    const value=cell(key,row[key]);
+    if(mobileCards) {
+     td.setAttribute('role','cell');
+     const caption=el('span',text(label));
+     caption.className='portal-cell-label';
+     caption.setAttribute('aria-hidden','true');
+     td.append(caption,el('span',value));
+    } else td.textContent=value;
+   }
+   if(actions) {
+    const td=tr.insertCell();
+    if(mobileCards) {
+     td.setAttribute('role','cell');
+     td.className='portal-cell-actions';
+    }
+    actions(td,row);
+   }
   }
   wrapper.append(grid);
   parent.append(wrapper);
@@ -493,8 +514,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  const dealColumns:Columns=[
   ['reference','reference'],['cargo_category','cargo'],['pickup_region','origin'],['delivery_region','destination'],
-  ['status','status'],['carrier_minor','quickDealPrice'],['currency','currency'],['expires_at','valid']
+  ['status','status'],['price_display','quickDealPayout'],['expires_at','valid']
  ];
+ const pricedDeal=(deal:Row)=>({...deal,price_display:bookingMoney(deal.carrier_minor,deal.currency)});
  const dealDetails:Columns=[
   ['pickup_window','origin'],['delivery_window','destination'],['vehicle_requirements','quickDealVehicle'],
   ['weight_kg','quickDealWeight'],['dimensions','quickDealDimensions'],['vat_treatment','vat'],
@@ -522,7 +544,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   display('all');
   function display(status:string) {
    listings.replaceChildren();
-   table(listings,deals.filter(row=>status==='all' || row.status===status),dealColumns,(parent,row)=>{
+   table(listings,deals.filter(row=>status==='all' || row.status===status).map(pricedDeal),dealColumns,(parent,row)=>{
     showDealDetails(parent,row);
     const questions=el('details');
     questions.append(el('summary',labels.questions));
@@ -541,7 +563,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       else await rpc('request_quick_deal',{p_deal:row.id,p_amount:row.carrier_minor,p_currency:row.currency,p_plan:carrierPlan});
      });
     }
-   });
+   },true);
   }
  }
 
@@ -568,7 +590,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  function manageDeal(parent:HTMLElement,deal:Row,order:Row|undefined,partners:[string,string][],managedPayment=false) {
-  table(parent,[deal],dealColumns);
+  table(parent,[pricedDeal(deal)],dealColumns,undefined,true);
   showDealDetails(parent,deal);
   if(!['draft','available','acceptance_requested','reserved'].includes(String(deal.status))) return;
   parent.append(el('p',labels.quickDealHelp));
@@ -791,10 +813,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     filter();
    } catch {feedback.textContent=labels.error;}
   });
+  const filterPanel=el('details');
+  filterPanel.className='marketplace-filter-panel';
+  filterPanel.open=window.matchMedia('(min-width:1100px)').matches;
+  const filterToggle=el('summary',labels.marketplaceFilters);
+  const clear=el('button',labels.marketplaceClearFilters);
+  clear.type='button';
+  clear.className='button secondary';
+  saved.prepend(clear);
+  filterPanel.append(filterToggle,filters,saved);
   const count=el('p');
   count.className='marketplace-results-count';
   count.setAttribute('role','status');
-  panel.append(filters,saved,count);
+  const toolbar=el('div');
+  toolbar.className='marketplace-toolbar';
+  toolbar.append(count);
+  panel.append(toolbar,filterPanel);
   const map=el('canvas');
   map.width=800;
   map.height=500;
@@ -853,11 +887,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      !matches(route.destination,route.delivery,deliveryQuery,deliveryRadius.value));
    });
    const visibleCount=cardsList.filter(card=>!card.hidden).length;
+   const activeCount=filterControls.filter(control=>!control.closest('label')?.hidden && control.value.trim()).length;
+   filterToggle.textContent=activeCount ? labels.marketplaceFilters+' ('+activeCount+')' : labels.marketplaceFilters;
+   clear.disabled=activeCount===0;
+   feedback.textContent='';
    count.textContent=labels.marketplaceResultCount+' · '+visibleCount;
    empty.hidden=visibleCount>0;
    renderMap();
   };
   filters.addEventListener('input',filter);
+  clear.addEventListener('click',()=>{
+   for(const control of filterControls) control.value='';
+   filter();
+   filterToggle.focus();
+  });
   resetMap.addEventListener('click',()=>{selected=undefined;renderMap();});
   const board=el('div');
   board.className='marketplace-board';
@@ -881,7 +924,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   mapPanel.append(map,caption,resetMap);
   results.append(empty);
   board.append(mapPanel,results);
-  panel.append(views,board);
+  toolbar.append(views);
+  panel.append(board);
   filter();
  }
 
@@ -1049,7 +1093,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(row.applicant_id) action(parent,'review',[field('state','status',{options:options(['approved','rejected','suspended'])})],async data=>{
      await rpc('review_partner',{p_application:row.id,p_state:read(data,'state')});
     });
-   });
+   },true);
   const panel=section('inquiries');
   const records=el('div');
   const pager=el('div');
@@ -1649,10 +1693,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  async function paymentsPanel() {
   const panel=section('payments');
   panel.append(el('p',labels.testPayments));
+  const references=new Map<Row[string],Row[string]>(bookingOrders.map(order=>[order.inquiry_id,order.reference]));
+  const missingIds=[...new Set(paymentRows.filter(row=>!references.get(row.inquiry_id)).map(row=>String(row.inquiry_id)))];
+  const inquiries=await relatedRows('transport_inquiries','id,reference','id',missingIds).catch(()=>[]);
+  for(const {id,reference} of inquiries) references.set(id,reference);
   for(const row of paymentRows) {
    const item=el('details');
    item.id='payment-'+row.id;
-   item.append(el('summary',[String(row.id),text(String(row.state)),asMoney(row.gross_minor)].join(' · ')));
+   item.className='payment-card';
+   const summary=el('summary');
+   const headline=el('span');
+   headline.className='payment-card-headline';
+   const reference=references.get(row.inquiry_id);
+   headline.append(el('span',reference ? labels.reference+' '+String(reference) : labels.paymentEntry),
+    el('strong',bookingMoney(row.gross_minor,row.currency)));
+   const state=el('span',text(String(row.state)));
+   state.className='payment-card-state';
+   headline.append(state);
+   summary.append(headline);
+   const identifier=el('p',labels.paymentIdentifier+' '+String(row.id));
+   identifier.className='payment-card-id';
+   item.append(summary,identifier);
    panel.append(item);
    if(page!=='customer' && row.commission_minor!==null) {
     const gross=Number(row.gross_minor);
@@ -1793,7 +1854,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    monthly.append(statement);
   }
   const notices=await rows('payment_activity','payment_id,event,created_at');
-  table(section('paymentAlerts'),notices,[['payment_id','reference'],['event','notifications'],['created_at','date']]);
+  const paymentReferences=new Map(paymentRows.map(payment=>[payment.id,references.get(payment.inquiry_id)]));
+  table(section('paymentAlerts'),notices.map(note=>({...note,payment_reference:paymentReferences.get(note.payment_id) ?? note.payment_id})),
+   [['payment_reference','reference'],['event','notifications'],['created_at','date']],undefined,true);
  }
 
  function bookingMoney(minor:Row[string],currency:Row[string]) {
