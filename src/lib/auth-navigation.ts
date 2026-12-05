@@ -1,11 +1,12 @@
 import {sharedAuth} from './auth-session';
+import {accountPortal} from './portal-role';
 
-export function mountAuthNavigation({url,key,manager}:{url:string;key:string;manager:boolean}) {
- const state=sharedAuth({url,key});
+export function mountAuthNavigation(configuration:{url:string;key:string;manager:boolean;partner?:boolean}) {
+ const state=sharedAuth(configuration);
  const {client}=state;
  const guest=document.querySelectorAll<HTMLElement>('[data-auth-show="guest"]');
  const account=document.querySelectorAll<HTMLElement>('[data-auth-show="account"]');
- const management=document.querySelector<HTMLElement>('[data-auth-show="manager"]');
+ const destinations=document.querySelectorAll<HTMLAnchorElement>('[data-auth-destination]');
  const signOutButtons=document.querySelectorAll<HTMLButtonElement>('[data-sign-out]');
  for(const button of signOutButtons) button.addEventListener('click',async()=>{
   for(const control of signOutButtons) control.disabled=true;
@@ -19,12 +20,10 @@ export function mountAuthNavigation({url,key,manager}:{url:string;key:string;man
   const signedIn=Boolean(user?.email_confirmed_at);
   for(const link of guest) link.hidden=signedIn;
   for(const link of account) link.hidden=!signedIn;
-  if(!management) return;
-  management.hidden=true;
-  if(!manager || !signedIn || !user) return;
-  // RLS restricts this lookup to the verified account and its approved role.
-  const {data}=await client.from('user_roles').select('id').eq('user_id',user.id)
-   .eq('role','admin').eq('approved',true).maybeSingle();
-  if(current===revision && data?.id) management.hidden=false;
+  for(const link of destinations) link.hidden=true;
+  if(!signedIn || !user || !destinations.length) return;
+  const destination=await accountPortal(client,user,configuration);
+  if(current!==revision) return;
+  for(const link of destinations) link.hidden=link.dataset.authDestination!==destination;
  });
 }

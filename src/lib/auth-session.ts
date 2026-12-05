@@ -146,11 +146,16 @@ function createAuth({url,key}:{url:string;key:string}) {
     update();
    }
   },
-  setOAuthPreference(remember:boolean) {sessionStorage.setItem(oauthPreference,String(remember));},
+  setOAuthPreference(remember:boolean,findTransport:boolean) {
+   sessionStorage.setItem(oauthPreference,findTransport ? (remember ? 'finder-remember' : 'finder') : String(remember));
+  },
   takeOAuthPreference() {
-   const remember=sessionStorage.getItem(oauthPreference)==='true';
+   const preference=sessionStorage.getItem(oauthPreference);
    sessionStorage.removeItem(oauthPreference);
-   return remember;
+   return {
+    remember:preference==='true' || preference==='finder-remember',
+    findTransport:preference==='finder' || preference==='finder-remember'
+   };
   },
   subscribe(listener:(session:Session|null)=>void) {
    listeners.add(listener);

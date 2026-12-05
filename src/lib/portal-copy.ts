@@ -20,6 +20,13 @@ export const portalTitles = {
 
 export const portalCopy = {
  ...v7Copy,
+ carrierMenu: ['Za prevoznike','For carriers','Für Transportunternehmen'],
+ carrierPlansLink: ['Paketi','Plans','Tarife'],
+ carrierJoin: ['Postani prevoznik','Become a carrier','Transportpartner werden'],
+ carrierCreateAccount: ['Ustvari račun prevoznika','Create a carrier account','Transportpartnerkonto erstellen'],
+ carrierSignIn: ['Prijava za prevoznike','Carrier sign-in','Anmeldung für Transportunternehmen'],
+ finderSignInHelp: ['Objavljena povpraševanja lahko pregledujejo odobreni prevozniki. Za oddajo ponudbe se prijavite z odobrenim računom.','Approved carriers can browse published requests. Sign in with an approved account to submit an offer.','Freigegebene Transportunternehmen können veröffentlichte Anfragen einsehen. Melden Sie sich mit einem freigegebenen Konto an, um ein Angebot abzugeben.'],
+ finderApprovalHelp: ['Za ogled povpraševanj in oddajo ponudb mora skrbnik najprej odobriti vašo prijavo za prevoznika. Prijavo in njen status najdete v nastavitvah računa.','An administrator must approve your carrier application before you can browse requests and submit offers. Open your account settings to apply or check its status.','Die Bewerbung muss freigegeben sein, bevor Sie Anfragen einsehen und Angebote abgeben können. In den Kontoeinstellungen können Sie sich bewerben oder den Status prüfen.'],
  remember: ['Zapomni si me 7 dni','Remember me for 7 days','7 Tage angemeldet bleiben'],
  quickDeals: ['Prevozi s fiksno ceno','Quick Deals','Transporte zum Festpreis'],
  quickDealHelp: ['Zahteva in rezervacija sta nezavezujoči. Dodelitev sledi po potrditvi pogodbe in pogojev.','Requests and reservations are non-binding. Assignment follows confirmation of the contract and eligibility.','Anfragen und Reservierungen sind unverbindlich. Die Zuweisung erfolgt nach Bestätigung des Vertrags und der Voraussetzungen.'],

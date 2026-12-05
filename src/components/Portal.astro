@@ -43,7 +43,7 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
      <button type="button" class="sign-out-link" data-sign-out={links.login}>{labels.logout}</button>
     </nav>
    </details> : <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
-    {page!=='logout' && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
+    {!['logout','findTransport'].includes(page) && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
     {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
     {page!=='logout' && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
     <a href={url(lang,'contact')}>{labels.support}</a>
