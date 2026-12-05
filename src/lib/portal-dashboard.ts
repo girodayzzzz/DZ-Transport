@@ -76,9 +76,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(['status','state','event'].includes(key)) return text(String(value));
   return String(value);
  };
+ const paymentColumns='id,inquiry_id,quote_id,kind,state,gross_minor,currency,plan,rate,commission_minor,vat_minor,processor_fee_minor,terms,refunded_minor,delivered_at,confirmed_at,review_reason,settled_at,delivery_dispute,card_dispute,superseded,created_at';
  const rows=async (table:string,columns:string)=>{
   return unwrap(await client.from(table).select(columns).order('created_at',{ascending:false}).limit(100)) as unknown as Row[];
  };
+ const relatedRows=async (table:string,columns:string,key:string,ids:string[])=>{
+  if(!ids.length) return [];
+  return unwrap(await client.from(table).select(columns).in(key,ids).order('created_at',{ascending:false}).limit(1000)) as unknown as Row[];
+ };
+ const managerFilter={term:'',status:'all',page:0};
  const rpc=async (name:string,args:Record<string,unknown>)=>unwrap(await client.rpc(name,args));
  async function marketplaceRows(name:string,fallback?:string):Promise<Row[]> {
   const results:Row[]=[];
@@ -380,10 +386,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
   const related=(items:Row[]):Row[]=>items.filter(row=>visible.has(row.inquiry_id))
    .map(row=>({...row,inquiry_id:visible.get(row.inquiry_id) ?? null}));
-  countsPanel(section('overview'),[
+  const pendingOffers=quotes.filter(row=>visible.has(row.inquiry_id) && row.opportunity_id===null && row.status==='sent').length
+   +marketplace.filter(row=>row.actionable).length;
+  const overview=section('overview');
+  link(overview,pendingOffers ? (marketplace.some(row=>row.actionable)?'#marketplaceOffers':'#offers') : '#newInquiry',
+   pendingOffers?'openOffers':'newInquiry').className='button primary';
+  countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
-   ['openOffers',quotes.filter(row=>visible.has(row.inquiry_id) && row.opportunity_id===null && row.status==='sent').length
-    +marketplace.filter(row=>row.actionable).length],
+   ['openOffers',pendingOffers],
    ['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
   ]);
   const start=section('newInquiry');
@@ -977,23 +987,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  async function manager() {
-  const [inquiries,applications,companies,quotes,costs,orders,notes,financials,stats,deletions,quickDeals]=await Promise.all([
-   rows('transport_inquiries','id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id'),
+  const [applications,companies,financials,stats,deletions,quickDeals]=await Promise.all([
    rows('partner_applications','id,applicant_id,state,created_at'),
    rows('companies','owner_id,name,services,coverage'),
-   rows('transport_quotes','id,inquiry_id,opportunity_id,status,amount_minor,currency,vat_treatment,valid_until'),
-   rows('quote_costs','quote_id,carrier_minor,expenses_minor'),
-   rows('transport_orders','id,inquiry_id'),
-   rows('internal_notes','inquiry_id,body,created_at'),
    rpc('manager_financials',{}),
    rpc('manager_counts',{}),
    rows('account_deletion_requests','user_id,created_at'),
    quickDeal ? rpc('list_quick_deals',{}) as Promise<Row[]> : []
   ]);
-  const previewable=paymentsEnabled ? [] : quotes.filter(quote=>quote.opportunity_id && quote.status==='sent'
-   && inquiries.some(inquiry=>inquiry.id===quote.inquiry_id && inquiry.customer_id && inquiry.status==='awaiting_carrier_offer'));
-  const carrierOffers=new Map(await Promise.all(previewable.map(async row=>[row.id,
-   await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)));
   const overview=section('overview');
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
@@ -1007,10 +1008,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    overview.append(results);
   }
   const counts=(stats as Row[])[0];
-  if(counts) countsPanel(overview,[
+  if(counts) {
+   if(Number(counts.new_inquiries)>0) link(overview,'#inquiries','dashboardManagerRequests').className='button primary';
+   else if(Number(counts.pending_partners)>0) link(overview,'#application','dashboardManagerCarriers').className='button primary';
+   countsPanel(overview,[
    ['newInquiry',counts.new_inquiries],['openOffers',counts.open_offers],['activeTransports',counts.active_transports],
    ['completed',counts.completed_transports],['pendingPartners',counts.pending_partners]
-  ]);
+   ]);
+  }
   table(overview,financials as Row[],[['currency','currency'],['revenue_minor','revenue'],['carrier_minor','carrierCost'],
    ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
   const partnerOptions=applications.filter(row=>row.state==='approved' && row.applicant_id)
@@ -1047,15 +1052,76 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
   const panel=section('inquiries');
   const records=el('div');
-  const filter=form(panel,[field('search','search',{optional:true}),field('status','status',{options:options(['all','archived',...Object.keys(labels).filter(key=>key in managerSteps || ['awaiting_carrier_offer','offer_sent','customer_accepted','completed','cancelled'].includes(key))])})],
-   labels.search,async data=>display(read(data,'search'),read(data,'status')));
-  filter.after(records);
-  display('','all');
-  function display(term:string,status:string) {
-   records.replaceChildren();
-   const matches=inquiries.filter(row=>(status==='archived' ? Boolean(row.archived_at) :
-    status==='all' ? !row.archived_at : row.status===status) &&
-    [row.reference,row.origin,row.destination,row.contact_email].some(value=>String(value).toLowerCase().includes(term.trim().toLowerCase())));
+  const pager=el('div');
+  pager.className='dashboard-pager';
+  const position=el('p');
+  position.setAttribute('role','status');
+  const previous=el('button',labels.dashboardPreviousPage);
+  const nextPage=el('button',labels.dashboardNextPage);
+  previous.type=nextPage.type='button';
+  previous.className=nextPage.className='button secondary';
+  pager.append(previous,position,nextPage);
+  let pageBusy=false;
+  let hasNext=false;
+  const filter=form(panel,[field('search','search',{optional:true,value:managerFilter.term}),field('status','status',{
+   value:managerFilter.status,options:options(['all','archived',...Object.keys(labels).filter(key=>key in managerSteps ||
+    ['awaiting_carrier_offer','offer_sent','customer_accepted','completed','cancelled'].includes(key))])
+  })],labels.search,async data=>{
+   await display(read(data,'search').trim(),read(data,'status'),0);
+  });
+  const switchPage=(offset:number)=>void display(managerFilter.term,managerFilter.status,managerFilter.page+offset)
+   .catch(()=>{position.textContent=labels.error;});
+  previous.addEventListener('click',()=>switchPage(-1));
+  nextPage.addEventListener('click',()=>switchPage(1));
+  filter.after(records,pager);
+  await display(managerFilter.term,managerFilter.status,managerFilter.page);
+  async function display(term:string,status:string,pageNumber:number) {
+   if(pageBusy || pageNumber<0) return;
+   pageBusy=true;
+   previous.disabled=nextPage.disabled=true;
+   const pageSize=20;
+   try {
+    let query=client.from('transport_inquiries')
+     .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id')
+     .order('created_at',{ascending:false}).order('id',{ascending:false});
+    query=status==='archived' ? query.not('archived_at','is',null) : query.is('archived_at',null);
+    if(status!=='all' && status!=='archived') query=query.eq('status',status);
+    if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(term)) query=query.eq('reference',term);
+    else if(term) {
+     const escaped=term.replace(/[\\"]/g,'\\$&').replace(/[%_*]/g,'\\\\$&');
+     const pattern='"%'+escaped+'%"';
+     query=query.or(['origin','destination','contact_email','contact_name'].map(field=>field+'.ilike.'+pattern).join(','));
+    }
+    const result=unwrap(await query.range(pageNumber*pageSize,pageNumber*pageSize+pageSize)) as unknown as Row[];
+    const matches=result.slice(0,pageSize);
+    const ids=matches.map(row=>String(row.id));
+    const [quotes,orders,notes,scopedPayments]=await Promise.all([
+     relatedRows('transport_quotes','id,inquiry_id,opportunity_id,status,amount_minor,currency,vat_treatment,valid_until','inquiry_id',ids),
+     relatedRows('transport_orders','id,inquiry_id','inquiry_id',ids),
+     relatedRows('internal_notes','inquiry_id,body,created_at','inquiry_id',ids),
+     paymentsEnabled ? relatedRows('transport_payments',paymentColumns,'inquiry_id',ids) : []
+    ]);
+    const previewable=paymentsEnabled ? [] : quotes.filter(quote=>quote.opportunity_id && quote.status==='sent'
+     && matches.some(inquiry=>inquiry.id===quote.inquiry_id && inquiry.customer_id && inquiry.status==='awaiting_carrier_offer'));
+    const [costs,carrierOfferEntries]=await Promise.all([
+     relatedRows('quote_costs','quote_id,carrier_minor,expenses_minor','quote_id',quotes.map(quote=>String(quote.id))),
+     Promise.all(previewable.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const))
+    ]);
+    const carrierOffers=new Map(carrierOfferEntries);
+    Object.assign(managerFilter,{term,status,page:pageNumber});
+    hasNext=result.length>pageSize;
+    position.textContent=labels.dashboardPage+' '+String(pageNumber+1);
+    records.replaceChildren();
+    if(!matches.length) records.append(el('p',labels.empty));
+    renderInquiries(matches,quotes,orders,notes,scopedPayments,costs,carrierOffers);
+   } finally {
+    pageBusy=false;
+    previous.disabled=managerFilter.page===0;
+    nextPage.disabled=!hasNext;
+   }
+  }
+  function renderInquiries(matches:Row[],quotes:Row[],orders:Row[],notes:Row[],scopedPayments:Row[],costs:Row[],
+   carrierOffers:Map<Row[string],Row|null>) {
    for(const row of matches) {
     const details=el('details');
     details.append(el('summary',[row.reference,row.origin,row.destination,text(String(row.status))].join(' · ')));
@@ -1112,7 +1178,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      unwrap(await client.from('internal_notes').insert({inquiry_id:row.id,body:read(data,'body')}));
     });
     const current=String(row.status);
-    const payment=paymentRows.find(entry=>entry.inquiry_id===row.id && entry.state!=='expired' && !entry.superseded);
+    const payment=scopedPayments.find(entry=>entry.inquiry_id===row.id && entry.state!=='expired' && !entry.superseded);
     const next=payment ? [] : [managerSteps[current],...(!bookingOrders.some(item=>item.inquiry_id===row.id && (item.agreement || item.cases.length)) && !['delivered','completed','cancelled'].includes(current) ? ['cancelled'] : [])].filter(Boolean);
     if(next.length) action(details,'update',[field('next','status',{options:options(next)})],async data=>{
      await rpc('advance_transport',{p_inquiry:row.id,p_next:read(data,'next')});
@@ -2020,8 +2086,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const links=await client.rpc('marketplace_request_links');
     requestLinks=Array.isArray(links.data)?links.data:[];
    }
-   paymentRows=paymentsEnabled ? await rows('transport_payments',
-    'id,inquiry_id,quote_id,kind,state,gross_minor,currency,plan,rate,commission_minor,vat_minor,processor_fee_minor,terms,refunded_minor,delivered_at,confirmed_at,review_reason,settled_at,delivery_dispute,card_dispute,superseded,created_at') : [];
+   paymentRows=paymentsEnabled ? await rows('transport_payments',paymentColumns) : [];
    bookingOrders=await rpc('booking_order_cases',{}) as BookingOrder[];
    if(page!=='manager') conversations=await rows('transport_conversations','id,order_id,reference');
    if(page==='customer') await customer();
@@ -2042,7 +2107,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(anchor.dataset.dashboardTarget==='marketplaceOffers' && !document.getElementById('marketplaceOffers')) anchor.href='#offers';
    }
    body.classList.add('dashboard-sections-ready');
-   updateNavigation=mountDashboardNavigation(body,labels);
+   updateNavigation=mountDashboardNavigation(body,labels,page,findTransportUrl);
    updateNavigation();
    show('');
    focusChat();

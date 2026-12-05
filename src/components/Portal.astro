@@ -10,11 +10,12 @@ const active=configuration && (page!=='manager' || configuration.manager) && (![
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels}).map(([key,values])=>[key,localized(lang,values)]));
 const links=Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)]));
 const authPage=page==='login' || page==='register';
-const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='findTransport' ? ['carrier','account'] : ['customer','account'];
+const dashboard=['customer','carrier','manager'].includes(page);
+const navigation=page==='account' ? ['customer','deletion'] : page==='findTransport' ? ['carrier','account'] : ['account'];
 ---
 <Layout {lang} {page}>
- {!authPage && <section class="page-hero"><div class="wrap"><h1>{labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ {!authPage && <section class:list={['page-hero',dashboard && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
+ <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap',dashboard && 'dashboard-portal']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authPage ? <div class="auth-shell">
    <div class="auth-card">
     <nav class="auth-switch" aria-label={labels.account}>
@@ -33,13 +34,20 @@ const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='
     </div>
    </div>
    <div class="auth-photo" aria-hidden="true" style={`--auth-photo: url(${asset('images/cargo-800.webp')})`}></div>
-  </div> : active ? <div class="portal-grid">
-   <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
+  </div> : active ? <div class:list={['portal-grid',dashboard && 'dashboard-grid']}>
+   {dashboard ? <details class="dashboard-account" hidden data-auth-show="account">
+    <summary>{labels.account}</summary>
+    <nav class="portal-links" aria-label={labels.account}>
+     <a href={links.account}>{labels.account}</a>
+     <a href={url(lang,'contact')}>{labels.support}</a>
+     <button type="button" class="sign-out-link" data-sign-out={links.login}>{labels.logout}</button>
+    </nav>
+   </details> : <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {page!=='logout' && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
-    {navigation.filter(key=>key!=='carrier' || configuration.partner).map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
+    {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
     {page!=='logout' && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
     <a href={url(lang,'contact')}>{labels.support}</a>
-   </nav>
+   </nav>}
    <div class="portal-content">
     <p role="status" data-portal-status>{labels.working}</p>
     <noscript><p>{labels.unavailable}</p></noscript>
@@ -137,6 +145,19 @@ const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='
  }
  .auth-password-control button:hover {background:var(--muted)}
  .signup-error {color:#942918;font-weight:650}
+ .page-hero.dashboard-hero {padding-block:clamp(1.35rem,3vw,2.4rem)}
+ .dashboard-hero h1 {font-size:clamp(1.8rem,4vw,3rem);margin:0}
+ .dashboard-portal {padding-block:1.25rem 3rem}
+ .dashboard-pager {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin-top:1rem}
+ .dashboard-pager p {margin:0}
+ .dashboard-account {justify-self:end;width:fit-content;margin:0 0 .65rem}
+ .dashboard-account > summary {padding:.45rem .7rem;border:1px solid var(--line);border-radius:.5rem;font-weight:650}
+ .dashboard-account .portal-links {margin:.45rem 0 0;padding:.4rem .7rem;align-items:center;border:0}
+ .dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr)}
+ .portal .dashboard-more {margin:0}
+ .dashboard-more summary {min-height:44px;padding:.65rem .7rem;font-weight:650}
+ .dashboard-more > div {display:flex;flex-wrap:wrap}
+ .dashboard-sections a[hidden],.dashboard-more[hidden] {display:none}
  .portal .dashboard-sections-ready > article {
   border:1px solid var(--line);
   border-radius:1rem;
@@ -189,6 +210,7 @@ const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='
  .conversation-preview:not(:empty) {display:block;margin-top:.35rem;color:var(--quiet);font-size:.875rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .conversation-card form[hidden] {display:none}
  .unread-badge:not(:empty) {margin-inline-start:.6rem;background:var(--muted);padding:.15rem .4rem;border-radius:.3rem;font-size:.85rem}
+ #overview > .button {margin-block:0 .75rem;margin-inline-end:.65rem}
  .dashboard-counts {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%, 8rem),1fr));
@@ -239,7 +261,7 @@ const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='
   }
  }
  @media (min-width:850px) {
-  .portal-grid {display:grid;grid-template-columns:12rem minmax(0,1fr);gap:2rem;align-items:start}
+  .portal-grid:not(.dashboard-grid) {display:grid;grid-template-columns:12rem minmax(0,1fr);gap:2rem;align-items:start}
   .portal-links {flex-direction:column;align-items:flex-start;gap:.6rem;border-inline-end:1px solid #ccd3db;padding-inline-end:1rem}
  }
 </style>

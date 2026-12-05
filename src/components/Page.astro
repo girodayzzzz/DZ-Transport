@@ -3,6 +3,7 @@ import {localizedDisclosure, interactive,isProduction} from '../lib/site-config.
 import {corridors} from '../lib/corridors';
 import settings from '../../config/site.json';
 import {intro,t,titles,faq,process,booking,serviceDetails} from '../lib/content';
+import {portalTitles} from '../lib/portal-copy';
 import {business,editorial} from '../lib/editorial';
 import {copy} from '../lib/form-copy';
 import {asset,url,type Page,type Lang} from '../lib/routes';
@@ -27,6 +28,10 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {selected && <a class="button primary" href={url(lang,'inquiry')+'?transportCategory='+selected+(page==='express'?'&urgent=1':'')}>{quote}</a>}
+     {page==='partners' && interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true' && <div class="actions">
+      <a class="button primary" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a>
+      <a class="button light" href={url(lang,'register')+'?role=carrier'}>{t(lang,['Ustvari račun prevoznika','Create a carrier account','Transportpartnerkonto erstellen'])}</a>
+     </div>}
     </div>
     {selected && <img src={asset('images/'+page+'-800.webp')}
       srcset={asset('images/'+page+'-420.webp')+' 420w, '+asset('images/'+page+'-800.webp')+' 800w'}

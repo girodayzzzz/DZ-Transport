@@ -33,7 +33,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -155,6 +155,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='delivery_order_state') return respond(deliveryRole?[{order_id:orderId,has_proof:proof,rating:deliveryRating}]:[]);
    if(key==='upload_delivery_proof') {proof=true;return route.fulfill({status:204,headers});}
    if(key==='rate_completed_carrier') {deliveryRating=data.p_rating;return route.fulfill({status:204,headers});}
+   if(key==='transport_inquiries' && managerPaging) {
+    const row=fixtures.transport_inquiries[0];
+    const archived={...row,reference:'Archived transport'};
+    const older={...row,reference:'Older Ljubljana transport'};
+    if(url.searchParams.get('archived_at')==='not.is.null') return respond([archived]);
+    if(url.searchParams.has('or') || url.searchParams.get('offset')==='20') return respond([older]);
+    return respond(Array.from({length:21},(_,i)=>({...row,reference:'Recent transport '+(i+1)})));
+   }
    if(Object.hasOwn(fixtures,key)) return respond(fixtures[key]);
    if(key==='request_booking_cancellation') {
     cancellation={id:loadId,reason:data.p_reason,description:data.p_detail,requester_role:'customer',state:'cancellation_pending',
@@ -221,6 +229,58 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  return {calls,dictionary,open:(key,suffix='')=>page.goto(site+paths[key]+suffix)};
 }
 
+async function showDashboard(page,section) {
+ await expect(page.locator('.dashboard-sections')).toBeVisible();
+ await page.evaluate(id=>{window.location.hash=id;},section);
+}
+
+test('approved carrier lands on their overview with a direct route to the marketplace',async({page})=>{
+ const {open}=await setup(page,{v7:true,partner:true});
+ await page.setViewportSize({width:390,height:844});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.carrier);
+ const navigation=page.getByRole('navigation',{name:labels.dashboardNavigation});
+ await expect(navigation.getByRole('link',{name:labels.overview})).toHaveAttribute('aria-current','location');
+ await expect(page.locator('#assignments')).toBeHidden();
+ await expect(navigation.getByRole('link',{name:labels.findTransport,exact:true})).toHaveAttribute('href',links.findTransport);
+ await navigation.getByRole('link',{name:labels.dashboardCarrierTrips}).click();
+ await expect(page.locator('#assignments')).toBeVisible();
+ await expect(page.locator('#overview')).toBeHidden();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('manager can page, search and filter the full inquiry queue',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,managerPaging:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.manager);
+ await expect(page.locator('#overview')).toBeVisible();
+ const nav=page.getByRole('navigation',{name:labels.dashboardNavigation});
+ await nav.getByRole('link',{name:labels.dashboardManagerRequests,exact:true}).click();
+ const queue=page.locator('#inquiries');
+ const next=queue.getByRole('button',{name:labels.dashboardNextPage});
+ await expect(queue.getByText('Recent transport 20',{exact:false})).toBeVisible();
+ await expect(queue.getByText('Recent transport 21',{exact:false})).toHaveCount(0);
+ await next.click();
+ await expect(queue.getByText('Older Ljubljana transport',{exact:false})).toBeVisible();
+ await expect(next).toBeDisabled();
+ await queue.getByLabel(labels.search,{exact:true}).fill('Ljubljana');
+ await queue.getByRole('button',{name:labels.search,exact:true}).first().click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/transport_inquiries'))
+  .map(call=>new URLSearchParams(call.search))
+  .some(params=>params.get('or')?.includes('destination.ilike."%Ljubljana%"') && params.get('offset')==='0')).toBe(true);
+ await expect(queue.locator('.dashboard-pager').getByRole('status')).toHaveText(labels.dashboardPage+' 1');
+ await queue.getByLabel(labels.search,{exact:true}).clear();
+ await queue.getByRole('combobox',{name:labels.status,exact:true}).first().selectOption('archived');
+ await queue.getByRole('button',{name:labels.search,exact:true}).first().click();
+ await expect(queue.getByText('Archived transport',{exact:false})).toBeVisible();
+});
+
 test('registration, email confirmation, sign-out and ordinary login',async({page})=>{
  const {calls,open}=await setup(page,{onboarding:true});
  await open('register');
@@ -237,7 +297,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Private Customer');
  await expect(page.getByLabel(labels.registeredBusinessName,{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.inProgress,exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  await open('logout');
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
  await expect(page).toHaveURL(origin+links.login);
@@ -245,7 +305,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel('Password',{exact:true}).fill(secret);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
- await expect(page.getByRole('heading',{name:labels.inProgress,exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
 });
 
 test('carrier signup requires matching passwords and records a plan preference',async({page})=>{
@@ -253,7 +313,8 @@ test('carrier signup requires matching passwords and records a plan preference',
  await open('register');
  const plan=page.getByLabel(labels.preferredPlan,{exact:true});
  await expect(plan).toBeHidden();
- await page.getByLabel(labels.registrationRole,{exact:true}).selectOption('carrier');
+ await open('register','?role=carrier');
+ await expect(page.getByLabel(labels.registrationRole,{exact:true})).toHaveValue('carrier');
  await plan.selectOption('pro');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -316,7 +377,7 @@ test('Google registration shares resumable business customer onboarding',async({
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Customer');
  await page.getByLabel(labels.registeredBusinessName,{exact:true}).fill('Synthetic Transport Buyer');
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.inProgress,exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  expect(calls.find(call=>call.path.endsWith('/complete_free_customer_onboarding')).data)
   .toEqual({p_name:'Synthetic Customer',p_business_name:'Synthetic Transport Buyer'});
 });
@@ -329,7 +390,7 @@ test('eligible carrier filters and requests a Quick Deal',async({page})=>{
  await page.getByLabel('Password',{exact:true}).fill(secret);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
- await open('carrier');
+ await open('carrier','#quickDeals');
  const deals=page.locator('article').filter({has:page.getByRole('heading',{name:labels.quickDeals})});
  await expect(deals.getByText('Fixture transport')).toBeVisible();
  await deals.getByRole('combobox',{name:labels.status,exact:true}).selectOption('reserved');
@@ -358,13 +419,14 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  await page.getByLabel(copy.email,{exact:true}).fill(user.email);
  await page.getByLabel(copy.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:copy.login,exact:true}).click();
+ await showDashboard(page,'inProgress');
  await expect(page.getByRole('heading',{name:copy.inProgress,exact:true})).toBeVisible();
  await page.locator('summary').filter({hasText:copy.questions}).click();
  await page.getByRole('button',{name:copy.refreshQuestions}).click();
  const nav=page.getByRole('navigation',{name:copy.dashboardNavigation});
- await nav.getByRole('link',{name:copy.workMessages}).click();
+ await nav.getByRole('link',{name:copy.dashboardInbox}).click();
  await expect(page.locator('#inProgress')).toBeHidden();
- await expect(nav.getByRole('link',{name:copy.workMessages})).toHaveAttribute('aria-current','location');
+ await expect(nav.getByRole('link',{name:copy.dashboardInbox})).toHaveAttribute('aria-current','location');
  await expect(page.locator('#chat .conversation-preview')).toContainText('Synthetic private message');
  const notification=page.locator('#notifications').getByRole('link',{name:loadReference});
  await notification.click();
@@ -379,7 +441,7 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  expect(calls.find(call=>call.path.endsWith('/rpc/send_transport_message')).data)
   .toMatchObject({p_conversation:chatId,p_body:'Fixture reply'});
 
- await open('carrier');
+ await open('carrier','#view-workAll');
  await expect(page.locator('#assignments .transport-card').getByText(copy.scheduled,{exact:false})).toBeVisible();
  await expect(page.locator('#assignments').getByText(orderId,{exact:true})).toHaveCount(0);
  await expect(page.locator('.mobile-quote')).toHaveCount(0);
@@ -388,7 +450,7 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  await expect(page.locator('#fees').getByText('7 %',{exact:false})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
- await open('manager');
+ await open('manager','#view-workAll');
  await expect(page.getByRole('heading',{name:copy.fees,exact:true})).toBeVisible();
  await expect(page.locator('#inquiries summary').first()).toBeVisible();
  await expect(page.getByRole('heading',{name:copy.chat,exact:true})).toHaveCount(0);
@@ -403,6 +465,7 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Mobile booking cance
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'orders');
  await page.locator('#orders').getByRole('link',{name:copy.bookingCases}).click();
  const order=page.locator('#booking-'+orderId);
  await order.locator('summary').filter({hasText:copy.requestCancellation}).click();
@@ -427,8 +490,8 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Live billing portal 
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
- await expect(page.getByRole('heading',{name:dictionary.inProgress,exact:true})).toBeVisible();
- await open('carrier','?billing=processing');
+ await expect(page.getByRole('heading',{name:dictionary.overview,exact:true})).toBeVisible();
+ await open('carrier','?billing=processing#billingPlans');
  const panel=page.locator('#billingPlans');
  await expect(panel.getByText(copy.billingProcessing)).toBeVisible();
  await expect(panel.getByText(copy.billingInclusive)).toBeVisible();
@@ -442,7 +505,7 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Live billing portal 
  state.state='active';
  state.cancel_at_end=true;
  state.paid_until=state.period_end='2032-03-01T12:00:00Z';
- await open('carrier');
+ await open('carrier','#billingPlans');
  await expect(panel.getByText(new RegExp(copy.billingEnds))).toBeVisible();
  await expect(pro).toHaveCount(0);
 });
@@ -455,6 +518,7 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  await page.getByLabel(copy.email,{exact:true}).fill(user.email);
  await page.getByLabel(copy.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:copy.login,exact:true}).click();
+ await showDashboard(page,'view-workAll');
  const bids=page.locator('#payableBids');
  await expect(bids.getByRole('cell',{name:'€500.00',exact:true})).toBeVisible();
  await expect(bids.getByText('Synthetic Carrier')).toBeVisible();
@@ -493,6 +557,7 @@ test('confirmation works in a new browser context and invalid links offer generi
   await open('verify','#token_hash=fixture-email&type=email');
   await expect(other).toHaveURL(origin+links.customer);
   await expect(other.getByText(labels.inquiryAvailable)).toBeVisible();
+  await showDashboard(other,'offers');
   await expect(other.getByText(labels.paymentsUnavailable)).toBeVisible();
   expect(calls.find(call=>call.path.endsWith('/verify')).data).toMatchObject({token_hash:'fixture-email',type:'email'});
 
@@ -561,8 +626,17 @@ for(const assurance of ['aal1','aal2']) {
    await expect(page.locator('#overview')).toHaveCount(0);
   } else {
    await expect(page.locator('#overview')).toBeVisible();
-   await open('carrier');
+   await open('carrier','#assignments');
    await expect(page.locator('#assignments')).toBeVisible();
+   const account=page.locator('.dashboard-account');
+   await expect(account).toBeVisible();
+   await account.locator('summary').click();
+   await expect(account.getByRole('link',{name:labels.customer,exact:true})).toHaveCount(0);
+   await expect(account.getByRole('button',{name:labels.logout,exact:true})).toBeVisible();
+   await page.goto(origin+base+'/en/partners/');
+   await expect(page.getByRole('link',{name:labels.findTransport,exact:true}).first()).toHaveAttribute('href',links.findTransport);
+   await page.getByRole('link',{name:'Create a carrier account',exact:true}).click();
+   await expect(page.getByLabel(labels.registrationRole,{exact:true})).toHaveValue('carrier');
   }
   await open('home');
   await expect(page.locator('header').getByRole('link',{name:'My account',exact:true})).toBeVisible();
@@ -584,7 +658,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
  await open('carrier');
- await page.getByRole('link',{name:labels.findTransport,exact:true}).click();
+ await page.getByRole('navigation',{name:labels.dashboardNavigation}).getByRole('link',{name:labels.findTransport,exact:true}).click();
  await expect(page).toHaveURL(origin+links.findTransport);
  const board=page.locator('#marketplaceLoads');
  await expect(board.getByRole('img',{name:labels.marketplaceMap})).toBeVisible();
@@ -703,6 +777,7 @@ test('mobile offers show the price, support comparison, and link to the confirme
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
+ await showDashboard(page,'marketplaceOffers');
  const offers=page.locator('#marketplaceOffers');
  const cards=offers.locator('.offer-card');
  await expect(cards).toHaveCount(2);
@@ -732,6 +807,7 @@ test('customer can decline a directly submitted carrier offer',async({page})=>{
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'marketplaceOffers');
  const offers=page.locator('#marketplaceOffers');
  await expect(offers.getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
  await expect(offers.getByText('Pickup fixture')).toBeVisible();
@@ -753,7 +829,7 @@ test('signing out in a second tab removes private information from an open reque
  const other=await context.newPage();
  const tab=await setup(other,options);
  await tab.open('logout');
- await other.getByRole('button',{name:labels.logout,exact:true}).click();
+ await other.locator('main').getByRole('button',{name:labels.logout,exact:true}).click();
  await expect(page.getByText(/Secret Lane 42/)).toHaveCount(0);
  await expect(page.getByText('Synthetic pallets')).toBeVisible();
  await expect(page.locator('header').getByRole('link',{name:labels.login,exact:true})).toBeVisible();
