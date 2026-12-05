@@ -166,9 +166,7 @@ legend{padding-inline:.3rem;font-weight:760}
 .summary dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .quick .field label{line-height:1.25}
 @media(max-width:1050px){.quick form{grid-template-columns:repeat(3,minmax(0,1fr))}.navigation{margin-left:auto}}
-@media(max-width:1000px){
- .header-quote{display:none}
- .wrap{width:calc(100% - 2rem)}
+@media(max-width:1199px){
  .header-row{min-height:62px}
  .menu-toggle{display:grid;gap:4px;place-content:center;width:44px;height:44px;border:1px solid #57708e;border-radius:5px;background:transparent}
  .menu-toggle span{width:17px;height:2px;background:#fff}
@@ -177,6 +175,10 @@ legend{padding-inline:.3rem;font-weight:760}
  .navigation .mobile-portal-link{display:block;padding:.45rem 0;color:#ffbd58;font-weight:750}
  .navigation .header-account [data-auth-destination]{display:none}
  .navigation .dropdown{position:static;box-shadow:none}
+}
+@media(max-width:1000px){
+ .header-quote{display:none}
+ .wrap{width:calc(100% - 2rem)}
  .mobile-quote{display:flex;position:fixed;z-index:3;bottom:max(.7rem,env(safe-area-inset-bottom));right:1rem;box-shadow:0 4px 15px #0b172847}
  .mobile-quote[data-obscures-form]{display:none}
  body:has(.mobile-quote) .footer{padding-bottom:5rem}

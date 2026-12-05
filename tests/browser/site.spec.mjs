@@ -71,7 +71,7 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
   await page.goto(path('/'));
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  if(width<=1000){
+  if(width<1200){
    const menu=page.getByRole('button',{name:'Meni',exact:true});
    await menu.click();
    await expect(page.getByRole('navigation',{name:'Glavna navigacija'})).toBeVisible();
@@ -434,14 +434,17 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
   ['/de', 'transporte-finden', 'partner', 'Für Transportunternehmen', 'Menü']
  ];
  for(const [prefix,finder,partners,group,menu] of routes) {
-  await page.setViewportSize({width:320,height:820});
-  await page.goto(path(prefix+'/'));
   const finderPath=root+prefix+'/'+finder+'/';
-  await expect(page.locator('.hero .light')).toHaveAttribute('href',finderPath);
-  await page.getByRole('button',{name:menu,exact:true}).click();
   const header=page.locator('header');
-  await header.locator('summary').filter({hasText:group}).click();
-  await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
+  for(const width of [1440,1200,1024,320]) {
+   await page.setViewportSize({width,height:820});
+   await page.goto(path(prefix+'/'));
+   await expect(page.locator('.hero .light')).toHaveAttribute('href',finderPath);
+   if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
+   await header.locator('summary').filter({hasText:group}).click();
+   await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   const planPath=root+prefix+'/'+partners+'/#carrier-plans';
   await expect(page.locator('footer').locator('a[href="'+planPath+'"]')).toBeVisible();
   await expect(page.locator('footer a[href^="tel:"]')).toBeVisible();
