@@ -10,7 +10,6 @@ const content={
 };
 
 async function authorized(header,token) {
- if(!header || header.length>512 || !token || token.length<32 || token.length>500) return false;
  const encoder=new TextEncoder();
  const [provided,expected]=await Promise.all([header,'Bearer '+token].map(value=>crypto.subtle.digest('SHA-256',encoder.encode(value))));
  const answer=new Uint8Array(expected);
@@ -22,8 +21,17 @@ async function authorized(header,token) {
 export async function onRequestPost({request,env}) {
  const headers={'Cache-Control':'no-store'};
  const result=status=>new Response(null,{status,headers});
- if(new URL(request.url).origin!==origin || env.DZ_TRANSPORT_EMAIL_ENABLED!=='true'
-  || !await authorized(request.headers.get('Authorization'),env.DZ_TRANSPORT_EMAIL_JOB_TOKEN)) return result(404);
+ const reject=reason=>{
+  console.warn('Transport email dispatch rejected',reason);
+  return result(404);
+ };
+ if(new URL(request.url).origin!==origin) return reject('unexpected_origin');
+ if(env.DZ_TRANSPORT_EMAIL_ENABLED!=='true') return reject('email_disabled');
+ const token=env.DZ_TRANSPORT_EMAIL_JOB_TOKEN;
+ if(typeof token!=='string' || token.length<32 || token.length>500) return reject('job_token_missing_or_invalid');
+ const header=request.headers.get('Authorization');
+ if(!header || header.length>512) return reject('authorization_header_missing_or_invalid');
+ if(!await authorized(header,token)) return reject('job_token_mismatch');
  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL || '')
   || !env.SUPABASE_SECRET_KEY || !env.RESEND_API_KEY || !env.DZ_TRANSPORT_EMAIL_FROM) return result(503);
  let failed=false;

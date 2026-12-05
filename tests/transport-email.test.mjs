@@ -11,11 +11,21 @@ const request=(origin='https://dz-transport.eu',token=env.DZ_TRANSPORT_EMAIL_JOB
  origin+'/api/transport-email-jobs',{method:'POST',headers:{Authorization:'Bearer '+token}}
 );
 
-test('disabled, cross-origin and unauthenticated email jobs perform no upstream request',async t=>{
+test('rejected dispatches report only the reason in private logs and return an empty 404',async t=>{
  t.mock.method(globalThis,'fetch',()=>assert.fail('Unexpected outbound call'));
- for(const [req,settings] of [[request(),{...env,DZ_TRANSPORT_EMAIL_ENABLED:'false'}],
-  [request('https://preview.example.invalid'),env],[request('https://dz-transport.eu','invalid'),env]]) {
-  assert.equal((await onRequestPost({request:req,env:settings})).status,404);
+ const warning=t.mock.method(console,'warn',()=>{});
+ const noAuthorization=new Request('https://dz-transport.eu/api/transport-email-jobs',{method:'POST'});
+ for(const [req,settings,reason] of [
+  [request(),{...env,DZ_TRANSPORT_EMAIL_ENABLED:'false'},'email_disabled'],
+  [request('https://preview.example.invalid'),env,'unexpected_origin'],
+  [request(),{...env,DZ_TRANSPORT_EMAIL_JOB_TOKEN:''},'job_token_missing_or_invalid'],
+  [noAuthorization,env,'authorization_header_missing_or_invalid'],
+  [request('https://dz-transport.eu','invalid'),env,'job_token_mismatch']
+ ]) {
+  const response=await onRequestPost({request:req,env:settings});
+  assert.equal(response.status,404);
+  assert.equal(await response.text(),'');
+  assert.deepEqual(warning.mock.calls.at(-1).arguments,['Transport email dispatch rejected',reason]);
  }
 });
 
