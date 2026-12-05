@@ -1331,16 +1331,45 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
  function chatPanel(initialNotifications:Row[]) {
   const panel=section('chat');
-  if(!conversations.length) panel.append(el('p',labels.empty));
-  const cardsById = new Map<Row[string], {badge:HTMLElement; read:HTMLFormElement; load:()=>Promise<void>}>();
+  if(!conversations.length) {panel.append(el('p',labels.empty));return;}
+  const cardsById = new Map<Row[string], {
+   details:HTMLDetailsElement;badge:HTMLElement;preview:HTMLElement;read:HTMLFormElement;load:()=>Promise<void>;
+  }>();
+  const latest = new Map<Row[string],Row>();
   let messages = initialNotifications;
   let polling = false;
+  const overview=body.querySelector<HTMLElement>('#overview');
+  const shortcut=overview ? link(overview,'#chat','chat') : null;
+  if(shortcut) shortcut.className='button secondary';
   function showUnread() {
+   let total=0;
    for(const [id,card] of cardsById) {
     const unread=messages.filter(item=>item.event==='transport_message' && item.conversation_id===id && !item.read_at).length;
+    total+=unread;
     card.badge.textContent=unread ? labels.chatUnread+' · '+unread : '';
     card.read.hidden=!unread;
    }
+   if(shortcut) shortcut.textContent=total ? labels.chat+' · '+total : labels.chat;
+  }
+  function setLatest(id:Row[string],message:Row) {
+   const prior=latest.get(id);
+   if(prior && String(prior.created_at)>String(message.created_at)) return;
+   latest.set(id,message);
+   const preview=cardsById.get(id)?.preview;
+   if(preview) preview.textContent=labels.chatLatest+' · '+cell('created_at',message.created_at)+' · '+String(message.body).replace(/\s+/g,' ').slice(0,110);
+  }
+  async function loadPreviews() {
+   const {data}=await client.rpc('transport_inbox_latest',{p_conversations:[...cardsById.keys()]});
+   if(!Array.isArray(data) || !panel.isConnected) return;
+   for(const message of data as Row[]) setLatest(message.conversation_id,message);
+   const ordered=[...cardsById.entries()].sort(([a],[b])=>{
+    const checked=(id:Row[string])=>latest.get(id)?.created_at ?? '';
+    return String(checked(b)).localeCompare(String(checked(a)));
+   });
+   const first=panel.querySelector('.conversation-card');
+   if(ordered.every(([,card],index)=>panel.children[index+1]===card.details)) return;
+   if(first && !panel.contains(document.activeElement) && !ordered.some(([,card])=>card.details.open))
+    for(const [,card] of ordered) panel.append(card.details);
   }
   for(const row of conversations) {
    const details=el('details');
@@ -1351,7 +1380,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    badge.className='unread-badge';
    const order=bookingOrders.find(item=>item.order_id===row.order_id);
    if(order) label.textContent=[order.origin,order.destination].filter(Boolean).join(' → ') || String(row.reference);
-   label.append(badge);
+   const preview=el('span');
+   preview.className='conversation-preview';
+   label.append(badge,preview);
    details.append(label);
    panel.append(details);
    const log=el('div');
@@ -1367,6 +1398,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      .eq('conversation_id',row.id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100);
     const messages=unwrap(response) as Row[];
     if(current!==revision) return;
+    if(messages[0]) setLatest(row.id,messages[0]);
     const signature=JSON.stringify(messages);
     if(signature===previous) return;
     const follow=previous===undefined || log.scrollHeight-log.scrollTop-log.clientHeight<48;
@@ -1386,7 +1418,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
     showUnread();
    });
-   cardsById.set(row.id,{badge,read:readForm,load:async()=>{
+   cardsById.set(row.id,{details,badge,preview,read:readForm,load:async()=>{
     if(details.open && !panel.hidden) await load();
    }});
    details.addEventListener('toggle',()=>{
@@ -1403,7 +1435,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
   }
   showUnread();
-  if(!cardsById.size) return;
+  void loadPreviews().catch(()=>{});
   const timer=window.setInterval(async()=>{
    if(!panel.isConnected) {window.clearInterval(timer);return;}
    if(document.hidden || polling) return;
@@ -1411,7 +1443,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    try {
     messages=await unwrapQuery('notifications','id,event,read_at,created_at,conversation_id','recipient_id',userId);
     showUnread();
-    await Promise.all([...cardsById.values()].map(card=>card.load()));
+    await Promise.all([loadPreviews(),...[...cardsById.values()].map(card=>card.load())]);
    } catch {
     // Preserve the last successful view during transient network failures.
    } finally {
