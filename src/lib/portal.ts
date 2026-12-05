@@ -119,7 +119,12 @@ export async function mountPortal(root:HTMLElement) {
    const {data}=await approvedRole(user.id,'admin');
    if(data?.id) return 'manager';
   }
-  return configuration.partner && user?.user_metadata.dz_signup_intent==='carrier' ? 'account' : 'customer';
+  if(configuration.partner && user?.email_confirmed_at) {
+   const {data}=await approvedRole(user.id,'partner');
+   if(data?.id) return 'carrier';
+   if(user.user_metadata.dz_signup_intent==='carrier') return 'account';
+  }
+  return 'customer';
  }
  const authLink=(target:string,caption:string)=>{
   const link=el('a',caption);
@@ -235,7 +240,8 @@ export async function mountPortal(root:HTMLElement) {
    const language=document.documentElement.lang;
    const dictionary=billingCopy(['sl','en','de'].indexOf(language));
    const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
-   const role:Field={name:'signup_intent',label:labels.registrationRole,options:[
+   const signupIntent=new URLSearchParams(location.search).get('role')==='carrier' ? 'carrier' : 'customer';
+   const role:Field={name:'signup_intent',label:labels.registrationRole,value:signupIntent,options:[
     ['customer',labels.registerCustomer],['carrier',labels.registerCarrier]
    ]};
    const plan:Field={name:'preferred_plan',label:labels.preferredPlan,options:carrierPlans.map(([id,amount,commission])=>
@@ -394,7 +400,13 @@ export async function mountPortal(root:HTMLElement) {
      });
      body.append(section);
     } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
-    else body.append(el('p',labels.application+' · '+(labels[application.state] ?? application.state)));
+    else {
+     const applicationStatus=el('section');
+     applicationStatus.className='transport-card';
+     applicationStatus.append(el('h2',labels.application),el('p',labels[application.state] ?? application.state));
+     if(application.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
+     body.prepend(applicationStatus);
+    }
    }
    const publicProfile=await client.rpc('my_marketplace_profile');
    if(!publicProfile.error && links.publicProfile) {
