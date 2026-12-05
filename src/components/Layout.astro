@@ -44,7 +44,7 @@ const navGroups=[
 ];
 const footerGroups=[
  {label:t(lang,['Za stranke','For customers','Für Kunden']),links:[{href:url(lang,'inquiry'),label:quote},...(['services','business','process'] as const).map(pageLink)]},
- {label:t(lang,portalCopy.carrierMenu),links:carrierLinks},
+ {label:t(lang,['Za prevoznike','For carriers','Für Frachtführer']),links:carrierLinks},
  {label:t(lang,['Podpora','Support','Hilfe']),links:[
   ...(['contact','faq','about'] as const).map(pageLink),
   ...(company.telephone ? [{href:'tel:'+company.telephone.replace(/\s/g,''),label:company.telephone}] : []),
