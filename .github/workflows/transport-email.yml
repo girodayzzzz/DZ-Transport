@@ -1,0 +1,25 @@
+name: DZ Transport email alerts
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: dz-transport-email-alerts
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/main' && vars.DZ_TRANSPORT_EMAIL_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Process pending email alerts
+        env:
+          DZ_TRANSPORT_EMAIL_JOB_TOKEN: ${{ secrets.DZ_TRANSPORT_EMAIL_JOB_TOKEN }}
+        run: |
+          test -n "$DZ_TRANSPORT_EMAIL_JOB_TOKEN"
+          curl --silent --show-error --fail --max-time 180 --output /dev/null \
+            -X POST -H "Authorization: Bearer $DZ_TRANSPORT_EMAIL_JOB_TOKEN" \
+            https://dz-transport.eu/api/transport-email-jobs

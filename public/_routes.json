@@ -6,6 +6,7 @@
     "/api/transport-payments",
     "/api/stripe-transport-webhook",
     "/api/transport-payment-jobs",
+    "/api/transport-email-jobs",
     "/api/stripe/billing",
     "/api/stripe/billing-webhook"
   ],

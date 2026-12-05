@@ -77,6 +77,19 @@ select public.submit_marketplace_offer('15200000-0000-0000-0000-000000000003',25
 set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000003","aal":"aal1"}';
 select public.submit_marketplace_offer('15200000-0000-0000-0000-000000000001',22000,'EUR','VAT included',current_date+2,'free','Tuesday','Standard transport');
 
+set local role service_role;
+do $$
+declare work record;
+begin
+ select * into strict work from public.claim_transport_email();
+ if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'offer'
+  or work.portal is distinct from 'customer' then raise exception 'Incorrect offer email recipient'; end if;
+ perform public.finish_transport_email(work.id,work.lease_id,true);
+ if has_function_privilege('authenticated','public.claim_transport_email()','execute') then
+  raise exception 'Authenticated role can claim private email recipients'; end if;
+end $$;
+set local role authenticated;
+
 set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000001","aal":"aal1"}';
 do $$
 declare load_id constant uuid:='15200000-0000-0000-0000-000000000001'; winner uuid; loser uuid;
@@ -129,6 +142,41 @@ begin
  if access->>'delivery_address' is distinct from 'Hidden Street 17' or access->>'chat_id' is null
   or access->>'description' is not null or exists(select 1 from public.transport_inquiries) then
   raise exception 'Incorrect confirmed carrier access'; end if;
+end $$;
+
+-- The message preview uses participant RLS and the mail worker never receives the message body.
+select set_config('test.conversation_id',(public.marketplace_request_access('15200000-0000-0000-0000-000000000001')->>'chat_id'),true);
+select public.send_transport_message(current_setting('test.conversation_id')::uuid,
+ '15800000-0000-0000-0000-000000000001','Private test message');
+select public.send_transport_message(current_setting('test.conversation_id')::uuid,
+ '15800000-0000-0000-0000-000000000002','A follow-up message');
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000003","aal":"aal1"}';
+do $$
+begin
+ if exists(select from public.transport_inbox_latest(array[current_setting('test.conversation_id')::uuid])) then
+  raise exception 'Other carrier sees inbox preview'; end if;
+end $$;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+begin
+ if (select count(*) from public.transport_inbox_latest(array[current_setting('test.conversation_id')::uuid]))<>1 then
+  raise exception 'Owner cannot see latest inbox preview'; end if;
+end $$;
+reset role;
+do $$
+begin
+ if (select count(*) from dz_private.email_alerts where event='message')<>1 then
+  raise exception 'Message alert was duplicated'; end if;
+end $$;
+update dz_private.email_alerts set next_attempt_at=now()-interval '1 second' where event='message';
+set local role service_role;
+do $$
+declare work record;
+begin
+ select * into strict work from public.claim_transport_email();
+ if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'message'
+  or to_jsonb(work) ? 'body' then raise exception 'Incorrect or overly detailed message email claim'; end if;
+ perform public.finish_transport_email(work.id,work.lease_id,true);
 end $$;
 
 -- Simulate payment events inside the database only.

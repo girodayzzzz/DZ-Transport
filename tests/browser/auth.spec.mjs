@@ -142,6 +142,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     transport_assignments:[{order_id:orderId,instructions:'Fixture instructions'}],
     transport_status_history:[{inquiry_id:loadId,status:'scheduled',created_at:'2026-11-26T12:00:00Z'}],
     transport_conversations:[{id:chatId,order_id:orderId,reference:loadReference}],
+    transport_inbox_latest:[{conversation_id:chatId,body:'Synthetic private message',created_at:'2026-11-26T12:00:00Z'}],
     transport_messages:[{body:'Synthetic private message',sender_id:user.id,created_at:'2026-11-26T12:00:00Z'}],
     notifications:[{id:'notification',event:'transport_message',conversation_id:chatId,created_at:'2026-11-26T12:00:00Z'}],
     carrier_fees:[{id:'fee',order_id:orderId,reference:loadReference,plan:'basic',rate:7,base_minor:100000,
@@ -364,9 +365,10 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  await nav.getByRole('link',{name:copy.workMessages}).click();
  await expect(page.locator('#inProgress')).toBeHidden();
  await expect(nav.getByRole('link',{name:copy.workMessages})).toHaveAttribute('aria-current','location');
+ await expect(page.locator('#chat .conversation-preview')).toContainText('Synthetic private message');
  const notification=page.locator('#notifications').getByRole('link',{name:loadReference});
  await notification.click();
- await expect(page.getByText('Synthetic private message')).toBeVisible();
+ await expect(page.locator('[data-chat-log]').getByText('Synthetic private message')).toBeVisible();
  await expect(page.locator('#chat').getByText(copy.chatUnread+' · 1')).toBeVisible();
  await page.getByRole('button',{name:copy.chatRead}).click();
  await expect(page.getByRole('button',{name:copy.chatRead})).toBeHidden();

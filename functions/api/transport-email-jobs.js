@@ -1,0 +1,58 @@
+import {rpc} from '../lib/transport-payments.mjs';
+
+const origin='https://dz-transport.eu';
+const portalPaths={customer:'/portal-stranke/',carrier:'/portal-prevozniki/'};
+const content={
+ offer:{subject:'DZ Transport · Nova ponudba / New offer',
+  text:'Za svoje povpraševanje ste prejeli novo ponudbo.\nYou received a new offer for your transport request.'},
+ message:{subject:'DZ Transport · Novo sporočilo / New message',
+  text:'V portalu vas čaka neprebrano sporočilo.\nYou have an unread message in your portal.'}
+};
+
+async function authorized(header,token) {
+ if(!header || header.length>512 || !token || token.length<32 || token.length>500) return false;
+ const encoder=new TextEncoder();
+ const [provided,expected]=await Promise.all([header,'Bearer '+token].map(value=>crypto.subtle.digest('SHA-256',encoder.encode(value))));
+ const answer=new Uint8Array(expected);
+ let difference=0;
+ for(const [index,value] of new Uint8Array(provided).entries()) difference|=value^answer[index];
+ return difference===0;
+}
+
+export async function onRequestPost({request,env}) {
+ const headers={'Cache-Control':'no-store'};
+ const result=status=>new Response(null,{status,headers});
+ if(new URL(request.url).origin!==origin || env.DZ_TRANSPORT_EMAIL_ENABLED!=='true'
+  || !await authorized(request.headers.get('Authorization'),env.DZ_TRANSPORT_EMAIL_JOB_TOKEN)) return result(404);
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL || '')
+  || !env.SUPABASE_SECRET_KEY || !env.RESEND_API_KEY || !env.DZ_TRANSPORT_EMAIL_FROM) return result(503);
+ let failed=false;
+ try {
+  for(let index=0;index<10;index++) {
+   const [job]=await rpc({env},'claim_transport_email');
+   if(!job) break;
+   const template=content[job.event];
+   const path=portalPaths[job.portal];
+   let sent=false;
+   if(template && path) {
+    try {
+     const response=await fetch('https://api.resend.com/emails',{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+      headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'dz-alert/'+job.id},
+      body:JSON.stringify({from:env.DZ_TRANSPORT_EMAIL_FROM,to:[job.email],subject:template.subject,
+       text:template.text+'\n\n'+origin+path})
+     });
+     sent=response.ok;
+    } catch {
+     // Keep the queue item available for a bounded retry.
+    }
+   }
+   await rpc({env},'finish_transport_email',{p_id:job.id,p_lease:job.lease_id,p_sent:sent});
+   failed||=!sent;
+   if(!sent) break;
+  }
+ } catch {
+  return result(503);
+ }
+ return result(failed?503:204);
+}
