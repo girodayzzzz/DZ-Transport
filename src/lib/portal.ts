@@ -359,7 +359,6 @@ export async function mountPortal(root:HTMLElement) {
    });
   } else if(page==='logout') {
    form(body,[],labels.logout,async ()=>{
-    sessionStorage.removeItem('dz-recovery');
     await sessionState.endSession();
     move('login');
    });

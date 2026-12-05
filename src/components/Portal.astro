@@ -10,7 +10,7 @@ const active=configuration && (page!=='manager' || configuration.manager) && (![
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels}).map(([key,values])=>[key,localized(lang,values)]));
 const links=Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)]));
 const authPage=page==='login' || page==='register';
-const navigation=page==='account' ? ['customer','carrier','deletion','logout'] : page==='findTransport' ? ['carrier','account','logout'] : ['customer','account','logout'];
+const navigation=page==='account' ? ['customer','carrier','deletion'] : page==='findTransport' ? ['carrier','account'] : ['customer','account'];
 ---
 <Layout {lang} {page}>
  {!authPage && <section class="page-hero"><div class="wrap"><h1>{labels[page]}</h1></div></section>}
@@ -37,6 +37,7 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
    <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {page!=='logout' && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
     {navigation.filter(key=>key!=='carrier' || configuration.partner).map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
+    {page!=='logout' && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
     <a href={url(lang,'contact')}>{labels.support}</a>
    </nav>
    <div class="portal-content">
@@ -52,7 +53,7 @@ const navigation=page==='account' ? ['customer','carrier','deletion','logout'] :
 <style is:global>
  .portal-content {min-width:0}
  .portal-links {display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem}
- .portal-links a {text-decoration:underline}
+ .portal-links a,.portal-links .sign-out-link {text-decoration:underline}
  .portal [data-portal-body] {display:grid;gap:1.5rem}
  .portal form {display:grid;gap:.75rem;max-width:38rem;margin-block:1rem}
  .portal label {display:grid;gap:.3rem}

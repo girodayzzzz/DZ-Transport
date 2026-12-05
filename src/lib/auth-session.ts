@@ -137,9 +137,12 @@ function createAuth({url,key}:{url:string;key:string}) {
   async endSession() {
    try {
     await client.auth.signOut({scope:'local'});
+   } catch {
+    // Drop the browser session even if the request to revoke it cannot complete.
    } finally {
     clearSession();
     sessionStorage.removeItem(oauthPreference);
+    sessionStorage.removeItem('dz-recovery');
     update();
    }
   },

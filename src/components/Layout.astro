@@ -81,7 +81,7 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
     {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.pages.map(item=><a href={url(lang,item)} aria-current={page===item?'page':undefined}>{t(lang,titles[item])}</a>)}</div></details>)}
     {(!authEntry || authConfiguration) && <a data-auth-show="guest" href={url(lang,'login')} aria-current={page==='login'?'page':undefined}>{t(lang,titles.login)}</a>}
     <a hidden data-auth-show="account" href={url(lang,'account')} aria-current={page==='account'?'page':undefined}>{t(lang,['Moj račun','My account','Mein Konto'])}</a>
-    <a hidden data-auth-show="account" href={url(lang,'logout')} aria-current={page==='logout'?'page':undefined}>{t(lang,portalTitles.logout)}</a>
+    <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={url(lang,'login')}>{t(lang,portalTitles.logout)}</button>
     <a hidden data-auth-show="manager" href={url(lang,'manager')} aria-current={page==='manager'?'page':undefined}>{t(lang,['Upravljanje','Management','Verwaltung'])}</a>
    </nav>
    <div class="header-actions">

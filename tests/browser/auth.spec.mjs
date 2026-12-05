@@ -555,6 +555,9 @@ for(const assurance of ['aal1','aal2']) {
   await open('home');
   await expect(page.locator('header').getByRole('link',{name:'My account',exact:true})).toBeVisible();
   await expect(page.locator('header').getByRole('link',{name:'Management',exact:true})).toBeVisible();
+  await open('account');
+  await page.locator('.portal-links').getByRole('button',{name:labels.logout,exact:true}).click();
+  await expect(page).toHaveURL(origin+links.login);
  });
 }
 
@@ -747,8 +750,8 @@ for(const lang of ['sl','en','de']) {
   const home=await setup(homeTab,{lang,authNavigation:true});
   await home.open('home');
   await expect(homeTab.locator('header').getByRole('link',{name:authLabels[lang].account,exact:true})).toBeVisible();
-  await tab.open('logout');
-  await second.getByRole('button',{name:dictionary.logout,exact:true}).click();
+  await second.locator('header').getByRole('button',{name:dictionary.logout,exact:true}).click();
+  await expect(second).toHaveURL(new RegExp(v7Routes[lang].login+'/$'));
   await expect(page).toHaveURL(new RegExp(v7Routes[lang].login+'/$'));
   await expect(page.getByText(user.email,{exact:true})).toBeHidden();
   await expect(homeTab.locator('header').getByRole('link',{name:dictionary.login,exact:true})).toBeVisible();
