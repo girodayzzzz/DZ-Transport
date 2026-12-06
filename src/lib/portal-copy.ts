@@ -109,6 +109,7 @@ export const portalCopy = {
  offerSort: ['Razvrsti ponudbe','Sort offers','Angebote sortieren'],
  offerLowestFirst: ['Najnižja cena najprej','Lowest price first','Niedrigster Preis zuerst'],
  offerHighestFirst: ['Najvišja cena najprej','Highest price first','Höchster Preis zuerst'],
+ chatBack: ['Nazaj na pogovore','Back to conversations','Zurück zu den Unterhaltungen'],
  chatLatest: ['Zadnje sporočilo','Latest message','Letzte Nachricht'],
  chatUnread: ['Neprebrano','Unread','Ungelesen'],
  chatRead: ['Označi pogovor kot prebran','Mark conversation as read','Unterhaltung als gelesen markieren'],
