@@ -95,7 +95,7 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await byName(page,'deliveryCountry').selectOption('DE');
  await byName(page,'pickupPlace').fill('Ljubljana');
  await byName(page,'deliveryPlace').fill('10115');
- await btn(page,'Continue').click();
+ await page.locator('[data-quick-submit]').click();
  await expect(byName(page,'transportCategory')).toHaveValue('pallet');
  await btn(page,'Next').click();
  await expect(byName(page,'pickupCountry')).toHaveValue('SI');
@@ -295,7 +295,10 @@ test('corridor direction and recurring business details use their localized inqu
  await page.goto(path('/de/'));
  await page.getByRole('link',{name:'Transport zwischen Slowenien und Italien'}).click();
  await page.getByRole('link',{name:'Nach Slowenien'}).click();
- await expect(page.url()).toContain('pickupCountry=IT');
+ await expect(page.url()).toContain('pickupCountry=IT&deliveryCountry=SI');
+ await page.goBack();
+ await page.getByRole('link',{name:'Aus Slowenien'}).click();
+ await expect(page.url()).toContain('pickupCountry=SI&deliveryCountry=IT');
  await page.goto(path('/en/business/'));
  await page.getByRole('link',{name:'Recurring shipments'}).click();
  await routeAndCargo(page,'car');
@@ -360,9 +363,9 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  for(const width of [1280,320]){
   await page.setViewportSize({width,height:780});
   await page.goto(path(prefix+'/'));
-  await expect(page.locator('.hero .primary')).toHaveAttribute('href',root+prefix+'/'+inquiry+'/');
+  await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
   await expect(page.locator('.hero .light')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
-  await expect(page.locator('.hero-next')).toBeVisible();
+  await expect(page.locator('.quick-note')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.locator('.hero .light').click();
   await expect(page).toHaveURL(navigate(partner));
@@ -374,6 +377,12 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
    await expect(byName(page,'transportCategory')).toHaveValue(featuredCategories[index]);
   }
  }
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(path(prefix+'/'));
+ const quickSubmit=page.locator('[data-quick-submit]');
+ await expect(quickSubmit).toBeInViewport({ratio:1});
+ await page.locator('.service-card a[href*="transportCategory=pallet"]').first().click();
+ await expect(byName(page,'transportCategory')).toHaveValue('pallet');
  await page.goto(navigate(inquiry)+'?transportCategory=invalid');
  await expect(byName(page,'transportCategory')).toHaveValue('');
  await next.click();

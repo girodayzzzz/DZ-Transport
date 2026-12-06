@@ -1,6 +1,6 @@
 ---
 import {corridors} from '../lib/corridors';
-import {intro, titles,t,process,reasons,coverage} from '../lib/content';
+import {intro, titles,t,coverage} from '../lib/content';
 import {asset,url} from '../lib/routes';
 import {interactive} from '../lib/site-config.mjs';
 import {transport,location} from '../lib/form-schema.mjs';
@@ -9,40 +9,48 @@ import Cards from './Cards.astro';
 const {lang} = Astro.props;
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const finder=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
-const places=['pickup','delivery'].map(key=>[
- {...location(key)[0],labels:key==='pickup'?['Država prevzema','Pickup country','Abholland']:['Država dostave','Delivery country','Zielland']},
- {key:key+'Place',labels:key==='pickup'?['Kraj ali poštna št. prevzema','Pickup city or postal code','Abholort oder Postleitzahl']:['Kraj ali poštna št. dostave','Delivery city or postal code','Zielort oder Postleitzahl'],type:'text',required:true,options:[]}
-]);
+const routeFields=[
+ {key:'pickup',title:['Od kod?','From where?','Woher?'],country:['Država prevzema','Pickup country','Abholland'],place:['Kraj ali poštna št. prevzema','Pickup town or postcode','Abholort oder PLZ']},
+ {key:'delivery',title:['Kam?','To where?','Wohin?'],country:['Država dostave','Delivery country','Zielland'],place:['Kraj ali poštna št. dostave','Delivery town or postcode','Zielort oder PLZ']}
+];
+const quoteSteps=[
+ [['Oddajte povpraševanje','Describe your shipment','Transport beschreiben'],['Navedite tovor, relacijo in termin.','Tell us about the cargo, route and dates.','Geben Sie Ladung, Strecke und Termin an.']],
+ [['Preglejte ponudbo','Review your quote','Angebot prüfen'],['Ko je ponudba na voljo, preverite ceno, termin in pogoje. Sami se odločite, ali jo sprejmete.','When a quote is available, check the price, dates and terms. You decide whether to accept.','Wenn ein Angebot vorliegt, prüfen Sie Preis, Termin und Bedingungen. Sie entscheiden, ob Sie es annehmen.']],
+ [['Dogovorite se za prevzem','Arrange pickup','Abholung vereinbaren'],['Prevoz izvede izbrani prevoznik. Po potrditvi se z njim dogovorite za prevzem.','The selected carrier performs the transport. Once confirmed, arrange pickup with them.','Das ausgewählte Transportunternehmen führt den Transport aus. Nach der Bestätigung vereinbaren Sie mit ihm die Abholung.']]
+];
 ---
 <section class="hero" data-home>
  <picture><source media="(max-width:640px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt={t(lang,['Tovornjak na cesti','Freight truck on the road','Lastwagen auf der Straße'])} fetchpriority="high" width="1900" height="1267"/></picture>
  <div class="wrap hero-inner">
-  <p class="eyebrow"><span></span>{t(lang,['Organizacija prevozov · Slovenija in Evropa','Transport coordination · Slovenia and Europe','Transportkoordination · Slowenien und Europa'])}</p>
-  <h1>{t(lang,['Prevozi po Sloveniji','Transport across Slovenia','Transporte in Slowenien'])}<br/><em>{t(lang,['in Evropi','and Europe','und Europa'])}</em></h1>
-  <p class="hero-desc">{t(lang,intro.home)}</p>
-  <div class="actions"><a class="button primary" href={url(lang,'inquiry')}>{quote}</a><a class="button light" href={url(lang,finder?'findTransport':'partners')}>{finder?t(lang,['Iščem tovore za prevoz','Find loads to transport','Fracht zum Transport finden']):t(lang,['Postanite prevozni partner','Become a transport partner','Transportpartner werden'])}</a></div>
-  <p class="hero-next">{t(lang,['Po oddaji pregledamo relacijo, tovor in termin ter vas kontaktiramo glede ponudbe.','After you submit, we review the route, cargo and timing and contact you about a quote.','Nach Eingang Ihrer Anfrage prüfen wir Strecke, Ladung und Termin und melden uns zum Angebot.'])}</p>
+  <div class="hero-copy">
+   <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>
+   <p class="hero-desc">{t(lang,['Vozila, palete in selitve po Sloveniji in Evropi.','Vehicles, pallets and removals across Slovenia and Europe.','Fahrzeuge, Paletten und Umzüge in Slowenien und Europa.'])}</p>
+   <a class="button light hero-carrier" href={url(lang,finder?'findTransport':'partners')}>{finder?t(lang,['Najdi tovor','Find loads','Fracht finden']):t(lang,['Za prevoznike','For carriers','Für Transportunternehmen'])}</a>
+  </div>
+  <section class="quick" aria-labelledby="quick-title">
+   <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
+   <form action={url(lang,'inquiry')} method="get" data-quick novalidate>
+    <Field field={{...transport,labels:['Kaj prevažate?','What are you transporting?','Was möchten Sie transportieren?']}} {lang} prefix="quick-"/>
+    {routeFields.map(({key,title,country,place})=><fieldset class="quick-route">
+     <legend>{t(lang,title)}</legend>
+     <Field field={{...location(key)[0],labels:country}} {lang} prefix="quick-"/>
+     <Field field={{key:key+'Place',labels:place,type:'text',required:true,options:[]}} {lang} prefix="quick-"/>
+    </fieldset>)}
+    <button type="submit" class="button primary" data-quick-submit disabled>{t(lang,['Nadaljuj na povpraševanje','Continue to inquiry','Weiter zur Anfrage'])}</button>
+    <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Izpolnite vsa polja.','Complete all fields.','Füllen Sie alle Felder aus.'])}</p>
+    <p class="quick-note">{t(lang,['Pred oddajo boste dopolnili podatke o tovoru in terminu.','You can add cargo details and dates before submitting.','Vor dem Absenden ergänzen Sie Angaben zur Ladung und zum Termin.'])}</p>
+   </form>
+  </section>
  </div>
 </section>
-<div class="wrap quick-shell">
- <section class="quick">
-  <h2>{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
-  <form action={url(lang,'inquiry')} method="get" data-quick novalidate>
-   <Field field={transport} {lang} prefix="quick-"/>
-   {places.flat().map(field=><Field {field} {lang} prefix="quick-"/>)}
-   <button type="submit" class="button primary" data-quick-submit disabled>{t(lang,['Nadaljujte','Continue','Weiter'])}</button>
-   <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Izpolnite vsa polja.','Complete all fields.','Füllen Sie alle Felder aus.'])}</p>
-  </form>
- </section>
-</div>
+<section class="section wrap quote-journey">
+ <div class="section-title"><h2>{t(lang,['Od povpraševanja do prevzema','From inquiry to pickup','Von der Anfrage zur Abholung'])}</h2><a class="more" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz','How transport works','So läuft der Transport ab'])}</a></div>
+ <ol class="quote-steps">{quoteSteps.map(([title,description],index)=><li><span aria-hidden="true">{index+1}</span><div><h3>{t(lang,title)}</h3><p>{t(lang,description)}</p></div></li>)}</ol>
+</section>
 <section class="section wrap">
  <div class="section-title"><h2>{t(lang,titles.services)}</h2><p>{t(lang,intro.services)}</p></div>
  <div class="market-grid"><article><h3>{t(lang,['Domači prevozi','Domestic transport','Inlandstransporte'])}</h3><p>{t(lang,['Za prevoz po Sloveniji navedite kraj prevzema in dostave ter dostop za nakladanje.','For shipments within Slovenia, include pickup and delivery towns and loading access.','Für Transporte innerhalb Sloweniens nennen Sie Abhol- und Zielort sowie den Ladezugang.'])}</p></article><article><h3>{t(lang,['Mednarodni prevozi','International transport','Internationale Transporte'])}</h3><p>{t(lang,['Za prevoz čez mejo navedite obe državi, rok dostave in morebitne zahteve za predajo.','For cross-border shipments, give both countries, the delivery window and any handover requirements.','Bei grenzüberschreitenden Sendungen nennen Sie beide Länder, das Lieferzeitfenster und die Übergabeanforderungen.'])}</p></article></div>
  <Cards {lang}/>
-</section>
-<section class="section muted">
- <div class="wrap"><div class="section-title"><h2>{t(lang,titles.process)}</h2><a class="more" href={url(lang,'process')}>{t(lang,['Podrobnosti postopka','See the process','Ablauf ansehen'])}</a></div>
- <ol class="process">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol></div>
 </section>
 <section class="coverage">
  <div class="wrap split">
@@ -50,7 +58,6 @@ const places=['pickup','delivery'].map(key=>[
   <div class="coverage-art" aria-hidden="true"><img src={asset('images/europe.webp')} loading="lazy" alt="" width="650" height="400"/></div>
  </div>
 </section>
-<section class="section wrap"><h2>{t(lang,['Zakaj DZ Transport','Why DZ Transport','Warum DZ Transport'])}</h2><ul class="reasons">{reasons.map(item=><li>{t(lang,item)}</li>)}</ul></section>
 <section class="section muted">
  <div class="wrap audiences"><article><h2>{t(lang,['Za zasebne stranke','Private customers','Privatkunden'])}</h2><p>{t(lang,['Uskladimo prevoz kupljenega vozila, dostavo pohištva ali selitev.','Arrange transport for a vehicle purchase, furniture delivery or household move.','Organisieren Sie den Transport eines gekauften Fahrzeugs, eine Möbellieferung oder einen Umzug.'])}</p><a class="more" href={url(lang,'inquiry')+'?customerType=private'}>{quote}</a></article>{(['business','partners'] as const).map(item=><article><h2>{t(lang,titles[item])}</h2><p>{t(lang,intro[item])}</p><a class="more" href={url(lang,item)}>{t(lang,item==='business'?['Rešitve za podjetja','Business transport solutions','Transportlösungen für Unternehmen']:['Prijava za sodelovanje','Apply for cooperation','Für Zusammenarbeit bewerben'])}</a></article>)}</div>
 </section>

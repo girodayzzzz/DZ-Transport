@@ -55,6 +55,13 @@ export const url = (lang:Lang, page:Page) => {
   const parts = [lang === defaultLanguage ? '' : lang, slugs[page][position(lang)]].filter(Boolean);
   return base() + '/' + (parts.length ? parts.join('/') + '/' : '');
 };
+const serviceCategories = {vehicle:'car',pallet:'pallet',cargo:'cargo',moving:'moving',express:'express',special:'machinery'} as const;
+export type TransportService = keyof typeof serviceCategories;
+export const isTransportService = (page:Page):page is TransportService => Object.hasOwn(serviceCategories,page);
+export const serviceQuoteUrl = (lang:Lang, service:TransportService) =>
+  url(lang,'inquiry')+'?transportCategory='+serviceCategories[service]+(service==='express'?'&urgent=1':'');
+export const routeQuoteUrl = (lang:Lang, pickup:string, delivery:string) =>
+  url(lang,'inquiry')+'?'+new URLSearchParams({pickupCountry:pickup,deliveryCountry:delivery});
 export const asset = (path:string) => base() + '/' + path;
 export const absolute = (path:string, site?:URL) => new URL(path,site || siteUrl).href;
 export const localized = (lang:Lang, values:readonly string[]) => values[position(lang)];
