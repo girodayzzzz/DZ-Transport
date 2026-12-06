@@ -254,6 +254,7 @@ test('approved carrier lands on their overview with a direct route to the market
 
 test('manager can page, search and filter the full inquiry queue',async({page})=>{
  const {open,calls}=await setup(page,{v7:true,manager:true,managerPaging:true});
+ await page.setViewportSize({width:390,height:844});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -261,6 +262,15 @@ test('manager can page, search and filter the full inquiry queue',async({page})=
  await expect(page).toHaveURL(origin+links.manager);
  await expect(page.locator('#overview')).toBeVisible();
  const nav=page.getByRole('navigation',{name:labels.dashboardNavigation});
+ await nav.getByRole('link',{name:labels.dashboardManagerCarriers,exact:true}).click();
+ const applications=page.locator('#application');
+ await expect(applications.locator('.portal-table-cards .portal-cell-label').first()).toBeVisible();
+ await expect(applications.getByRole('cell',{name:labels.approved,exact:true})).toBeVisible();
+ await expect(applications.getByRole('button',{name:labels.details,exact:true})).toBeVisible();
+ await page.setViewportSize({width:1440,height:900});
+ await expect(applications.locator('.portal-table-cards .portal-cell-label').first()).toBeHidden();
+ await expect(applications.getByRole('columnheader',{name:labels.company,exact:true})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
  await nav.getByRole('link',{name:labels.dashboardManagerRequests,exact:true}).click();
  const queue=page.locator('#inquiries');
  const next=queue.getByRole('button',{name:labels.dashboardNextPage});
@@ -393,6 +403,8 @@ test('eligible carrier filters and requests a Quick Deal',async({page})=>{
  await open('carrier','#quickDeals');
  const deals=page.locator('article').filter({has:page.getByRole('heading',{name:labels.quickDeals})});
  await expect(deals.getByText('Fixture transport')).toBeVisible();
+ await expect(deals.getByRole('cell',{name:'€450.00',exact:true})).toBeVisible();
+ await expect(deals.locator('.portal-table-cards .portal-cell-label').first()).toBeVisible();
  await deals.getByRole('combobox',{name:labels.status,exact:true}).selectOption('reserved');
  await deals.getByRole('button',{name:labels.search,exact:true}).click();
  await expect(deals.getByText('Fixture transport')).toHaveCount(0);
@@ -530,7 +542,14 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
   action:'checkout',kind:'quote',target:loadId
  });
  const payments=page.locator('#payments');
- await payments.locator('summary').filter({hasText:paymentLabels.checkout_pending}).click();
+ const summary=payments.locator('summary').filter({hasText:paymentLabels.checkout_pending});
+ await expect(summary).toContainText(loadReference);
+ await expect(summary).toContainText('€500.00');
+ await expect(summary).not.toContainText(orderId);
+ await expect(payments.locator('.payment-card-id')).toBeHidden();
+ await summary.click();
+ await expect(payments.locator('.payment-card-id')).toContainText(orderId);
+ await expect(payments.locator('.payment-card-id')).toBeVisible();
  await payments.getByRole('button',{name:paymentLabels.resumePayment}).click();
  await expect.poll(()=>calls.filter(call=>call.path==='/api/transport-payments').length).toBe(2);
  expect(calls.filter(call=>call.path==='/api/transport-payments').at(-1).data).toMatchObject({
@@ -736,6 +755,41 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+});
+
+test('mobile finder starts with results and clears filters without removing a saved search',async({page})=>{
+ const {open}=await setup(page,{v7:true,marketplace:true,partner:true});
+ await page.setViewportSize({width:390,height:844});
+ await open('login','?next=findTransport');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.findTransport);
+ const board=page.locator('#marketplaceLoads');
+ const disclosure=board.locator('.marketplace-filter-panel');
+ const count=board.locator('.marketplace-results-count');
+ const toggle=disclosure.locator('summary');
+ const search=board.getByRole('searchbox',{name:labels.marketplacePickupSearch});
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 2');
+ await expect(disclosure).not.toHaveAttribute('open','');
+ await expect(search).toBeHidden();
+ await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeInViewport();
+ await toggle.click();
+ await search.fill('Ljubljana');
+ await expect(toggle).toHaveText(labels.marketplaceFilters+' (1)');
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');
+ await board.getByRole('button',{name:labels.routeSave}).click();
+ await board.getByRole('button',{name:labels.marketplaceClearFilters}).click();
+ await expect(search).toHaveValue('');
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 2');
+ await board.getByRole('button',{name:labels.routeRestore}).click();
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');
+ await toggle.click();
+ await board.getByRole('button',{name:labels.mapSelectRoute,exact:true}).click();
+ await expect(board.getByRole('img',{name:labels.marketplaceMap})).toBeVisible();
+ await board.getByRole('button',{name:labels.marketplaceList,exact:true}).click();
+ await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('a marketplace title is a keyboard link and the listing shows only the schematic route',async({page})=>{
