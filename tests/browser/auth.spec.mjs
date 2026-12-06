@@ -33,7 +33,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -48,6 +48,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let acceptedOffer=null;
  let proof=false;
  let deliveryRating=null;
+ let deliveryConfirmed=false;
  const calls=[];
  await page.route(site+'/**',async route=>{
   const url=new URL(route.request().url());
@@ -128,12 +129,13 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
      origin:'Murska Sobota',destination:'Maribor',schedule:'Monday 10:00',conditions:'Vehicle rolls and steers',valid_until:'2026-12-31'} : null,
     booking_order_cases:booking?[{order_id:orderId,inquiry_id:loadId,reference:loadReference,
-     origin:'Murska Sobota',destination:'Maribor',status:deliveryRole==='carrier'?'delivered':deliveryRole?'completed':'scheduled',
+     origin:'Murska Sobota',destination:'Maribor',status:deliveryRole==='carrier'||deliveredPayment?'delivered':deliveryRole?'completed':'scheduled',
      party:deliveryRole || 'customer',cases:cancellation?[cancellation]:[]}]:[],
     v8_customer_bids:[{id:loadId,inquiry_id:loadReference,amount_minor:50000,currency:'EUR',vat_treatment:'Fixture',
      valid_until:'2026-12-31',status:'sent'}],
-    transport_payments:[{id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:'checkout_pending',
-     gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}],
+    transport_payments:[{id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:deliveredPayment?'paid':'checkout_pending',
+     delivered_at:deliveredPayment?'2026-11-26T12:00:00Z':null,
+     confirmed_at:deliveryConfirmed?'2026-11-26T12:00:00Z':null,gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}],
     payment_activity:[{payment_id:orderId,event:'checkout_pending',created_at:'2026-11-26T12:00:00Z'}],
     manager_counts:[],manager_financials:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
@@ -152,6 +154,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
     ...load,pickup_date:index===0?'2027-01-08':'2027-01-10'
    })));
+   if(key==='v8_payment_action' && data.p_action==='confirm') {
+    deliveryConfirmed=true;
+    return route.fulfill({status:204,headers});
+   }
    if(key==='delivery_order_state') return respond(deliveryRole?[{order_id:orderId,has_proof:proof,rating:deliveryRating}]:[]);
    if(key==='upload_delivery_proof') {proof=true;return route.fulfill({status:204,headers});}
    if(key==='rate_completed_carrier') {deliveryRating=data.p_rating;return route.fulfill({status:204,headers});}
@@ -452,6 +458,15 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  await expect(page.getByLabel(copy.message,{exact:true})).toHaveValue('');
  expect(calls.find(call=>call.path.endsWith('/rpc/send_transport_message')).data)
   .toMatchObject({p_conversation:chatId,p_body:'Fixture reply'});
+ const back=page.getByRole('link',{name:copy.chatBack});
+ await expect(back).toBeVisible();
+ await expect(page.locator('#notifications')).toBeHidden();
+ await back.click();
+ await expect(page.locator('#notifications')).toBeVisible();
+ await expect(page.locator('[data-chat-log]')).toBeHidden();
+ await page.locator('#chat summary').click();
+ await expect(page).toHaveURL(new RegExp('#chat-'+chatId+'$'));
+ await expect(page.locator('[data-chat-log]')).toBeVisible();
 
  await open('carrier','#view-workAll');
  await expect(page.locator('#assignments .transport-card').getByText(copy.scheduled,{exact:false})).toBeVisible();
@@ -480,11 +495,14 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Mobile booking cance
  await showDashboard(page,'orders');
  await page.locator('#orders').getByRole('link',{name:copy.bookingCases}).click();
  const order=page.locator('#booking-'+orderId);
+ await expect(order.locator('.booking-timeline [aria-current]')).toHaveText(dictionary.scheduled);
  await order.locator('summary').filter({hasText:copy.requestCancellation}).click();
  await order.locator('select[name=reason]').selectOption('changed_terms');
  await order.getByLabel(dictionary.description,{exact:true}).fill('Synthetic cancellation details');
  await order.getByRole('button',{name:copy.requestCancellation,exact:true}).click();
  await expect(order.getByRole('heading',{name:copy.cancellation_pending,exact:true})).toBeVisible();
+ await expect(order.locator('.booking-timeline [aria-current]')).toHaveText(dictionary.scheduled);
+ await expect(order.getByText(copy.bookingCaseStatus+' · '+copy.cancellation_pending,{exact:true})).toBeVisible();
  expect(calls.find(call=>call.path.endsWith('/request_booking_cancellation')).data).toEqual({
   p_order:orderId,p_reason:'changed_terms',p_detail:'Synthetic cancellation details'
  });
@@ -840,6 +858,26 @@ for(const role of ['carrier','customer']) test('delivery completion controls · 
   await expect(details.getByText(labels.carrierRating+' · 5/5')).toBeVisible();
   expect(calls.find(call=>call.path.endsWith('/rate_completed_carrier')).data).toEqual({p_order:orderId,p_rating:5});
  }
+});
+
+test('customer can confirm a delivered payment from the order timeline',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,v8:true,booking:true,deliveredPayment:true});
+ await page.setViewportSize({width:390,height:844});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('customer','#booking-'+orderId);
+ const order=page.locator('#booking-'+orderId);
+ await expect(order.locator('.booking-timeline [aria-current]')).toHaveText(labels.delivered);
+ const next=order.locator('.booking-next');
+ const confirm=paymentCopy(1).confirmDelivery;
+ await next.locator('summary').getByText(confirm,{exact:true}).click();
+ await next.getByRole('button',{name:confirm,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/v8_payment_action'))?.data)
+  .toMatchObject({p_action:'confirm',p_payment:orderId});
+ await expect(next.locator('summary').getByText(confirm,{exact:true})).toHaveCount(0);
 });
 
 test('the owner can compare offers and cancel from the private part of a request',async({page})=>{

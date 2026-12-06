@@ -33,8 +33,8 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {selected && <a class="button primary" href={url(lang,'inquiry')+'?transportCategory='+selected+(page==='express'?'&urgent=1':'')}>{quote}</a>}
      {page==='partners' && carrierEnabled && <div class="actions">
-      <a class="button primary" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a>
-      <a class="button light" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
+      <a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
+      <a class="button light" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a>
      </div>}
     </div>
     {selected && <img src={asset('images/'+page+'-800.webp')}
@@ -47,6 +47,19 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[page].map(detail=><p>{t(lang,detail)}</p>)}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
    {page==='inquiry' && <Forms {lang} kind="inquiry"/>}
    {page==='partners' && <>
+    {carrierEnabled && <section class="carrier-onboarding" id="carrier-onboarding">
+     <h2>{t(lang,['Kako do portala za prevoznike','How to access the carrier portal','Zugang zum Partnerportal'])}</h2>
+     <ol class="process">
+      <li><span>1</span><div><h3>{t(lang,['Ustvari račun','Create an account','Konto erstellen'])}</h3><p>{t(lang,['Ob registraciji izberi vlogo prevoznika in potrdi e-pošto.','Select the carrier role at registration and verify your email.','Wähle bei der Registrierung die Rolle als Transportunternehmen und bestätige deine E-Mail-Adresse.'])}</p></div></li>
+      <li><span>2</span><div><h3>{t(lang,['Oddaj prijavo','Apply','Bewerbung einreichen'])}</h3><p>{t(lang,['Po prijavi v nastavitvah računa oddaj podatke o podjetju, območju in storitvah.','After signing in, apply in account settings with your company, coverage and services.','Reiche nach der Anmeldung deine Firmenangaben, Einsatzgebiete und Leistungen in den Kontoeinstellungen ein.'])}</p></div></li>
+      <li><span>3</span><div><h3>{t(lang,['Počakaj na odobritev','Wait for approval','Auf Freigabe warten'])}</h3><p>{t(lang,['Status prijave preveri v nastavitvah računa. Po odobritvi lahko iščeš prevoze.','Check your application status in account settings. Once approved, you can find transports.','Prüfe den Bewerbungsstatus in den Kontoeinstellungen. Nach der Freigabe kannst du Transporte finden.'])}</p></div></li>
+     </ol>
+     <div class="carrier-onboarding-card actions">
+      <a class="button secondary" href={url(lang,'account')}>{t(lang,portalTitles.account)}</a>
+      <a class="button secondary" href={url(lang,'findTransport')}>{t(lang,['Že odobren? Najdi prevoz','Already approved? Find transport','Schon freigegeben? Transporte finden'])}</a>
+     </div>
+    </section>}
+
     <div class="prose">
      <h2>{t(lang,['Sodelovanje za prevoznike','Working with transport providers','Zusammenarbeit mit Transportunternehmen'])}</h2>
      <p>{t(lang,['Sodelovanje je namenjeno prevoznikom, ki izvajajo domače ali mednarodne prevoze.','We work with carriers providing domestic or international transport.','Die Zusammenarbeit richtet sich an Transportunternehmen im nationalen oder internationalen Verkehr.'])}</p>
@@ -98,8 +111,19 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     </section>}
    </div>}
    {page==='contact' && <a class="button primary" href={url(lang,'inquiry')}>{quote}</a>}
-   {page==='confirmation' && <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2></h2><p data-reference></p><p data-next-step></p><p>{confirmation.referenceNote}</p></div>}
-   {(page==='missing'||page==='confirmation') && <a class="button primary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>}
+   {page==='confirmation' && <>
+    <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2></h2><p data-reference></p><p data-next-step></p><p>{confirmation.referenceNote}</p>
+     <a class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
+    </div>
+    <div data-confirmation-missing>
+     <p>{t(lang,['V tem zavihku ni reference oddaje. Če ste obrazec že poslali in potrebujete potrditev, se obrnite na podporo.','There is no submission reference in this tab. If you already submitted the form and need confirmation, contact support.','In diesem Tab ist keine Versandreferenz verfügbar. Wenn Sie das Formular bereits gesendet haben und eine Bestätigung benötigen, wenden Sie sich an den Support.'])}</p>
+     <div class="actions">
+      <a class="button primary" href={url(lang,'inquiry')}>{t(lang,['Nazaj na obrazec','Back to the form','Zurück zum Formular'])}</a>
+      <a class="button secondary" href={url(lang,'contact')}>{t(lang,['Kontaktiraj podporo','Contact support','Support kontaktieren'])}</a>
+     </div>
+    </div>
+   </>}
+   {page==='missing' && <a class="button primary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>}
   </div>
  </>}
 </Layout>
@@ -116,6 +140,8 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     panel.querySelector('[data-reference]')!.textContent=copy.reference+' · '+entry.reference;
     panel.querySelector('[data-next-step]')!.textContent=confirmationNext(copy,entry.kind,entry.contactMethod);
     panel.hidden=false;
+    const missing=document.querySelector<HTMLElement>('[data-confirmation-missing]');
+    if(missing) missing.hidden=true;
    }
   } catch {}
  }

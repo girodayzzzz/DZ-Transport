@@ -104,6 +104,20 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
 });
 
+test('mobile quote shortcut stays clear of the footer and legal pages',async({page})=>{
+ await useFiles(page);
+ await page.setViewportSize({width:390,height:820});
+ await page.goto(path('/en/contact/'));
+ const shortcut=page.locator('.mobile-quote');
+ await expect(shortcut).toBeVisible();
+ await page.locator('footer').scrollIntoViewIfNeeded();
+ await expect(shortcut).toBeHidden();
+ for(const legal of ['privacy','terms','cookies']) {
+  await page.goto(path('/en/'+legal+'/'));
+  await expect(page.locator('.mobile-quote')).toHaveCount(0);
+ }
+});
+
 test('long German footer labels fit on narrow pages',async({page})=>{
  await useFiles(page);
  await page.setViewportSize({width:320,height:880});
@@ -409,6 +423,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  expect(submissions).toHaveLength(1);
  await expect(page.locator('[data-reference]')).toContainText(submission.reference);
  await expect(page.locator('[data-next-step]')).toHaveText(copy[locale===0?'phoneNext':'emailNext'][locale]);
+ await expect(page.locator('[data-confirmation-missing]')).toBeHidden();
  expect(submission.transportCategory).toBe(category);
  if(category==='car') expect(submission.cargo).toMatchObject({running:'no',vehicleLoading:'Winch required'});
  if(category==='pallet') {
@@ -422,6 +437,8 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await useFiles(page);
  await page.goto(navigate(confirmation));
  await expect(page.locator('[data-confirmation-copy]')).toBeHidden();
+ await expect(page.locator('[data-confirmation-missing] a').first()).toHaveAttribute('href',root+prefix+'/'+inquiry+'/');
+ await expect(page.locator('[data-confirmation-missing]')).toBeVisible();
  await expect(page.locator('.page-hero')).toContainText(['oddaja obrazcev izključena','Form submission is disabled','Formularversand deaktiviert'][locale]);
 });
 
@@ -453,6 +470,9 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
   const plans=page.locator('#carrier-plans');
   await expect(plans.getByRole('heading',{name:'Basic'})).toBeVisible();
   await expect(plans.getByRole('heading',{name:'Pro'})).toBeVisible();
+  const onboarding=page.locator('#carrier-onboarding');
+  await expect(onboarding.locator('ol > li')).toHaveCount(3);
+  await expect(onboarding.locator('a[href="'+finderPath+'"]')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  }
 });

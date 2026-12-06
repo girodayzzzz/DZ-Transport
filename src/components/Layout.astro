@@ -138,15 +138,21 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
    {company.operator && <p>{[company.operator,company.address,company.registration && t(lang,['Matična številka','Registration number','Registernummer'])+' '+company.registration,company.vat && t(lang,['ID za DDV','VAT ID','USt-IdNr.'])+' '+company.vat].filter(Boolean).join(' · ')}</p>}
   </div>
  </footer>
- {!isPortal(page) && !['inquiry','partners'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
+ {!isPortal(page) && !['inquiry','partners','confirmation','privacy','terms','cookies'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
  <script>
   const authNav=document.querySelector<HTMLElement>('[data-auth-nav]')?.dataset.authNav;
   if(authNav) void import('../lib/auth-navigation').then(({mountAuthNavigation})=>mountAuthNavigation(JSON.parse(authNav)));
-  const quick=document.querySelector('[data-quick]');
   const mobileQuote=document.querySelector('.mobile-quote');
-  if (quick && mobileQuote) {
-   const observer=new IntersectionObserver(([entry])=>mobileQuote.toggleAttribute('data-obscures-form',entry.isIntersecting));
-   observer.observe(quick);
+  if (mobileQuote) {
+   const visible=new Set<Element>();
+   const observer=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries) {
+     if(isIntersecting) visible.add(target);
+     else visible.delete(target);
+    }
+    mobileQuote.toggleAttribute('data-obscures-content',visible.size>0);
+   });
+   for(const target of document.querySelectorAll('[data-quick], footer')) observer.observe(target);
   }
   const nav=document.querySelector<HTMLElement>('[data-navigation]')!;
   const menu=document.querySelector<HTMLButtonElement>('[data-menu]')!;

@@ -1,4 +1,8 @@
 const copy: Record<string,[string,string,string]> = {
+ bookingTimeline: ['Potek naročila','Order progress','Auftragsverlauf'],
+ bookingNextAction: ['Naslednji korak','Next step','Nächster Schritt'],
+ bookingCaseStatus: ['Status odpovedi ali zahtevka','Cancellation or claim status','Status der Stornierung oder Forderung'],
+ bookingRecordedAt: ['Dogovor potrjen','Agreement confirmed','Vereinbarung bestätigt'],
  bookingCases:['Dogovori in odpovedi','Agreements and cancellations','Vereinbarungen und Stornierungen'],
  bookingTerms:['Pogoji prevoza','Transport terms','Transportbedingungen'],
  bookingSchedule:['Dogovorjeni termin','Agreed schedule','Vereinbarter Termin'],

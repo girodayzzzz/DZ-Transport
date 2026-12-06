@@ -49,6 +49,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
+ const mobileChat=window.matchMedia('(max-width:760px)');
  let offerRatingObserver: IntersectionObserver | undefined;
  const offerRatings=new Map<string,Promise<{average:number;count:number}|null>>();
  let requestLinks:Row[]=[];
@@ -1012,6 +1013,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   cards(panelAssignments,currentAssignments,row=>String(row.route || labels.transportAssignment),[
    ['reference','reference'],['instructions','instructions']
   ],(parent,row)=>{
+   parent.id='assignment-'+row.order_id;
    const controls=el('div');
    controls.className='assignment-links';
    if(row.inquiryId) requestDetailLink(controls,row.inquiryId);
@@ -1493,7 +1495,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const preview=el('span');
    preview.className='conversation-preview';
    label.append(badge,preview);
+   label.addEventListener('click',event=>{
+    if(!mobileChat.matches) return;
+    event.preventDefault();
+    const target=details.open?'chat':details.id;
+    if(window.location.hash==='#'+target) focusChat();
+    else window.location.hash=target;
+   });
    details.append(label);
+   const back=link(details,'#chat','chatBack');
+   back.className='button secondary conversation-back';
    panel.append(details);
    const log=el('div');
    log.dataset.chatLog='';
@@ -1515,12 +1526,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     previous=signature;
     log.replaceChildren();
     if(!messages.length) log.append(el('p',labels.empty));
-    for(const message of messages.reverse()) log.append(el('p',
-     text(message.sender_id===userId ? 'you' : 'participant')+' · '+cell('created_at',message.created_at)+'\n'+message.body));
+    for(const message of messages.reverse()) {
+     const mine=message.sender_id===userId;
+     const bubble=el('div');
+     bubble.className=mine?'message-bubble message-own':'message-bubble';
+     const metadata=el('p',text(mine?'you':'participant')+' · '+cell('created_at',message.created_at));
+     metadata.className='message-meta';
+     bubble.append(metadata,el('p',String(message.body)));
+     log.append(bubble);
+    }
     if(follow) log.scrollTop=log.scrollHeight;
    };
-   form(details,[],labels.refreshMessages,load);
-   const readForm=form(details,[],labels.chatRead,async()=>{
+   const tools=el('div');
+   tools.className='conversation-tools';
+   form(tools,[],labels.refreshMessages,load);
+   const readForm=form(tools,[],labels.chatRead,async()=>{
     const unread=messages.filter(item=>item.event==='transport_message' && item.conversation_id===row.id && !item.read_at);
     for(const entry of unread) {
      await rpc('mark_notification_read',{p_notification:entry.id});
@@ -1543,6 +1563,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     pending=undefined;
     await load();
    });
+   composer.className='conversation-composer';
+   for(const button of tools.querySelectorAll('button')) button.className='button secondary';
+   details.append(tools);
   }
   showUnread();
   void loadPreviews().catch(()=>{});
@@ -1617,12 +1640,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
  function focusChat() {
   const id=window.location.hash.slice(1);
-  if(!id.startsWith('chat-')) return;
-  const details=document.getElementById(id);
-  if(details instanceof HTMLDetailsElement) {
-   details.open=true;
-   details.scrollIntoView({block:'start'});
-   details.querySelector('summary')?.focus({preventScroll:true});
+  const target=document.getElementById(id);
+  const conversation=target instanceof HTMLDetailsElement && target.classList.contains('conversation-card')
+   && body.contains(target) ? target : null;
+  if(mobileChat.matches) {
+   const previous=body.querySelector<HTMLDetailsElement>('.conversation-card[open]');
+   for(const details of body.querySelectorAll<HTMLDetailsElement>('.conversation-card[open]')) {
+    if(details!==conversation) details.open=false;
+   }
+   if(id==='chat' && previous) previous.querySelector('summary')?.focus({preventScroll:true});
+  }
+  if(conversation) {
+   conversation.open=true;
+   conversation.scrollIntoView({block:'start'});
+   conversation.querySelector('summary')?.focus({preventScroll:true});
   }
  }
  window.addEventListener('hashchange',()=>{
@@ -1690,6 +1721,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   await load().catch(()=>content.replaceChildren(el('p',labels.error)));
  }
 
+ function canConfirmDelivery(row:Row,booking?:BookingOrder) {
+  return ['paid','partially_refunded'].includes(String(row.state)) && Boolean(row.delivered_at) &&
+   !row.confirmed_at && !row.card_dispute && !booking?.cases.some(entry=>entry.state!=='cancellation_rejected') &&
+   (page==='manager' || (page==='customer' && !row.review_reason));
+ }
+ function confirmDeliveryAction(parent:HTMLElement,row:Row) {
+  return action(parent,'confirmDelivery',page==='manager'?[field('reason','reason',{max:4000})]:[],async data=>{
+   await paymentAction(row,'confirm',page==='manager'?read(data,'reason'):null);
+  });
+ }
+
  async function paymentsPanel() {
   const panel=section('payments');
   panel.append(el('p',labels.testPayments));
@@ -1752,10 +1794,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
     if(page!=='manager' && !row.confirmed_at && !row.delivery_dispute)
      action(item,'paymentDispute',[field('reason','reason',{max:4000})],async data=>{await paymentAction(row,'dispute',read(data,'reason'));});
-    if(row.delivered_at && !row.confirmed_at && !row.card_dispute && !booking?.cases.some(entry=>entry.state!=='cancellation_rejected') && (page==='manager' || (page==='customer' && !row.review_reason)))
-     action(item,'confirmDelivery',page==='manager'?[field('reason','reason',{max:4000})]:[],async data=>{
-      await paymentAction(row,'confirm',page==='manager'?read(data,'reason'):null);
-     });
+    if(canConfirmDelivery(row,booking)) confirmDeliveryAction(item,row);
     if(page==='manager' && !row.card_dispute) {
      const remainder=Number(row.gross_minor)-Number(row.refunded_minor);
      const terms=row.terms as unknown as {cancellation_fee_bps:number};
@@ -1873,6 +1912,26 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   for(const [key,value] of details) list.append(el('dt',text(key)),el('dd',value));
   parent.append(list,el('p',labels.bookingContract));
  }
+ function bookingTimeline(parent:HTMLElement,order:BookingOrder) {
+  const progress=el('div');
+  progress.className='booking-progress';
+  progress.append(el('h3',labels.bookingTimeline));
+  const milestones=['customer_accepted','carrier_assigned','scheduled','picked_up','in_transit','delivered','completed'];
+  const current=milestones.indexOf(order.status);
+  const timeline=el('ol');
+  timeline.className='booking-timeline';
+  timeline.setAttribute('aria-label',labels.bookingTimeline);
+  for(const [index,stage] of (current<0?[order.status]:milestones).entries()) {
+   const item=el('li',text(stage));
+   if(current<0 || index===current) item.setAttribute('aria-current','step');
+   else if(index<current) item.dataset.passed='';
+   timeline.append(item);
+  }
+  progress.append(timeline);
+  if(order.accepted_at) progress.append(el('p',labels.bookingRecordedAt+' · '+cell('created_at',order.accepted_at)));
+  parent.append(progress);
+ }
+
  async function bookingCasesPanel() {
   if(!bookingOrders.length) return;
   const panel=section('bookingCases');
@@ -1887,12 +1946,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    item.id='booking-'+order.order_id;
    const route=order.origin+' → '+order.destination;
    const active=order.cases.find(openCase);
-   const state=active?.state ?? order.cases[0]?.state ?? order.status;
-   item.append(el('summary',[route,order.reference,text(state)].join(' · ')));
-   if(order.agreement) {
-    showBookingTerms(item,order.agreement);
-    item.append(el('p',text('date')+' · '+cell('created_at',order.accepted_at)));
+   item.className='booking-card';
+   item.append(el('summary',[route,order.reference,text(order.status)].join(' · ')));
+   bookingTimeline(item,order);
+   if(order.cases.length) {
+    const caseStatus=el('p',labels.bookingCaseStatus+' · '+text((active ?? order.cases[0]).state));
+    caseStatus.className='notice';
+    item.append(caseStatus);
    }
+   const next=el('div');
+   next.className='booking-next';
+   next.append(el('h3',labels.bookingNextAction));
+   item.append(next);
+   const payment=paymentRows.find(row=>row.inquiry_id===order.inquiry_id && canConfirmDelivery(row,order));
+   if(payment) confirmDeliveryAction(next,payment);
+   if(order.agreement) showBookingTerms(item,order.agreement);
    if(order.customer_payment_state) {
     item.append(el('p',labels.customerPaymentState+' · '+text(order.customer_payment_state)+
      (order.refunded_minor ? ' · '+bookingMoney(order.refunded_minor,'EUR') : '')));
@@ -1904,7 +1972,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     download('delivery-'+order.order_id+'.pdf',Uint8Array.from(atob(encoded),value=>value.charCodeAt(0)),'application/pdf');
    });
    else if(fulfillment && order.party==='carrier' && ['in_transit','delivered','completed'].includes(order.status)) {
-    const upload=form(item,[],labels.uploadDeliveryProof,async data=>{
+    const upload=form(next,[],labels.uploadDeliveryProof,async data=>{
      const file=data.get('deliveryProof');
      if(!(file instanceof File)) throw new Error(labels.error);
      await rpc('upload_delivery_proof',{p_order:order.order_id,p_document:await encodePdf(file)});
@@ -1921,9 +1989,18 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    if(fulfillment?.rating) item.append(el('p',labels.carrierRating+' · '+fulfillment.rating+'/5'));
    else if(fulfillment && order.party==='customer' && order.status==='completed') {
-    action(item,'submitCarrierRating',[field('rating','carrierRating',{options:[1,2,3,4,5].map(value=>[String(value),value+'/5'])})],async data=>{
+    action(payment?item:next,'submitCarrierRating',[field('rating','carrierRating',{options:[1,2,3,4,5].map(value=>[String(value),value+'/5'])})],async data=>{
      await rpc('rate_completed_carrier',{p_order:order.order_id,p_rating:Number(read(data,'rating'))});
     });
+   }
+   if(next.childElementCount===1) {
+    const assignment='assignment-'+order.order_id;
+    const pendingPayment=order.party==='customer' && !active && paymentRows.find(row=>row.inquiry_id===order.inquiry_id &&
+     ['checkout_pending','payment_failed'].includes(String(row.state)) && !row.review_reason);
+    if(pendingPayment) link(next,'#payment-'+pendingPayment.id,'resumePayment').className='button secondary';
+    else if(order.party==='carrier' && !active && partnerSteps[order.status] && document.getElementById(assignment))
+     link(next,'#'+assignment,'nextTransportStatus').className='button secondary';
+    else next.remove();
    }
    if(order.transfer_review && order.cases.length) item.append(el('p',labels.bookingTransferReview));
    if(order.party!=='admin' && order.status!=='cancelled' && !active && !order.cases.some(entry=>entry.state==='cancellation_approved')) {
