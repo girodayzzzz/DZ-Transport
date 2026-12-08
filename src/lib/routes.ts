@@ -38,6 +38,7 @@ export const slugs = {
   deletion:['izbris-racuna','account-deletion','kontoloeschung'],
   customer:['portal-stranke','customer-portal','kundenportal'],
   carrier:['portal-prevozniki','partner-portal','partnerportal'],
+  operator:['operaterji','operator-portal','mitarbeiterportal'],
   manager:['upravljanje','transport-manager','transport-manager'],
   findTransport:['najdi-prevoz','find-transport','transporte-finden'],
   load:['tovor','load','fracht'],

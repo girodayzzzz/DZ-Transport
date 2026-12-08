@@ -1,3 +1,4 @@
+import {operatorSignupReferral} from './operator-referral.mjs';
 import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import type {User} from '@supabase/supabase-js';
@@ -11,7 +12,7 @@ export type Field = {name:string; label:string; type?:string; min?:number; max?:
 
 export async function mountPortal(root:HTMLElement) {
  const {configuration,labels,links}=JSON.parse(root.dataset.init!) as {
-  configuration:{url:string;key:string;google:boolean;manager?:boolean;partner?:boolean;onboarding?:boolean;quickDeal?:boolean;guestClaim?:boolean;claimSiteKey?:string};
+  configuration:{url:string;key:string;google:boolean;manager?:boolean;partner?:boolean;operator?:boolean;onboarding?:boolean;quickDeal?:boolean;guestClaim?:boolean;claimSiteKey?:string};
   labels:Record<string,string>;
   links:Record<string,string>;
  };
@@ -295,6 +296,10 @@ export async function mountPortal(root:HTMLElement) {
    const dictionary=billingCopy(['sl','en','de'].indexOf(language));
    const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
    const signupIntent=new URLSearchParams(location.search).get('role')==='carrier' ? 'carrier' : 'customer';
+   const referral=configuration.operator ? operatorSignupReferral(location.hash) : {};
+   if(Object.keys(referral).length) {
+    body.append(el('p',labels.operatorReferralHelp));
+   }
    const role:Field={name:'signup_intent',label:labels.registrationRole,value:signupIntent,options:[
     ['customer',labels.registerCustomer],['carrier',labels.registerCarrier]
    ]};
@@ -309,6 +314,7 @@ export async function mountPortal(root:HTMLElement) {
     const result=unwrap(await sessionState.startSession(false,()=>auth.signUp({
      email:value(values,'email').trim(),password:chosenPassword,
      options:{emailRedirectTo:absolute(links.verify),data:{
+      ...referral,
       dz_signup_intent:carrier ? 'carrier' : 'customer',
       ...(carrier ? {dz_preferred_plan:preferredCarrierPlan(value(values,'preferred_plan')) ?? 'free'} : {})
      }}
@@ -349,7 +355,7 @@ export async function mountPortal(root:HTMLElement) {
     renderPlan();
    }
    body.append(authLink('verify',labels.resendConfirmation));
-   googleButton();
+   if(!Object.keys(referral).length) googleButton();
    return;
   }
   if(page==='forgot') {
@@ -390,6 +396,18 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    }
   });
+  if(page==='operator') {
+   const manager=configuration.manager && Boolean((await approvedRole(client,user.id,'admin')).data?.id);
+   if(manager && (await auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel!=='aal2') {
+    show(labels.mfaRequired);
+    body.append(authLink('manager',labels.manager));
+    return;
+   }
+   if(!manager && !(await approvedRole(client,user.id,'operator')).data?.id) {show(labels.accessDenied);return;}
+   const {mountOperator}=await import('./operator-portal');
+   await mountOperator({body,labels,form,el,show,client,register:links.register,manager:Boolean(manager)});
+   return;
+  }
   if(page==='customer' && configuration.onboarding) {
    if(isWorkspaceRecord(location.hash.slice(1))) workspaceRecord=location.hash.slice(1);
    const profile=unwrap(await client.from('profiles')
@@ -500,6 +518,12 @@ export async function mountPortal(root:HTMLElement) {
     }
     body.append(section);
    }
+   if(configuration.operator) {
+    const {mountAccountSupport}=await import('./operator-portal');
+    await mountAccountSupport({body,labels,form,el,show,client});
+   }
+   if(configuration.operator && ((configuration.manager && (await approvedRole(client,user.id,'admin')).data?.id) ||
+     (await approvedRole(client,user.id,'operator')).data?.id)) body.append(authLink('operator',labels.operator));
    const factors=unwrap(await auth.mfa.listFactors());
    if(factors && !factors.totp.length) {
     const enrollment=form(body,[],labels.mfa,async ()=>{
@@ -559,6 +583,21 @@ export async function mountPortal(root:HTMLElement) {
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   if(page==='manager' && configuration.operator) {
+    const entry=authLink('operator',labels.operator);
+    entry.className='button secondary';
+    body.querySelector('#overview')?.append(entry);
+   }
+   if(configuration.operator && ['customer','carrier'].includes(page)) {
+    const supported=await client.rpc('operator_support_threads',{p_self:true});
+    const thread=Array.isArray(supported.data) ? supported.data[0] : null;
+    if(thread) {
+     const entry=authLink('account',labels.opSupport+(thread.unread ? ' · '+thread.unread : ''));
+     entry.href+='#operator-support';
+     entry.className='button secondary';
+     body.querySelector('#overview')?.append(entry);
+    }
+   }
   }
  } catch {
   show(labels.error);

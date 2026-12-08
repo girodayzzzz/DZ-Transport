@@ -42,6 +42,7 @@ jobs:
           PUBLIC_DZ_PORTAL: 'true'
           PUBLIC_DZ_MANAGER: 'true'
           PUBLIC_DZ_PARTNER: 'true'
+          PUBLIC_DZ_OPERATOR: 'true'
           PUBLIC_SUPABASE_URL: https://dz-fixture.supabase.co
           PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
         run: |
@@ -143,6 +144,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/transport-marketplace.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/request-details.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/guest-claim.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/operator-portal.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh
