@@ -83,7 +83,9 @@ declare work record;
 begin
  select * into strict work from public.claim_transport_email();
  if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'offer'
-  or work.portal is distinct from 'customer' then raise exception 'Incorrect offer email recipient'; end if;
+  or work.portal is distinct from 'customer' or public.portal_email_target(work.id,work.lease_id) not like 'request-%'
+ then raise exception 'Incorrect offer email recipient or destination'; end if;
+ if public.portal_email_target(work.id,gen_random_uuid()) is not null then raise exception 'Stale email lease has a destination'; end if;
  perform public.finish_transport_email(work.id,work.lease_id,true);
  if has_function_privilege('authenticated','public.claim_transport_email()','execute') then
   raise exception 'Authenticated role can claim private email recipients'; end if;
@@ -97,6 +99,8 @@ begin
  if public.marketplace_request_access(load_id)->>'pickup_address' is distinct from 'Secret Lane 42'
   or (select count(*) from public.marketplace_customer_offers(0,load_id))<>2 then
   raise exception 'Owner cannot see address and compare both offers'; end if;
+ if (select count(*) from public.notifications where event='portal_offer'
+  and inquiry_id='15100000-0000-0000-0000-000000000001')<>2 then raise exception 'Expected one notification per visible bid'; end if;
  select id into strict winner from public.marketplace_customer_offers(0,load_id) where amount_minor=20000;
  select id into strict loser from public.marketplace_customer_offers(0,load_id) where amount_minor=22000;
  perform public.decide_marketplace_offer(loser,false);
@@ -150,6 +154,8 @@ select public.send_transport_message(current_setting('test.conversation_id')::uu
  '15800000-0000-0000-0000-000000000001','Private test message');
 select public.send_transport_message(current_setting('test.conversation_id')::uuid,
  '15800000-0000-0000-0000-000000000002','A follow-up message');
+select public.send_transport_message(current_setting('test.conversation_id')::uuid,
+ '15800000-0000-0000-0000-000000000002','A follow-up message');
 set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000003","aal":"aal1"}';
 do $$
 begin
@@ -175,8 +181,29 @@ declare work record;
 begin
  select * into strict work from public.claim_transport_email();
  if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'message'
-  or to_jsonb(work) ? 'body' then raise exception 'Incorrect or overly detailed message email claim'; end if;
+  or to_jsonb(work) ? 'body' or public.portal_email_target(work.id,work.lease_id) is distinct from
+   'chat-'||current_setting('test.conversation_id')
+ then raise exception 'Incorrect or overly detailed message email claim'; end if;
  perform public.finish_transport_email(work.id,work.lease_id,true);
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+declare chat uuid:=current_setting('test.conversation_id')::uuid; oldest uuid; newest uuid;
+begin
+ select id into oldest from public.transport_messages where conversation_id=chat order by created_at,id limit 1;
+ select id into newest from public.transport_messages where conversation_id=chat order by created_at desc,id desc limit 1;
+ if (select count(*) from public.notifications where conversation_id=chat and read_at is null)<>2
+ then raise exception 'Message retries duplicated the notification'; end if;
+ perform public.mark_portal_conversation_read(chat,oldest);
+ if (select count(*) from public.notifications where conversation_id=chat and read_at is null)<>1
+ then raise exception 'Read marker moved beyond the loaded message'; end if;
+ perform public.mark_portal_conversation_read(chat,newest);
+ perform public.mark_portal_conversation_read(chat,newest);
+ if exists(select from public.notifications where conversation_id=chat and read_at is null)
+ then raise exception 'Read marker was not persisted'; end if;
+ if exists(select from public.portal_admin_work()) then raise exception 'Customer can read the administrative queue'; end if;
 end $$;
 
 -- Simulate payment events inside the database only.
@@ -198,6 +225,30 @@ do $$
 begin
  if public.marketplace_request_access('15200000-0000-0000-0000-000000000003') is not null then
   raise exception 'Checkout alone disclosed exact addresses'; end if;
+end $$;
+reset role;
+select public.v8_payment_event('evt_detail_failed','15300000-0000-0000-0000-000000000001','payment_failed',
+ '{"session":"cs_test_detail","amount":25000,"currency":"eur"}');
+select public.v8_payment_event('evt_detail_failed','15300000-0000-0000-0000-000000000001','payment_failed',
+ '{"session":"cs_test_detail","amount":25000,"currency":"eur"}');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000004","aal":"aal1"}';
+do $$
+begin
+ if exists(select from public.portal_admin_work('paymentIssues')) then raise exception 'Queue bypassed administrator MFA'; end if;
+end $$;
+set local request.jwt.claims='{"sub":"15000000-0000-0000-0000-000000000004","aal":"aal2"}';
+do $$
+begin
+ if exists(select from public.transport_messages where conversation_id=current_setting('test.conversation_id')::uuid)
+  or exists(select from public.notifications where conversation_id=current_setting('test.conversation_id')::uuid)
+ then raise exception 'Administrator can see private messages or their notifications'; end if;
+ if not exists(select from public.portal_admin_work('paymentIssues') where id='15300000-0000-0000-0000-000000000001')
+ then raise exception 'Failed Stripe payment absent from the administrative queue'; end if;
+ if (select count(*) from public.notifications where event='portal_payment' and target_state='payment_failed'
+   and payment_id='15300000-0000-0000-0000-000000000001')<>1
+ then raise exception 'Wrong number of failed payment notices: %',(select count(*) from public.notifications where event='portal_payment' and target_state='payment_failed'
+   and payment_id='15300000-0000-0000-0000-000000000001'); end if;
 end $$;
 reset role;
 select public.v8_payment_event('evt_detail_paid','15300000-0000-0000-0000-000000000001','paid',

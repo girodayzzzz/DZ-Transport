@@ -1,3 +1,4 @@
+import {AxeBuilder} from '@axe-core/playwright';
 import {test,expect,chromium} from '@playwright/test';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -33,7 +34,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -47,6 +48,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let requestCancelled=false;
  let acceptedOffer=null;
  let claimed=false;
+ let notificationRead=false;
+ let committedReply=null;
+ let chatFailures=0;
+ let threadLength=130;
+ const threadMessage=n=>({id:'77000000-0000-0000-0000-'+String(n).padStart(12,'0'),
+  body:'Thread message '+n,sender_id:user.id,created_at:new Date(Date.UTC(2026,10,26,12,0,n)).toISOString()});
  let proof=false;
  let deliveryRating=null;
  let deliveryConfirmed=false;
@@ -80,6 +87,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return route.fulfill({status:202,json:{payment:orderId}});
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
+  const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
+  if(asset) {
+   const mime={svg:'image/svg+xml',webp:'image/webp',png:'image/png',jpg:'image/jpeg'};
+   const body=await readFile((pilotBuild || 'dist')+'/'+relative);
+   return route.fulfill({body,contentType:mime[asset[1]]});
+  }
   const html=!relative || relative.endsWith('/');
   if(relative && !/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]*\/)$/.test(relative)) return route.fulfill({status:404});
   const file=await readFile((pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
@@ -114,7 +127,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
-  if(url.pathname==='/rest/v1/user_roles') return respond(v7 || (quickDeal && url.searchParams.get('role')==='eq.partner') ? {id:'approved-role'} : null);
+  if(url.pathname==='/rest/v1/user_roles') {
+   const role=url.searchParams.get('role');
+   const approved=workspaceFixture ? (manager && role==='eq.admin') || (partner && role==='eq.partner')
+    : v7 || (quickDeal && role==='eq.partner');
+   return respond(approved ? {id:'approved-role'} : null);
+  }
   if(v7) {
    const fixtures={
     booking_commission_preview:5000,
@@ -153,7 +171,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      delivered_at:deliveredPayment?'2026-11-26T12:00:00Z':null,
      confirmed_at:deliveryConfirmed?'2026-11-26T12:00:00Z':null,gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}]:[],
     payment_activity:[{payment_id:orderId,event:'checkout_pending',created_at:'2026-11-26T12:00:00Z'}],
-    manager_counts:[],manager_financials:[],
+    manager_counts:workspaceFixture?[{new_inquiries:1,pending_partners:1,open_offers:1,active_transports:1,completed_transports:0}]:[],
+    manager_financials:[],
+    portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:'2026-11-26T12:00:00Z',status:'under_review'}]:[],
+    portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
     transport_inquiries:[{id:loadId,reference:loadReference,origin:'SI',destination:'DE',status:'scheduled'}],
     transport_orders:[{id:orderId,inquiry_id:loadId}],
@@ -161,12 +182,22 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     transport_status_history:[{inquiry_id:loadId,status:'scheduled',created_at:'2026-11-26T12:00:00Z'}],
     transport_conversations:[{id:chatId,order_id:orderId,reference:loadReference}],
     transport_inbox_latest:[{conversation_id:chatId,body:'Synthetic private message',created_at:'2026-11-26T12:00:00Z'}],
-    transport_messages:[{body:'Synthetic private message',sender_id:user.id,created_at:'2026-11-26T12:00:00Z'}],
-    notifications:[{id:'notification',event:'transport_message',conversation_id:chatId,created_at:'2026-11-26T12:00:00Z'}],
+    transport_messages:[{id:workspaceFixture?loadId:undefined,body:'Synthetic private message',sender_id:user.id,created_at:'2026-11-26T12:00:00Z'},
+     ...(committedReply?[{id:orderId,body:committedReply,sender_id:user.id,created_at:'2026-11-26T12:01:00Z'}]:[])],
+    notifications:[{id:'notification',event:'transport_message',conversation_id:chatId,created_at:'2026-11-26T12:00:00Z',
+     read_at:notificationRead?'2026-11-26T12:02:00Z':null}],
     carrier_fees:[{id:'fee',order_id:orderId,reference:loadReference,plan:'basic',rate:7,base_minor:100000,
      fee_minor:7000,currency:'EUR',created_at:'2026-11-26T12:00:00Z',voided_at:'2026-11-26T13:00:00Z'}]
    };
    const key=url.pathname.split('/').at(-1);
+   if(longChat && key==='transport_messages') {
+    const filter=url.searchParams.get('or') ?? '';
+    const match=/created_at\.(gt|lt)\.([^,]+)/.exec(filter);
+    let list=Array.from({length:threadLength},(_,i)=>threadMessage(i+1));
+    if(match) list=list.filter(entry=>match[1]==='gt'?entry.created_at>match[2]:entry.created_at<match[2]);
+    if(!match || match[1]==='lt') list.reverse();
+    return respond(list.slice(0,100));
+   }
    if(key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
     ...load,pickup_date:index===0?'2027-01-08':'2027-01-10'
    })));
@@ -222,8 +253,17 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    }
    if(key==='decide_marketplace_offer' && data.p_accept) acceptedOffer=data.p_offer;
    if(['decide_marketplace_offer','submit_marketplace_offer','ask_load_question'].includes(key)) return route.fulfill({status:204,headers});
-   if(key==='mark_notification_read') return route.fulfill({status:204,headers});
-   if(key==='send_transport_message') return route.fulfill({status:204,headers});
+   if(['mark_notification_read','mark_portal_conversation_read'].includes(key)) {
+    notificationRead=true;
+    return route.fulfill({status:204,headers});
+   }
+   if(key==='send_transport_message') {
+    if(chatRetry) {
+     committedReply=data.p_body;
+     if(!chatFailures++) return respond({message:'Temporary network failure'},503);
+    }
+    return route.fulfill({status:204,headers});
+   }
   }
   if(quickDeal && url.pathname==='/rest/v1/partner_applications') return respond([{id:'application',state:'approved'}]);
   if(quickDeal && url.pathname.endsWith('/rpc/my_carrier_plan')) return respond('free');
@@ -273,7 +313,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(url.pathname.startsWith('/rest/v1/')) return respond([]);
   return respond({},404);
  });
- return {calls,dictionary,receiveOffer:()=>{showFirstOffer=true;},open:(key,suffix='')=>page.goto(site+paths[key]+suffix)};
+ return {calls,dictionary,receiveOffer:()=>{showFirstOffer=true;},addThreadReplies:()=>{threadLength+=120;},open:(key,suffix='')=>page.goto(site+paths[key]+suffix)};
 }
 
 async function showDashboard(page,section) {
@@ -1226,4 +1266,79 @@ test('registering and verifying email returns to the explicit claim confirmation
  await open('verify','#token_hash=fixture-verify&type=email');
  await expect(page.getByRole('button',{name:labels.claimConfirm})).toBeVisible();
  expect(calls.filter(call=>call.path==='/api/guest-claim')).toHaveLength(0);
+});
+
+test('private portal deep link survives sign-in and reads only the displayed conversation',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,workspaceFixture:true});
+ await open('customer','#chat-'+chatId);
+ const signIn=page.locator('[data-portal-body]').getByRole('link',{name:labels.login});
+ await expect(signIn).toHaveAttribute('href',new RegExp('record=chat-'+chatId+'$'));
+ await signIn.click();
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer+'#chat-'+chatId);
+ await expect(page.locator('[data-chat-log]').getByText('Synthetic private message')).toBeVisible();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/mark_portal_conversation_read'))?.data)
+  .toEqual({p_conversation:chatId,p_message:loadId});
+ await expect(page.locator('#notifications').getByRole('link',{name:loadReference})).toHaveCount(0);
+});
+
+test('retry after a lost response keeps the original message request key',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,workspaceFixture:true,chatRetry:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'chat-'+chatId);
+ await page.getByLabel(labels.message,{exact:true}).fill('Preserved reply');
+ await page.getByRole('button',{name:labels.sendMessage,exact:true}).click();
+ await expect(page.getByText(labels.workChatSendError)).toBeVisible();
+ await expect(page.getByLabel(labels.message,{exact:true})).toHaveValue('Preserved reply');
+ await page.getByRole('button',{name:labels.workRetry,exact:true}).click();
+ await expect(page.getByLabel(labels.message,{exact:true})).toHaveValue('');
+ await expect(page.locator('[data-chat-log]').getByText('Preserved reply')).toHaveCount(1);
+ const attempts=calls.filter(call=>call.path.endsWith('/send_transport_message'));
+ expect(attempts).toHaveLength(2);
+ expect(attempts[0].data).toEqual(attempts[1].data);
+});
+
+for(const role of ['customer','carrier','manager']) for(const viewport of ['desktop','mobile']) {
+ test('workspace screenshot · '+role+' · '+viewport,async({page},testInfo)=>{
+  const {open,dictionary}=await setup(page,{lang:'sl',v7:true,manager:role==='manager',partner:role==='carrier',
+   marketplace:role==='customer',workspaceFixture:true,booking:true});
+  await page.setViewportSize(viewport==='desktop'?{width:1366,height:960}:{width:390,height:844});
+  await open('login');
+  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(v7Routes.sl[role]+'/$'));
+  await expect(page.locator('#overview')).toBeVisible();
+  await expect(page.locator('#overview').getByRole('heading',{name:dictionary.workAttention})).toBeVisible();
+  if(role==='manager') await expect(page.locator('#managerWork')).toContainText(loadReference);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport==='desktop'?1366:390);
+  if(pilotBuild) {
+   const audit=await new AxeBuilder({page}).include('#overview').withRules(['color-contrast']).analyze();
+   expect(audit.violations).toEqual([]);
+  }
+  await page.screenshot({path:testInfo.outputPath('portal-'+role+'-'+viewport+'.png'),fullPage:true,animations:'disabled'});
+ });
+}
+
+test('thread pagination and reconnect recover messages without duplicating them',async({page})=>{
+ const {open,addThreadReplies}=await setup(page,{v7:true,workspaceFixture:true,longChat:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'chat-'+chatId);
+ const thread=page.locator('[data-chat-log]');
+ await expect(thread.locator('.message-bubble')).toHaveCount(100);
+ await page.getByRole('button',{name:labels.workOlder}).click();
+ await expect(thread.locator('.message-bubble')).toHaveCount(130);
+ await expect(thread.getByText('Thread message 1',{exact:true})).toBeVisible();
+ addThreadReplies();
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(thread.locator('.message-bubble')).toHaveCount(250);
+ await expect(thread.getByText('Thread message 250',{exact:true})).toHaveCount(1);
 });
