@@ -1,5 +1,14 @@
+const navigationEvents = new WeakMap<HTMLElement, AbortController>();
+
+function replaceNavigation(body: HTMLElement) {
+ navigationEvents.get(body)?.abort();
+ const listener = new AbortController();
+ navigationEvents.set(body, listener);
+ return listener.signal;
+}
+
 const groups: Record<string, string[]> = {
- overview: ['overview', 'managerWork', 'newInquiry', 'marketplaceLoads'],
+ overview: ['overview', 'managerWork', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
  workMessages: ['chat', 'notifications'],
@@ -37,6 +46,15 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   (primary.includes(key) ? nav : secondary).append(anchor);
  }
  nav.append(more);
+ const syncUnread = () => {
+  const count = body.dataset.portalUnread;
+  const anchor = links.get('workMessages');
+  if (!anchor) return;
+  anchor.dataset.unread = count || '';
+  anchor.setAttribute('aria-label', [anchor.textContent, count && labels.workUnread + ' ' + count].filter(Boolean).join(' · '));
+ };
+ syncUnread();
+ body.addEventListener('portal-unread', syncUnread, {signal:replaceNavigation(body)});
  body.prepend(nav);
  return () => {
   const id = window.location.hash.slice(1);
@@ -45,7 +63,12 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   const group = id.startsWith('view-') ? id.slice(5) : available.find(([, ids]) => ids.includes(section?.id ?? ''))?.[0];
   const active = group && links.has(group) ? group : links.has('overview') ? 'overview' : 'workAll';
   const visible = groups[active];
-  for (const article of sections) article.hidden = Boolean(visible && !visible.includes(article.id));
+  let shown=0;
+  for (const article of sections) {
+   article.hidden = Boolean(visible && !visible.includes(article.id));
+   if(!article.hidden) shown++;
+  }
+  body.style.setProperty('--workspace-sections',String(shown || 1));
   for (const [key, anchor] of links) {
    if (key === active) anchor.setAttribute('aria-current', 'location');
    else anchor.removeAttribute('aria-current');
