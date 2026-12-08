@@ -119,6 +119,11 @@ end $$;
 
 set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000001","aal":"aal1"}';
 select id as chat from public.transport_conversations where order_id=:'order_id' \gset
+do $$
+begin
+ if (select count(*) from public.portal_conversation_context()
+  where origin='Private pickup' and destination='Private delivery')<>1 then raise exception 'Customer inbox context missing'; end if;
+end $$;
 select set_config('dz_test.chat',:'chat',true);
 select public.send_transport_message(:'chat','77200000-0000-0000-0000-000000000001','Synthetic private message');
 select public.send_transport_message(:'chat','77200000-0000-0000-0000-000000000001','Synthetic private message');
@@ -129,7 +134,13 @@ begin
  or (select count(*) from public.notifications where event='transport_message' and conversation_id=current_setting('dz_test.chat')::uuid)<>1
  then raise exception 'Carrier chat or retry incorrect'; end if;
 end $$;
-select public.mark_notification_read(id) from public.notifications where event='transport_message';
+select public.mark_portal_conversation_read(:'chat',id) from public.transport_messages where body='Synthetic private message';
+do $$
+begin
+ if exists(select from public.notifications where event='transport_message' and read_at is null)
+ then raise exception 'Viewed message still unread'; end if;
+ if (select count(*) from public.portal_conversation_context())<>1 then raise exception 'Carrier inbox context missing'; end if;
+end $$;
 select public.send_transport_message(:'chat','77200000-0000-0000-0000-000000000003','Synthetic carrier reply');
 set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000001","aal":"aal1"}';
 do $$
@@ -143,14 +154,14 @@ set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000005","aal
 do $$
 begin
  if exists(select from public.transport_messages) or exists(select from public.transport_conversations)
-  or exists(select from public.transport_quotes) then raise exception 'Third-party quote or chat read'; end if;
+  or exists(select from public.portal_conversation_context()) or exists(select from public.transport_quotes) then raise exception 'Third-party quote or chat read'; end if;
 end $$;
 set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000003","aal":"aal1"}';
 select public.confirm_carrier_fee_terms(id,100000,'EUR','pro') from public.carrier_fee_terms;
 set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000004","aal":"aal2"}';
 do $$
 begin
- if exists(select from public.transport_messages) then raise exception 'Manager chat read'; end if;
+ if exists(select from public.transport_messages) or exists(select from public.portal_conversation_context()) then raise exception 'Manager chat read'; end if;
 end $$;
 select public.replace_transport_carrier(:'order_id','77000000-0000-0000-0000-000000000003','Replacement fixture','Synthetic replacement');
 do $$
@@ -164,7 +175,7 @@ set local request.jwt.claims='{"sub":"77000000-0000-0000-0000-000000000002","aal
 do $$
 begin
  if exists(select from public.transport_messages) or exists(select from public.transport_conversations)
- then raise exception 'Former carrier retained chat'; end if;
+ or exists(select from public.portal_conversation_context()) then raise exception 'Former carrier retained chat'; end if;
  begin
   perform public.send_transport_message(current_setting('dz_test.chat')::uuid,'77200000-0000-0000-0000-000000000002','Revoked');
   raise exception 'Former carrier sent message' using errcode='XX000';

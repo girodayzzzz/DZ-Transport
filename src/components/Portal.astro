@@ -1,5 +1,6 @@
 ---
 import Layout from './Layout.astro';
+import '../styles/workspace.css';
 import {interactive,isPilot} from '../lib/site-config.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
 import {portalCopy,portalTitles,statusLabels} from '../lib/portal-copy';
@@ -253,7 +254,6 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .portal .conversation-tools form {margin:.3rem 0}
  .conversation-tools form p:empty,.conversation-composer p:empty {display:none}
  @media (max-width:760px) {
-  #chat:has(.conversation-card[open]) .conversation-card:not([open]),
   #chat:has(.conversation-card[open]) ~ #notifications {display:none}
   .conversation-card[open] .conversation-back {display:inline-flex;margin-block:.6rem}
   .conversation-card[open] .conversation-preview {display:none}

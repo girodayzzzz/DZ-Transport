@@ -51,6 +51,7 @@ set local request.jwt.claims='{"sub":"99000000-0000-0000-0000-000000000001","aal
 do $$
 begin
  if public.manager_guest_partner_details(current_setting('dz.test.partner_application')::uuid) is not null
+ or exists(select from public.portal_admin_work('applications','DZT-20261127-TEST01'))
  then raise exception 'MFA was not required'; end if;
 end $$;
 set local request.jwt.claims='{"sub":"99000000-0000-0000-0000-000000000001","aal":"aal2"}';
@@ -59,5 +60,8 @@ begin
  if (public.manager_guest_partner_details(current_setting('dz.test.partner_application')::uuid)#>>'{application,company}') is distinct from 'Test carrier'
   or not exists(select 1 from public.partner_applications where id=current_setting('dz.test.partner_application')::uuid and state='pending')
  then raise exception 'Manager cannot access the application'; end if;
+ if not exists(select from public.portal_admin_work('applications','DZT-20261127-TEST01')
+  where id=current_setting('dz.test.partner_application')::uuid and reference='DZT-20261127-TEST01')
+ then raise exception 'Guest application not discoverable by reference'; end if;
 end $$;
 rollback;
