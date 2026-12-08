@@ -1,5 +1,5 @@
 const groups: Record<string, string[]> = {
- overview: ['overview', 'newInquiry', 'marketplaceLoads'],
+ overview: ['overview', 'managerWork', 'newInquiry', 'marketplaceLoads'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
  workMessages: ['chat', 'notifications'],
@@ -11,8 +11,8 @@ const groups: Record<string, string[]> = {
 export function mountDashboardNavigation(body: HTMLElement, labels: Record<string, string>, page: string, finder?: string) {
  const sections = Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available = Object.entries(groups).filter(([, ids]) => sections.some(section => ids.includes(section.id)));
- const primary = page === 'manager' ? ['overview','workTransports','workPartners','bookingCases']
-  : page === 'carrier' ? ['overview','findTransport','workOffers','workTransports']
+ const primary = page === 'manager' ? ['overview','workTransports','workPartners','bookingCases','workMessages']
+  : page === 'carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages']
   : ['overview','workTransports','workOffers','workMessages'];
  const titles: Record<string, string> = page === 'manager'
   ? {workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'dashboardManagerOrders'}

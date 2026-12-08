@@ -236,6 +236,13 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .booking-timeline li[aria-current] {background:var(--navy);color:var(--paper);font-weight:750}
  .booking-next {background:var(--muted);border-radius:.55rem;padding:.75rem;margin:.75rem 0}
  .booking-next h3 {margin-bottom:.4rem}
+ .workspace-attention {padding:1rem;margin-block:1rem;border:1px solid var(--line);border-radius:.7rem;background:var(--muted)}
+ .workspace-attention ul,.workspace-notifications {padding:0;margin:.65rem 0 0;list-style:none;display:grid;gap:.45rem}
+ .workspace-attention li,.workspace-notifications li {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.3rem .6rem}
+ .workspace-attention li a,.workspace-notifications li a {display:inline-flex;align-items:center;min-height:44px}
+ .workspace-attention li span,.workspace-notifications li span {color:var(--quiet);font-size:.875rem}
+ .workspace-notifications li {border:1px solid var(--line);border-radius:.55rem;padding:.55rem .8rem}
+ .workspace-notifications li strong {flex-basis:100%}
  .conversation-back {display:none}
  .conversation-card [data-chat-log] {display:flex;flex-direction:column;gap:.5rem;padding:.45rem 0}
  .message-bubble {max-width:90%;width:fit-content;padding:.55rem .7rem;border-radius:.65rem;background:var(--muted)}
@@ -250,7 +257,7 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
   #chat:has(.conversation-card[open]) ~ #notifications {display:none}
   .conversation-card[open] .conversation-back {display:inline-flex;margin-block:.6rem}
   .conversation-card[open] .conversation-preview {display:none}
-  .portal .conversation-composer {position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:1;background:var(--paper);padding-block:.55rem;margin:.55rem 0}
+  .portal .conversation-composer {position:sticky;bottom:max(var(--chat-keyboard,0px),env(safe-area-inset-bottom,0px));z-index:1;background:var(--paper);padding-block:.55rem;margin:.55rem 0}
  }
  .conversation-card {border:1px solid var(--line);border-radius:.6rem;padding:.7rem 1rem}
  .conversation-card summary {font-weight:700}

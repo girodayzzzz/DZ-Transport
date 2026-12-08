@@ -1,3 +1,4 @@
+import {workspaceCopy} from './workspace-copy';
 import {claimTitle,guestClaimCopy} from './guest-claim-copy';
 import {copy as formCopy} from './form-copy';
 import {v7Copy} from './v7-copy';
@@ -22,6 +23,7 @@ export const portalTitles = {
 };
 
 export const portalCopy = {
+ ...workspaceCopy,
  ...guestClaimCopy,
  ...v7Copy,
  inquiryReceived:formCopy.received,

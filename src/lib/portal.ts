@@ -1,3 +1,4 @@
+import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
@@ -20,7 +21,13 @@ export async function mountPortal(root:HTMLElement) {
  const sessionState=sharedAuth(configuration);
  const {client}=sessionState;
  const absolute=(path:string)=>new URL(path,location.origin).href;
- const move=(target:string)=>location.replace(absolute(links[target]));
+ let workspaceRecord='';
+ const move=(target:string)=>location.replace(absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
+ const workspaceReturnKey='dzt-portal-return';
+ if(page==='login') {
+  const request=workspaceLoginTarget(new URLSearchParams(location.search));
+  if(request) try {sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));} catch {}
+ }
  const show=(message:string)=>{status.textContent=message;};
  const ensure=(response:{error:unknown})=>{if(response.error) throw new Error(labels.error);};
  const unwrap=<T>(response:{data:T;error:unknown})=>{
@@ -120,6 +127,19 @@ export async function mountPortal(root:HTMLElement) {
   if(configuration.guestClaim && pendingClaim()) return 'claimInquiry';
   if(findTransport && configuration.partner && user.email_confirmed_at &&
    (await approvedRole(client,user.id,'partner')).data?.id) return 'findTransport';
+  if(user.email_confirmed_at) {
+   const home=await accountPortal(client,user,configuration);
+   try {
+    const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
+    sessionStorage.removeItem(workspaceReturnKey);
+    if(isWorkspaceRecord(target?.record) && home!=='manager' && (target.portal==='customer'
+     || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id))) {
+     workspaceRecord=target.record;
+     return target.portal;
+    }
+   } catch {}
+   return home;
+  }
   return accountPortal(client,user,configuration);
  }
  const authLink=(target:string,caption:string)=>{
@@ -355,7 +375,11 @@ export async function mountPortal(root:HTMLElement) {
     body.append(actions);
    } else {
     show(labels.authRequired);
-    body.append(authLink('login',labels.login));
+    const login=authLink('login',labels.login);
+    const record=location.hash.slice(1);
+    if(['customer','carrier'].includes(page) && isWorkspaceRecord(record))
+     login.href+='?'+new URLSearchParams({next:page,record});
+    body.append(login);
    }
    return;
   }
@@ -367,6 +391,7 @@ export async function mountPortal(root:HTMLElement) {
    }
   });
   if(page==='customer' && configuration.onboarding) {
+   if(isWorkspaceRecord(location.hash.slice(1))) workspaceRecord=location.hash.slice(1);
    const profile=unwrap(await client.from('profiles')
     .select('account_type,display_name,onboarding_completed_at').eq('id',user.id).maybeSingle());
    if(!profile?.onboarding_completed_at) {

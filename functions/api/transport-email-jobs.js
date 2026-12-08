@@ -1,3 +1,4 @@
+import {isWorkspaceRecord} from '../../src/lib/workspace-links.mjs';
 import {rpc} from '../lib/transport-payments.mjs';
 import {sendTransportEmail} from '../lib/transport-email.mjs';
 
@@ -45,8 +46,11 @@ export async function onRequestPost({request,env}) {
    let sent=false;
    if(template && path) {
     try {
+     const target=await rpc({env},'portal_email_target',{p_id:job.id,p_lease:job.lease_id})
+      .catch(error=>{if(error.status===404) return null;throw error;});
+     const destination=path+(isWorkspaceRecord(target) ? '#'+target : '');
      sent=await sendTransportEmail(env,{to:job.email,subject:template.subject,
-      text:template.text+'\n\n'+origin+path,key:'dz-alert/'+job.id});
+      text:template.text+'\n\n'+origin+destination,key:'dz-alert/'+job.id});
     } catch {
      // Keep the queue item available for a bounded retry.
     }

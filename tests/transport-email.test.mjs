@@ -40,14 +40,16 @@ for(const accepted of [true,false]) test('email dispatch uses the queue lease an
    claimed=true;
    return Response.json([{id:'job',lease_id:'lease',event:'message',email:'fixture@example.invalid',portal:'carrier'}]);
   }
+  if(url.endsWith('/portal_email_target')) return Response.json('chat-77100000-0000-0000-0000-000000000002');
   if(url==='https://api.resend.com/emails') return Response.json({}, {status:accepted?200:503});
   return Response.json(null);
  });
  assert.equal((await onRequestPost({request:request(),env})).status,accepted?204:503);
- const mail=calls[1];
+ const mail=calls.find(call=>call.url==='https://api.resend.com/emails');
  assert.equal(mail.headers['Idempotency-Key'],'dz-alert/job');
  assert.deepEqual(mail.body.to,['fixture@example.invalid']);
  assert.match(mail.body.text,/https:\/\/dz-transport\.eu\/portal-prevozniki\//);
  assert.equal(mail.body.text.includes('fixture@example.invalid'),false);
- assert.deepEqual(calls[2].body,{p_id:'job',p_lease:'lease',p_sent:accepted});
+ assert.match(mail.body.text,/#chat-77100000-0000-0000-0000-000000000002$/);
+ assert.deepEqual(calls.find(call=>call.url.endsWith('/finish_transport_email')).body,{p_id:'job',p_lease:'lease',p_sent:accepted});
 });
