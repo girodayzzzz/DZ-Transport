@@ -21,7 +21,7 @@ const billing=billingCopy(position(lang));
 const euro=new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'});
 const legal=['privacy','terms','cookies'].includes(page);
 const sections=editorial[page as keyof typeof editorial] || [];
-const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','phoneNext','emailNext','partnerNext'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
+const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','partnerNext','confirmationRoute'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
 ---
 <Layout {lang} {page}>
  {page==='home' ? <Home {lang}/> : <>
@@ -117,8 +117,12 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    </div>}
    {page==='contact' && <a class="button primary" href={url(lang,'inquiry')}>{quote}</a>}
    {page==='confirmation' && <>
-    <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2></h2><p data-reference></p><p data-next-step></p><p>{confirmation.referenceNote}</p>
+    <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2 tabindex="-1"></h2><p data-reference></p><p data-confirmed-route hidden></p><p data-next-step></p>
+     <p data-guest-tracking hidden>{t(lang,copy.guestTracking)}</p><p>{confirmation.referenceNote}</p>
+     <div class="actions">
+     <a data-guest-tracking hidden class="button primary" href={url(lang,'contact')}>{t(lang,copy.confirmationSupport)}</a>
      <a class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
+     </div>
     </div>
     <div data-confirmation-missing>
      <p>{t(lang,['V tem zavihku ni reference oddaje. Če ste obrazec že poslali in potrebujete potrditev, se obrnite na podporo.','There is no submission reference in this tab. If you already submitted the form and need confirmation, contact support.','In diesem Tab ist keine Versandreferenz verfügbar. Wenn Sie das Formular bereits gesendet haben und eine Bestätigung benötigen, wenden Sie sich an den Support.'])}</p>
@@ -133,18 +137,25 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
  </>}
 </Layout>
 <script>
- import {confirmationNext} from '../lib/form-core.mjs';
+ import {submissionReceipt} from '../lib/form-core.mjs';
  const panel=document.querySelector<HTMLElement>('[data-confirmation-copy]');
  if (panel) {
   try {
-   const entry=JSON.parse(sessionStorage.getItem('dzt-confirmation')||'null');
-   sessionStorage.removeItem('dzt-confirmation');
-   if (entry && /^DZT-\d{8}-[A-Z0-9]{6}$/.test(entry.reference)) {
+   const entry=submissionReceipt(JSON.parse(sessionStorage.getItem('dzt-confirmation')||'null'));
+   if(!entry) sessionStorage.removeItem('dzt-confirmation');
+   if(entry) {
     const copy=JSON.parse(panel.dataset.confirmationCopy!);
     panel.querySelector('h2')!.textContent=entry.kind==='partner'?copy.partnerReceived:copy.received;
     panel.querySelector('[data-reference]')!.textContent=copy.reference+' · '+entry.reference;
-    panel.querySelector('[data-next-step]')!.textContent=confirmationNext(copy,entry.kind,entry.contactMethod);
+    panel.querySelector('[data-next-step]')!.textContent=entry.kind==='partner' ? copy.partnerNext : copy.inquiryNext;
+    const route=panel.querySelector<HTMLElement>('[data-confirmed-route]')!;
+    if(entry.route) {
+     route.textContent=copy.confirmationRoute+' · '+entry.route;
+     route.hidden=false;
+    }
+    if(entry.kind==='inquiry') for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
     panel.hidden=false;
+    panel.querySelector('h2')?.focus();
     const missing=document.querySelector<HTMLElement>('[data-confirmation-missing]');
     if(missing) missing.hidden=true;
    }

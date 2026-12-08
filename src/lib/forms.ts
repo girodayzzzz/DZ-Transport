@@ -1,6 +1,6 @@
 import {loadTurnstile} from './turnstile';
 import { grouping } from './form-schema.mjs';
-import { confirmationNext, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submit } from './form-core.mjs';
+import { confirmationRoute, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submit } from './form-core.mjs';
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const controls = (root:ParentNode) => [...root.querySelectorAll<Control>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];
@@ -325,8 +325,9 @@ function initialize(form:HTMLFormElement) {
    const accepted=await submit(endpoint,outbound);
    if (!accepted) throw new Error('Rejected');
    finished=true;
+   const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
    try {
-    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,contactMethod:current.contactMethod}));
+    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000}));
     location.assign(form.dataset.confirmation!);
    } catch {
     const confirmation=document.createElement('div');
@@ -334,8 +335,16 @@ function initialize(form:HTMLFormElement) {
     confirmation.tabIndex=-1;
     confirmation.textContent=(kind==='partner'?strings.partnerReceived:strings.received)+' '+strings.reference+' '+data.reference;
     const nextStep=document.createElement('p');
-    nextStep.textContent=confirmationNext(strings,kind,current.contactMethod);
-    confirmation.append(nextStep);
+    if(route) {
+     const relation=document.createElement('p');
+     relation.textContent=strings.confirmationRoute+' · '+route;
+     confirmation.append(relation);
+    }
+    nextStep.textContent=kind==='partner' ? strings.partnerNext : strings.inquiryNext;
+    const support=document.createElement('a');
+    support.href=form.dataset.support!;
+    support.textContent=strings.confirmationSupport;
+    confirmation.append(nextStep,support);
     form.replaceWith(confirmation);
     confirmation.focus();
    }

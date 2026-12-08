@@ -24,12 +24,13 @@ export const copy = {
  of:['od','of','von'],
  edit:['Uredi','Edit','Bearbeiten'],
  noValue:['Ni navedeno','Not provided','Keine Angabe'],
- received:['Povpraševanje je bilo oddano.','Your inquiry was submitted.','Ihre Anfrage wurde gesendet.'],
+ received:['Povpraševanje je prejeto.','Your request has been received.','Ihre Anfrage ist eingegangen.'],
  partnerReceived:['Prijava je bila oddana v pregled.','Your application was submitted for review.','Ihre Bewerbung wurde zur Prüfung übermittelt.'],
  reference:['Referenca oddaje','Submission reference','Versandreferenz'],
- inquiryNext:['Pregledali bomo podatke o prevozu in vas kontaktirali po načinu, ki ste ga navedli.','We’ll review your transport details and contact you using the method you selected.','Wir prüfen Ihre Transportangaben und melden uns auf dem von Ihnen gewählten Weg.'],
- emailNext:['Po pregledu povpraševanja vam bomo odgovorili na vpisani e-poštni naslov.','After reviewing your inquiry, we’ll reply to the email address you provided.','Nach Prüfung Ihrer Anfrage antworten wir an die angegebene E-Mail-Adresse.'],
- phoneNext:['Po pregledu povpraševanja vas bomo poklicali na vpisano telefonsko številko.','After reviewing your inquiry, we’ll call you on the number you provided.','Nach Prüfung Ihrer Anfrage rufen wir Sie unter der angegebenen Telefonnummer an.'],
+ inquiryNext:['Povpraševanje bomo pregledali. Če želite preveriti, ali je na voljo ponudba, pri stiku z nami navedite referenco.','We’ll review your request. To check whether an offer is available, contact us with your reference.','Wir prüfen Ihre Anfrage. Wenn Sie wissen möchten, ob ein Angebot vorliegt, kontaktieren Sie uns unter Angabe Ihrer Referenz.'],
+ guestTracking:['Oddaja prek javnega obrazca ni povezana z uporabniškim računom.','A request sent through the public form is separate from your account.','Eine Anfrage über das öffentliche Formular ist keinem Benutzerkonto zugeordnet.'],
+ confirmationRoute:['Relacija','Route','Strecke'],
+ confirmationSupport:['Vprašaj za stanje','Ask for an update','Nach dem Stand fragen'],
  partnerNext:['Skrbnik bo pregledal prijavo. O nadaljnjih korakih vas obvestimo prek vpisanih kontaktnih podatkov.','An administrator will review your application. We’ll use the contact details you provided to let you know the next steps.','Ein Administrator prüft Ihre Bewerbung. Über die nächsten Schritte informieren wir Sie über die angegebenen Kontaktdaten.'],
  referenceNote:['Referenca pomaga pri komunikaciji o oddaji.','Use this reference in correspondence about your submission.','Nutzen Sie diese Referenz bei Rückfragen zu Ihrer Anfrage.']
 };

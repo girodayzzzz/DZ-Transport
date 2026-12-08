@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cargoTotals,emailDetails,endpoint,localDate,payload,phoneValid,reference,scheduleError,submit } from '../src/lib/form-core.mjs';
+import { confirmationRoute,submissionReceipt,cargoTotals,emailDetails,endpoint,localDate,payload,phoneValid,reference,scheduleError,submit } from '../src/lib/form-core.mjs';
 import {cargo, grouping, countries, types} from '../src/lib/form-schema.mjs';
 
 test('each of the thirteen transport categories has the correct cargo schema',()=>{
@@ -89,4 +89,15 @@ test('intake email includes the reference, route, cargo and review flag',()=>{
   {pickup:{pickupCountry:'SI'},delivery:{deliveryCountry:'DE'},cargo:{},permission:{privacy:true}}, {transportCategory:'machinery'});
  const email=emailDetails(data);
  for (const text of ['DZT-20261126-ABC123','language: de','Pickup address','Delivery address','category: machinery','manualAssessment: true']) assert.ok(email.includes(text));
+});
+
+test('a guest receipt retains only the reference and coarse route until its deadline',()=>{
+ const route=confirmationRoute({pickupCity:'Ljubljana',pickupAddress:'Private Road 14'},{deliveryCountry:'DE',deliveryPostal:'10115'});
+ assert.equal(route,'Ljubljana → DE');
+ assert.equal(confirmationRoute({pickupCity:'Ljubljana'},{}),'');
+ const value={reference:'DZT-20261126-ABC123',kind:'inquiry',route,expiresAt:2000,contactEmail:'private@example.invalid'};
+ assert.deepEqual(submissionReceipt(value,1999),{reference:value.reference,kind:'inquiry',route});
+ assert.equal(submissionReceipt(value,2000),null);
+ assert.equal(submissionReceipt({...value,reference:'missing'},1000),null);
+ assert.equal(submissionReceipt({...value,kind:'partner'},1000).route,'');
 });

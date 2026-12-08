@@ -33,7 +33,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -49,6 +49,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let proof=false;
  let deliveryRating=null;
  let deliveryConfirmed=false;
+ let checkoutStarted=false;
+ let followUpInquiry=null;
+ let showFirstOffer=false;
+ let failInquiryOnce=followUp;
  const calls=[];
  await page.route(site+'/**',async route=>{
   const url=new URL(route.request().url());
@@ -61,6 +65,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(v8 && url.pathname==='/api/transport-payments') {
    const data=route.request().postDataJSON();
    calls.push({path:url.pathname,data});
+   checkoutStarted=true;
    return route.fulfill({status:202,json:{payment:orderId}});
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
@@ -106,10 +111,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      {load_id:loadId,category:'cargo',origin_country:'SI',destination_country:'DE',pickup_place:'SI-1159149461',test_data:false,bid_status:null},
      {load_id:chatId,category:'pallet',origin_country:'AT',destination_country:'SI',test_data:false,bid_status:'sent'}
     ]:[],
-    marketplace_customer_offers:marketplace?[{
+    marketplace_customer_offers:(marketplace || followUp && showFirstOffer)?[{
      id:loadId,inquiry_id:loadId,reference:loadReference,carrier:'Marketplace Carrier',amount_minor:50000,
-     currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Monday',
-     conditions:'Fixture terms',valid_until:'2026-12-31',status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
+     currency:'EUR',vat:'Included',origin:followUp?'Murska Sobota':'Pickup fixture',destination:followUp?'Maribor':'Delivery fixture',schedule:followUp?null:'Monday',
+     conditions:followUp?'Transport nur nach vorheriger schriftlicher Lieferterminbestätigung. Bei der Abholung ist eine ebenerdige Zufahrt für das Transportfahrzeug erforderlich.':'Fixture terms',valid_until:'2026-12-31',status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
      ...(comparison?{profile:chatId}:{})
     },...(comparison?[{
      id:chatId,inquiry_id:loadId,reference:loadReference,carrier:'Second Carrier',amount_minor:40000,
@@ -133,9 +138,9 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      party:deliveryRole || 'customer',cases:cancellation?[cancellation]:[]}]:[],
     v8_customer_bids:[{id:loadId,inquiry_id:loadReference,amount_minor:50000,currency:'EUR',vat_treatment:'Fixture',
      valid_until:'2026-12-31',status:'sent'}],
-    transport_payments:[{id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:deliveredPayment?'paid':'checkout_pending',
+    transport_payments:checkoutStarted || deliveredPayment ? [{id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:deliveredPayment?'paid':'checkout_pending',
      delivered_at:deliveredPayment?'2026-11-26T12:00:00Z':null,
-     confirmed_at:deliveryConfirmed?'2026-11-26T12:00:00Z':null,gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}],
+     confirmed_at:deliveryConfirmed?'2026-11-26T12:00:00Z':null,gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}]:[],
     payment_activity:[{payment_id:orderId,event:'checkout_pending',created_at:'2026-11-26T12:00:00Z'}],
     manager_counts:[],manager_financials:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
@@ -168,6 +173,21 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     if(url.searchParams.get('archived_at')==='not.is.null') return respond([archived]);
     if(url.searchParams.has('or') || url.searchParams.get('offset')==='20') return respond([older]);
     return respond(Array.from({length:21},(_,i)=>({...row,reference:'Recent transport '+(i+1)})));
+   }
+   if(followUp) {
+    if(key==='submit_customer_inquiry') {
+     if(failInquiryOnce) {
+      failInquiryOnce=false;
+      return respond({message:'Temporary development error'},503);
+     }
+     followUpInquiry={id:loadId,reference:loadReference,origin:data.p_origin,destination:data.p_destination};
+     return respond(loadReference);
+    }
+    if(key==='transport_inquiries') return respond(followUpInquiry ? [
+     {...followUpInquiry,status:acceptedOffer?'carrier_assigned':showFirstOffer?'offer_sent':'under_review'},
+     {id:chatId,reference:'Unrelated archived fixture',origin:'Celje',destination:'Ptuj',status:'cancelled'}
+    ] : []);
+    if(['transport_orders','transport_conversations','booking_order_cases'].includes(key) && !acceptedOffer) return respond([]);
    }
    if(Object.hasOwn(fixtures,key)) return respond(fixtures[key]);
    if(key==='request_booking_cancellation') {
@@ -232,7 +252,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(url.pathname.startsWith('/rest/v1/')) return respond([]);
   return respond({},404);
  });
- return {calls,dictionary,open:(key,suffix='')=>page.goto(site+paths[key]+suffix)};
+ return {calls,dictionary,receiveOffer:()=>{showFirstOffer=true;},open:(key,suffix='')=>page.goto(site+paths[key]+suffix)};
 }
 
 async function showDashboard(page,section) {
@@ -550,8 +570,8 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  await page.getByRole('button',{name:copy.login,exact:true}).click();
  await showDashboard(page,'view-workAll');
  const bids=page.locator('#payableBids');
- await expect(bids.getByRole('cell',{name:'€500.00',exact:true})).toBeVisible();
- await expect(bids.getByText('Synthetic Carrier')).toBeVisible();
+ await expect(bids.locator('.offer-price strong')).toHaveText('€500.00');
+ await expect(bids.getByRole('heading',{name:'Synthetic Carrier'})).toBeVisible();
  await bids.locator('summary').filter({hasText:paymentLabels.payBid}).click();
  await bids.getByLabel(bookingCopy(1).bookingConfirm).check();
  await bids.getByRole('button',{name:paymentLabels.payBid}).click();
@@ -559,13 +579,14 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  expect(calls.find(call=>call.path==='/api/transport-payments').data).toMatchObject({
   action:'checkout',kind:'quote',target:loadId
  });
+ const paymentAction=page.locator('#inProgress').getByRole('link',{name:copy.inquiryPayment});
+ await expect(paymentAction).toHaveClass(/primary/);
+ await paymentAction.click();
  const payments=page.locator('#payments');
  const summary=payments.locator('summary').filter({hasText:paymentLabels.checkout_pending});
  await expect(summary).toContainText(loadReference);
  await expect(summary).toContainText('€500.00');
  await expect(summary).not.toContainText(orderId);
- await expect(payments.locator('.payment-card-id')).toBeHidden();
- await summary.click();
  await expect(payments.locator('.payment-card-id')).toContainText(orderId);
  await expect(payments.locator('.payment-card-id')).toBeVisible();
  await payments.getByRole('button',{name:paymentLabels.resumePayment}).click();
@@ -914,9 +935,10 @@ test('mobile offers show the price, support comparison, and link to the confirme
  await expect(cards.first().locator('.offer-price strong')).toHaveText('€500.00');
  await cards.first().scrollIntoViewIfNeeded();
  await expect(cards.first().getByText(/4.7\/5/)).toBeVisible();
- await expect(cards.first().getByText('Fixture terms',{exact:true})).toBeHidden();
+ await expect(cards.first().locator('.offer-facts').getByText('Fixture terms',{exact:true})).toBeVisible();
+ await expect(cards.first().locator('.offer-terms').getByText('Fixture terms',{exact:true})).toBeHidden();
  await cards.first().getByText(labels.offerDetails,{exact:true}).click();
- await expect(cards.first().getByText('Fixture terms',{exact:true})).toBeVisible();
+ await expect(cards.first().locator('.offer-terms').getByText('Fixture terms',{exact:true})).toBeVisible();
  await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerLowestFirst');
  await expect(cards.first().getByRole('heading',{name:'Second Carrier'})).toBeVisible();
  await expect(cards.first().locator('.offer-price strong')).toHaveText('€400.00');
@@ -1061,3 +1083,64 @@ for(const lang of ['sl','en','de']) {
   }
  });
 }
+
+for(const lang of ['sl','en','de']) test('customer request receipt, first offer and private conversation · '+lang,async({page})=>{
+ const {open,calls,dictionary,receiveOffer}=await setup(page,{v7:true,booking:true,lang,followUp:true});
+ const bookingLabels=bookingCopy(['sl','en','de'].indexOf(lang));
+ await page.setViewportSize({width:320,height:820});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'newInquiry');
+ const entry=page.locator('#newInquiry');
+ await entry.getByLabel(dictionary.origin,{exact:true}).fill('Murska Sobota');
+ await entry.getByLabel(dictionary.destination,{exact:true}).fill('Maribor');
+ await entry.getByLabel(dictionary.description,{exact:true}).fill('Development-only cargo details');
+ const submit=entry.getByRole('button',{name:dictionary.submit,exact:true});
+ await submit.click();
+ await expect(entry.getByText(dictionary.error,{exact:true})).toBeVisible();
+ await expect(entry.getByLabel(dictionary.description,{exact:true})).toHaveValue('Development-only cargo details');
+ await submit.click();
+ await expect(entry.getByRole('heading',{name:dictionary.inquiryReceived})).toBeFocused();
+ await expect(entry.getByText('Murska Sobota → Maribor')).toBeVisible();
+ await expect(entry.getByText(new RegExp(loadReference))).toBeVisible();
+ const submissions=()=>calls.filter(call=>call.path.endsWith('/submit_customer_inquiry'));
+ expect(submissions()).toHaveLength(2);
+ expect(submissions()[0].data.p_request).toBe(submissions()[1].data.p_request);
+ await entry.getByRole('link',{name:dictionary.inquiryViewRequest}).click();
+ const request=page.locator('#inProgress li.transport-card').filter({hasText:'Murska Sobota → Maribor'});
+ await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ await expect(request.getByRole('link',{name:dictionary.inquiryOpenChat})).toHaveCount(0);
+ await page.reload();
+ await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ expect(submissions()).toHaveLength(2);
+
+ receiveOffer();
+ await request.getByRole('button',{name:dictionary.inquiryRefresh}).click();
+ const offersLink=request.getByRole('link',{name:dictionary.inquiryReviewOffers});
+ await expect(offersLink).toHaveClass(/primary/);
+ await offersLink.focus();
+ await page.keyboard.press('Enter');
+ const offer=page.locator('#marketplaceOffers .offer-card');
+ await expect(offer.getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
+ await expect(page.locator('.offer-comparison[data-inquiry-focus]')).toBeFocused();
+ await expect(offer.locator('.offer-price strong')).toContainText('500');
+ await expect(offer.locator('.offer-facts')).toContainText(dictionary.offerMissingValue);
+ await expect(offer.locator('.offer-condition-preview')).toContainText('schriftlicher Lieferterminbestätigung');
+ const details=offer.locator('.offer-terms summary');
+ await details.focus();
+ await page.keyboard.press('Enter');
+ await expect(offer.locator('.offer-terms')).toHaveAttribute('open','');
+ expect(calls.filter(call=>call.path.endsWith('/decide_marketplace_offer'))).toHaveLength(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await offer.locator('summary').getByText(dictionary.accept,{exact:true}).click();
+ await offer.getByRole('checkbox',{name:bookingLabels.bookingConfirm}).check();
+ await offer.getByRole('button',{name:dictionary.accept,exact:true}).click();
+ const conversation=offer.getByRole('link',{name:dictionary.inquiryOpenChat});
+ await expect(conversation).toBeVisible();
+ await conversation.click();
+ await expect(page.getByText('Synthetic private message',{exact:true})).toBeVisible();
+ expect(calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:loadId,p_accept:true});
+ expect(calls.some(call=>call.path.includes('transport-payments') || call.path.includes('transport-email'))).toBe(false);
+});

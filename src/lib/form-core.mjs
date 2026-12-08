@@ -86,9 +86,15 @@ export async function submit(postTo, data, request = fetch, timeout = 18000) {
  return receipt?.ok === true && (!('reference' in receipt) || receipt.reference === data.reference);
 }
 
-export function confirmationNext(copy,kind,contactMethod) {
- if(kind==='partner') return copy.partnerNext;
- if(contactMethod==='phone') return copy.phoneNext;
- if(contactMethod==='email') return copy.emailNext;
- return copy.inquiryNext;
+export function confirmationRoute(pickup, delivery) {
+ const place = (entry, prefix) => String(entry?.[prefix+'City'] || entry?.[prefix+'Country'] || '').trim().slice(0,120);
+ const from=place(pickup,'pickup');
+ const to=place(delivery,'delivery');
+ return from && to ? [from,to].join(' → ') : '';
+}
+
+export function submissionReceipt(value,now=Date.now()) {
+ if(!value || !/^DZT-\d{8}-[A-Z0-9]{6}$/.test(value.reference)
+  || !['inquiry','partner'].includes(value.kind) || !Number.isFinite(value.expiresAt) || value.expiresAt<=now) return null;
+ return {reference:value.reference,kind:value.kind,route:value.kind==='inquiry' && typeof value.route==='string' ? value.route.slice(0,243) : ''};
 }

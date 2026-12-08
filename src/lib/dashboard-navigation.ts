@@ -52,7 +52,9 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   }
   more.open = Boolean(secondary.querySelector('[aria-current]'));
   if (target instanceof HTMLDetailsElement && section) target.open = true;
-  if (section) target?.scrollIntoView({block: 'nearest'});
-  else if (id && active !== 'workAll') nav.scrollIntoView({block: 'nearest'});
+  if (section) {
+   target?.scrollIntoView({block: 'nearest'});
+   if(target instanceof HTMLElement && target.hasAttribute('data-inquiry-focus')) target.focus({preventScroll:true});
+  } else if (id && active !== 'workAll') nav.scrollIntoView({block: 'nearest'});
  };
 }

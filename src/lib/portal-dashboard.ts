@@ -239,7 +239,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const managerSteps:Record<string,string>={new_inquiry:'under_review',under_review:'awaiting_carrier_offer',
   offer_prepared:'offer_sent',carrier_assigned:'scheduled',delivered:'completed',...partnerSteps};
  let inquiryRequest:{key:string;fingerprint:string}|undefined;
- let receipt:string|undefined;
+ let receipt:{reference:string;route:string}|undefined;
 
 
  const paymentRequests=new Map<string,{fingerprint:string;id:string}>();
@@ -275,21 +275,64 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   style:'currency',currency:'EUR'
  }).format(amount/100) : '—';
 
- function marketplaceOfferCards(panel:HTMLElement,marketplace:Row[],orders:Row[],direct=false,confirmedOrderUrl?:string) {
+ const offerCurrent=(row:Row)=>row.status==='sent' && typeof row.valid_until==='string'
+  && row.valid_until>=new Date().toISOString().slice(0,10);
+ const descriptionText=(value:Row[string])=>typeof value==='string' && value.trim() ? value : labels.offerMissingValue;
+ const priceText=(row:Row)=>typeof row.amount_minor==='number' && /^[A-Z]{3}$/.test(String(row.currency))
+  ? bookingMoney(row.amount_minor,row.currency) : labels.offerMissingValue;
+
+ function offerSummary(parent:HTMLElement,row:Row) {
+  parent.classList.add('offer-card');
+  const price=el('p',labels.bookingTotal);
+  price.className='offer-price';
+  price.append(el('strong',priceText(row)));
+  const facts=el('dl');
+  facts.className='offer-facts';
+  const date=typeof row.valid_until==='string' ? new Date(row.valid_until+'T00:00:00Z') : null;
+  const valid=date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'}).format(date) : labels.offerMissingValue;
+  const conditions=descriptionText(row.conditions);
+  for(const [key,value] of [['bookingSchedule',descriptionText(row.schedule)],['valid',valid],
+   ['bookingTerms',conditions.length>160 ? conditions.slice(0,157)+'…' : conditions]]) {
+   const fact=el('div');
+   if(key==='bookingTerms') fact.className='offer-condition-preview';
+   fact.append(el('dt',labels[key]),el('dd',value));
+   facts.append(fact);
+  }
+  parent.append(price,facts);
+ }
+
+ function offerTerms(parent:HTMLElement,offer:Row,compact=true) {
+  const details=el('details');
+  details.className='offer-terms';
+  details.append(el('summary',labels.offerDetails));
+  showBookingTerms(details,offer,compact);
+  parent.append(details);
+  return details;
+ }
+
+ function offerAcceptance(parent:HTMLElement,terms:HTMLDetailsElement,key:string,run:()=>Promise<void>) {
+  const confirm=action(parent,key,[field('confirm','bookingConfirm',{type:'checkbox'})],run).closest('details')!;
+  confirm.addEventListener('toggle',()=>{if(confirm.open) terms.open=true;});
+ }
+
+ function offerGroups(panel:HTMLElement,offers:Row[],heading:(row:Row)=>string,
+  render:(parent:HTMLElement,row:Row)=>void,groupId?:(id:Row[string])=>string|undefined,sortPrices=false,showHeading=true) {
    const groups=new Map<Row[string],Row[]>();
-   for(const offer of marketplace) {
+   for(const offer of offers) {
     const group=groups.get(offer.inquiry_id) ?? [];
     group.push(offer);
     groups.set(offer.inquiry_id,group);
    }
    if(!groups.size) panel.append(el('p',labels.empty));
-   for(const group of groups.values()) {
+   for(const [id,group] of groups) {
     const comparison=el('section');
     comparison.className='offer-comparison';
-    if(!direct) comparison.append(el('h3',[group[0].origin,group[0].destination].filter(Boolean).join(' → ') || String(group[0].reference)));
+    const anchor=groupId?.(id);
+    if(anchor) {comparison.id=anchor;comparison.tabIndex=-1;comparison.dataset.inquiryFocus='';}
+    if(showHeading) comparison.append(el('h3',[group[0].origin,group[0].destination].filter(Boolean).join(' → ') || String(group[0].reference)));
     const offerList=el('div');
-    cards(offerList,group,row=>String(row.carrier),[],renderOffer);
-    if(group.length>1) {
+    cards(offerList,group.map(row=>row.status==='sent' && !offerCurrent(row)?{...row,status:'offerExpired'}:row),heading,[],render);
+    if(sortPrices && group.length>1) {
      const label=el('label');
      const sort=el('select');
      for(const key of ['offerSort','offerLowestFirst','offerHighestFirst']) {
@@ -315,21 +358,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     comparison.append(offerList);
     panel.append(comparison);
    }
+ }
+
+ function marketplaceOfferCards(panel:HTMLElement,marketplace:Row[],orders:Row[],direct=false,confirmedOrderUrl?:string,
+  groupId?:(id:Row[string])=>string|undefined,payableTargets=new Map<Row[string],string>()) {
+   offerGroups(panel,marketplace,row=>String(row.carrier || labels.offerCarrierMissing),renderOffer,groupId,true,!direct);
    function renderOffer(parent:HTMLElement,row:Row) {
-    parent.classList.add('offer-card');
-    const price=el('p',labels.bookingTotal);
-    price.className='offer-price';
-    price.append(el('strong',bookingMoney(row.amount_minor,row.currency)));
-    const facts=el('dl');
-    facts.className='offer-facts';
-    const valid=row.valid_until ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'})
-     .format(new Date(String(row.valid_until)+'T00:00:00Z')) : '—';
-    for(const [key,value] of [['bookingSchedule',row.schedule],['valid',valid]]) {
-     const fact=el('div');
-     fact.append(el('dt',labels[String(key)]),el('dd',String(value || '—')));
-     facts.append(fact);
-    }
-    parent.append(price,facts);
+    offerSummary(parent,row);
     if(profileUrl && row.profile) {
      const profile=link(parent,profileUrl+'?id='+row.profile,'publicProfile');
      const rating=el('span');
@@ -362,11 +397,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      },{rootMargin:'120px'});
      offerRatingObserver.observe(rating);
     }
-    const terms=el('details');
-    terms.className='offer-terms';
-    terms.append(el('summary',labels.offerDetails));
-    showBookingTerms(terms,row,true);
-    parent.append(terms);
+    const terms=offerTerms(parent,row);
     if(row.insurance_kind && ['sent','accepted'].includes(String(row.status))) {
      parent.append(el('p',text(String(row.insurance_kind))),el('p',labels.insuranceHelp));
      form(parent,[],labels.insuranceDownload,async()=>{
@@ -379,17 +410,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const order=orders.find(order=>order.inquiry_id===row.inquiry_id);
      if(order && bookingOrders.some(booking=>booking.order_id===order.id)) bookingLink(parent,String(order.id),'orderOpen');
      else if(confirmedOrderUrl) link(parent,confirmedOrderUrl,'orderOpen').className='button secondary';
-     if(order) chatLink(parent,order.id);
+     if(order) chatLink(parent,order.id,'inquiryOpenChat')?.classList.add('button','primary');
     }
-    if(!row.actionable) return;
-    if(paymentsEnabled && !direct) link(parent,'#payableBids','payableBids');
-    else {
-     const confirm=action(parent,paymentsEnabled?'payBid':'accept',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
+    if(!row.actionable || !offerCurrent(row)) return;
+    const payable=payableTargets.get(row.id);
+    if(paymentsEnabled && !direct && payable) link(parent,'#'+payable,'payableBids');
+    if(!paymentsEnabled || direct && row.currency==='EUR') {
+     offerAcceptance(parent,terms,paymentsEnabled?'payBid':'accept',async()=>{
       if(paymentsEnabled) await checkout('quote',String(row.id));
       else await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:true});
      });
-     const confirmation=confirm.closest('details')!;
-     confirmation.addEventListener('toggle',()=>{if(confirmation.open) terms.open=true;});
     }
     action(parent,'marketplaceReject',[],async()=>{
      await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:false});
@@ -406,87 +436,150 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    unwrapQuery('profiles','display_name','id',userId),marketplaceRows('marketplace_customer_offers')
   ]);
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
+  const refs=new Map(inquiries.map(row=>[row.reference,row]));
+  const requests=new Map(inquiries.map((row,index)=>[row.id,`customer-request-${index+1}`]));
+  const activePayments=new Map<Row[string],Row>();
+  for(const payment of paymentRows) {
+   if(!payment.superseded && ['checkout_pending','payment_failed'].includes(String(payment.state))) {
+    if(!activePayments.has(payment.inquiry_id)) activePayments.set(payment.inquiry_id,payment);
+   }
+  }
+  const linkId=(kind:string,id:Row[string])=>requests.has(id) ? requests.get(id)+'-'+kind : undefined;
   const related=(items:Row[]):Row[]=>items.filter(row=>visible.has(row.inquiry_id))
    .map(row=>({...row,inquiry_id:visible.get(row.inquiry_id) ?? null}));
-  const pendingOffers=quotes.filter(row=>visible.has(row.inquiry_id) && row.opportunity_id===null && row.status==='sent').length
-   +marketplace.filter(row=>row.actionable).length;
+  const manual=quotes.filter(row=>row.opportunity_id===null && row.status!=='draft'
+   && !(row.status==='accepted' && marketplace.some(offer=>offer.inquiry_id===row.inquiry_id && offer.status==='accepted')));
+  const bids=paymentsEnabled ? await rpc('v8_customer_bids',{}) as Row[] : [];
+  const terms=new Map(await Promise.all(
+   [...manual.filter(row=>['sent','accepted'].includes(String(row.status))),...bids].map(async row=>
+    [row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)
+  ));
+  const attachTerms=(row:Row,inquiry:Row|undefined):Row=>({
+   reference:inquiry?.reference ?? row.inquiry_id,origin:inquiry?.origin ?? null,destination:inquiry?.destination ?? null,
+   ...terms.get(row.id),...row,vat:row.vat_treatment,...(inquiry?{inquiry_id:inquiry.id}:{})
+  });
+  const manualOffers=manual.map(row=>attachTerms(row,inquiries.find(inquiry=>inquiry.id===row.inquiry_id)));
+  // v8_customer_bids exposes the reference in its inquiry_id field.
+  const payableOffers=bids.map(row=>attachTerms(row,refs.get(row.inquiry_id)));
+  const payableTargets=new Map(payableOffers.flatMap(row=>{
+   const target=linkId('payable',row.inquiry_id);
+   return target ? [[row.id,target] as const] : [];
+  }));
+  const pendingOffers=[...new Set([
+   ...manualOffers.filter(offerCurrent),
+   ...marketplace.filter(row=>row.actionable && offerCurrent(row)),
+   ...payableOffers.filter(offerCurrent)
+  ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
-  link(overview,pendingOffers ? (marketplace.some(row=>row.actionable)?'#marketplaceOffers':'#offers') : '#newInquiry',
-   pendingOffers?'openOffers':'newInquiry').className='button primary';
+  link(overview,pendingOffers ? '#view-workOffers' : '#newInquiry',
+   pendingOffers?'inquiryReviewOffers':'newInquiry').className='button primary';
   countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
-   ['openOffers',pendingOffers],
-   ['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
+   ['openOffers',pendingOffers],['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
   ]);
   const start=section('newInquiry');
   start.append(el('p',labels.inquiryAvailable));
   if(receipt) {
-   const result=el('p',labels.receipt+' '+receipt);
-   result.setAttribute('role','status');
+   const result=el('div');
+   result.className='notice';
+   const headline=el('h3',labels.inquiryReceived);
+   headline.tabIndex=-1;
+   headline.dataset.customerReceipt='';
+   result.append(headline,el('p',labels.receipt+' '+receipt.reference),el('p',receipt.route),el('p',labels.inquiryReceiptInfo));
+   const request=refs.get(receipt.reference);
+   if(request) link(result,'#'+requests.get(request.id),'inquiryViewRequest').className='button primary';
    start.append(result);
   }
   form(start,[field('p_name','name',{max:120,optional:true,value:String(profiles[0]?.display_name ?? '')}),field('p_origin','origin'),field('p_destination','destination'),field('p_description','description',{type:'textarea',max:4000})],labels.submit,async data=>{
    const args={p_name:read(data,'p_name'),p_origin:read(data,'p_origin'),p_destination:read(data,'p_destination'),p_description:read(data,'p_description')};
    const fingerprint=JSON.stringify(args);
    if(inquiryRequest?.fingerprint!==fingerprint) inquiryRequest={fingerprint,key:crypto.randomUUID()};
-   receipt=String(await rpc('submit_customer_inquiry',{...args,p_request:inquiryRequest.key}));
+   const reference=String(await rpc('submit_customer_inquiry',{...args,p_request:inquiryRequest.key}));
+   receipt={reference,route:[args.p_origin,args.p_destination].filter(Boolean).join(' → ')};
    inquiryRequest=undefined;
+   // Show the receipt even if the form was opened from another dashboard view.
+   window.history.replaceState(null,'','#newInquiry');
    await refresh();
+   body.querySelector<HTMLElement>('[data-customer-receipt]')?.focus();
   });
   for(const [key,archived] of [['inProgress',false],['pastTransports',true]] as const) {
    cards(section(key),inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))===archived),
     row=>[row.origin,row.destination].filter(Boolean).join(' → ') || String(row.reference),[['reference','reference']],(parent,row)=>{
-    requestDetailLink(parent,row.id);
-    if(row.status==='offer_sent') link(parent,'#offers','nextAction');
+    parent.id=requests.get(row.id)!;
+    parent.tabIndex=-1;
+    parent.dataset.inquiryFocus='';
+    const controls=el('div');
+    controls.className='customer-request-actions';
+    parent.append(controls);
     const order=orders.find(order=>order.inquiry_id===row.id);
-    if(order) {
-     chatLink(parent,order.id);
-     if(bookingOrders.some(item=>item.order_id===order.id)) bookingLink(parent,String(order.id));
+    const booking=bookingOrders.find(item=>item.order_id===order?.id);
+    const payment=activePayments.get(row.id);
+    const offerTarget=[
+     ['marketplace',marketplace],['manual',manualOffers],['payable',payableOffers]
+    ] as const;
+    const target=offerTarget.find(([,offers])=>offers.some(offer=>offer.inquiry_id===row.id && offerCurrent(offer)));
+    const cancellation=booking?.cases.find(item=>!['cancellation_approved','cancellation_rejected'].includes(item.state));
+    if(cancellation) controls.before(el('p',text(cancellation.state)));
+    const waiting=!archived && !order && !target &&
+     ['new_inquiry','under_review','awaiting_carrier_offer','offer_prepared','offer_sent'].includes(String(row.status));
+    if(payment && !archived) {
+     controls.before(el('p',text(String(payment.state))));
+     link(controls,'#payment-'+payment.id,'inquiryPayment');
+    } else if(!archived && !order && target) {
+     link(controls,'#'+linkId(target[0],row.id),'inquiryReviewOffers');
+    } else if(order && !cancellation) {
+     chatLink(controls,order.id,'inquiryOpenChat');
+    } else if(waiting) controls.before(el('p',labels.inquiryWaiting));
+    const primary=controls.querySelector('a');
+    if(cancellation && booking) bookingLink(controls,booking.order_id);
+    else if(booking) bookingLink(controls,booking.order_id,'orderOpen');
+    requestDetailLink(controls,row.id);
+    const mainAction=primary ?? controls.querySelector('a');
+    if(mainAction) mainAction.classList.add('button','primary');
+    else if(waiting) {
+     const reload=el('button',labels.inquiryRefresh);
+     reload.type='button';
+     reload.className='button primary';
+     reload.addEventListener('click',async()=>{
+      reload.disabled=true;
+      window.history.replaceState(null,'','#'+parent.id);
+      await refresh();
+     });
+     controls.append(reload);
     }
+    if(order && !primary?.hash.startsWith('#chat-')) chatLink(controls,order.id);
     questionPanel(parent,String(row.id),true,false);
    });
   }
-  if(marketplace.length) marketplaceOfferCards(section('marketplaceOffers'),marketplace,orders);
+  if(marketplace.length) marketplaceOfferCards(section('marketplaceOffers'),
+   marketplace.map(row=>activePayments.has(row.inquiry_id)?{...row,actionable:false}:row),orders,false,undefined,
+   id=>linkId('marketplace',id),payableTargets);
   const offers=section('offers');
-  if(!quotes.some(row=>row.opportunity_id===null && row.status!=='draft') && !paymentsEnabled) {
-   offers.append(el('p',labels.offersAfterReview));
-  }
+  if(!manualOffers.length && !marketplace.length && !payableOffers.length) offers.append(el('p',labels.offersAfterReview));
   if(!paymentsEnabled) offers.append(el('p',labels.paymentsUnavailable));
-  const sentQuotes=quotes.filter(row=>row.opportunity_id===null && row.status==='sent');
-  const terms=new Map(await Promise.all(sentQuotes.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)));
-  const customerOffers=related(quotes.filter(row=>row.opportunity_id===null && row.status!=='draft'
-   && !(row.status==='accepted' && marketplace.some(offer=>offer.inquiry_id===row.inquiry_id && offer.status==='accepted'))));
-  cards(offers,customerOffers.map(row=>({...row,amountDisplay:typeof row.amount_minor==='number' && /^[A-Z]{3}$/.test(String(row.currency)) ? bookingMoney(row.amount_minor,row.currency) : null})),row=>row.inquiry_id ? String(row.inquiry_id) : labels.offers,
-   [['amountDisplay','amount'],['vat_treatment','vat'],['valid_until','valid']],(parent,row)=>{
-   if(row.status!=='sent' || paymentsEnabled) return;
+  if(manualOffers.length) offerGroups(offers,manualOffers,row=>String(row.carrier || labels.offerCarrierMissing),(parent,row)=>{
+   offerSummary(parent,row);
    const offer=terms.get(row.id);
-   if(offer?.carrier) {
-    showBookingTerms(parent,offer);
-    action(parent,'accept',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
-     await rpc('accept_customer_offer',{p_quote:row.id});
-    });
-   } else if(offer?.legacy_quick_deal) {
+   const details=offer?.carrier ? offerTerms(parent,row,false) : undefined;
+   if(!offerCurrent(row) || paymentsEnabled || activePayments.has(row.inquiry_id)) return;
+   if(details) offerAcceptance(parent,details,'accept',async()=>{
+    await rpc('accept_customer_offer',{p_quote:row.id});
+   });
+   else if(offer?.legacy_quick_deal) {
     parent.append(el('p',labels.acceptHelp));
     action(parent,'accept',[],async()=>{await rpc('accept_customer_offer',{p_quote:row.id});});
-   } else {
-    parent.append(el('p',labels.offerMissingTerms));
-   }
-  });
+   } else parent.append(el('p',labels.offerMissingTerms));
+  },id=>linkId('manual',id),true);
   if(paymentsEnabled) {
-   const bids=await rpc('v8_customer_bids',{}) as Row[];
-   const bidTerms=new Map(await Promise.all(bids.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)));
-   const bidColumns:Columns=[['inquiry_id','inquiries'],['amount_minor','euroAmount'],['vat_treatment','vat'],['valid_until','valid']];
-   table(section('payableBids'),bids.map(row=>({...row,amount_minor:asMoney(row.amount_minor)})),bidColumns,(parent,row)=>{
-    const offer=bidTerms.get(row.id);
-    if(!offer?.carrier) {
-     parent.append(el('p',labels.offerMissingTerms));
-     return;
-    }
-    showBookingTerms(parent,offer);
+   offerGroups(section('payableBids'),payableOffers,row=>String(row.carrier || labels.offerCarrierMissing),(parent,row)=>{
+    offerSummary(parent,row);
+    const offer=terms.get(row.id);
+    if(!offer?.carrier) {parent.append(el('p',labels.offerMissingTerms));return;}
+    const details=offerTerms(parent,row,false);
+    if(activePayments.has(row.inquiry_id)) return;
     parent.append(el('p',labels.bookingCheckout));
-    action(parent,'payBid',[field('confirm','bookingConfirm',{type:'checkbox'})],
-     async()=>checkout('quote',String(row.id)));
-   });
+    if(offerCurrent(row)) offerAcceptance(parent,details,'payBid',async()=>checkout('quote',String(row.id)));
+   },id=>linkId('payable',id),true);
    if(quickDeal) {
     const panel=section('payQuickDeal');
     panel.append(el('p',labels.quickDealRegions));
@@ -1373,9 +1466,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(item instanceof HTMLDetailsElement) item.open=true;
   });
  }
- function chatLink(parent:HTMLElement,orderId:Row[string]) {
+ function chatLink(parent:HTMLElement,orderId:Row[string],label='chat') {
   const chat=conversations.find(row=>row.order_id===orderId);
-  if(chat) link(parent,'#chat-'+chat.id,'chat');
+  if(chat) return link(parent,'#chat-'+chat.id,label);
  }
  function showFee(parent:HTMLElement,amount:number,currency:string,plan:string,calculatedFee?:number) {
   if(!Number.isSafeInteger(amount) || !['EUR','CHF','GBP'].includes(currency)) return;
@@ -1905,9 +1998,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const list=el('dl');
   const details=[
    ...(compact?[]:[['bookingSeller',String(offer.carrier)],['bookingTotal',bookingMoney(offer.amount_minor,offer.currency)]]),
-   ['vat',String(offer.vat)],['buyerFee',bookingMoney(0,offer.currency)],
+   ['vat',descriptionText(offer.vat)],['buyerFee',priceText({...offer,amount_minor:0})],
    ...(compact?[]:[['pickupPoint',String(offer.origin)],['deliveryPoint',String(offer.destination)],['bookingSchedule',String(offer.schedule)]]),
-   ['bookingTerms',String(offer.conditions)],...(compact?[]:[['valid',String(offer.valid_until)]])
+   ['bookingTerms',descriptionText(offer.conditions)],...(compact?[]:[['valid',String(offer.valid_until)]])
   ];
   for(const [key,value] of details) list.append(el('dt',text(key)),el('dd',value));
   parent.append(list,el('p',labels.bookingContract));

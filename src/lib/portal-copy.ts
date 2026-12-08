@@ -1,3 +1,4 @@
+import {copy as formCopy} from './form-copy';
 import {v7Copy} from './v7-copy';
 
 export const portalTitles = {
@@ -20,6 +21,18 @@ export const portalTitles = {
 
 export const portalCopy = {
  ...v7Copy,
+ inquiryReceived:formCopy.received,
+ inquiryWaiting:['Trenutno ni odprtih ponudb. Nove ponudbe bodo na voljo tukaj v portalu.','There are no open offers at the moment. New offers will appear here in your portal.','Zurzeit liegen keine offenen Angebote vor. Neue Angebote erscheinen hier im Portal.'],
+ inquiryRefresh:['Osveži stanje','Refresh request status','Anfragestatus aktualisieren'],
+ inquiryReviewOffers:['Poglej ponudbe','View offers','Angebote ansehen'],
+ inquiryViewRequest:['Poglej povpraševanje','View request','Anfrage ansehen'],
+ inquiryOpenChat:['Odpri pogovor','Open conversation','Unterhaltung öffnen'],
+ inquiryPayment:['Poglej plačilo','View payment','Zahlung ansehen'],
+ inquiryReceiptInfo:['Ko prejmete prvo ponudbo, jo boste lahko pregledali pri tem povpraševanju v portalu.','When the first offer arrives, you can review it under this request in your portal.','Sobald das erste Angebot vorliegt, können Sie es bei dieser Anfrage im Portal einsehen.'],
+ offerMissingValue:formCopy.noValue,
+ offerExpired:['Veljavnost je potekla','Offer expired','Angebot abgelaufen'],
+ offerCarrierMissing:['Prevoznik ni naveden','Carrier not provided','Transportunternehmen nicht angegeben'],
+
  carrierMenu: ['Za prevoznike','For carriers','Für Transportunternehmen'],
  carrierPlansLink: ['Paketi','Plans','Tarife'],
  carrierJoin: ['Postani prevoznik','Become a carrier','Transportpartner werden'],
