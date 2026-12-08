@@ -511,11 +511,13 @@ test('pilot build submits both guest forms with development fixtures',async({pag
   };`
  }));
  const receipts=[];
+ const requestReference='78100000-0000-0000-0000-000000000001';
  for(const [endpoint,kind] of [['inquiry','inquiry'],['partner-application','partner']]) {
   await page.route(origin+'/api/'+endpoint,async route=>{
    const data=route.request().postDataJSON();
    receipts.push({kind,data});
-   await route.fulfill({status:200,json:{ok:true,reference:data.reference,claimAvailable:kind==='inquiry'}});
+   await route.fulfill({status:200,json:{ok:true,reference:data.reference,
+    ...(kind==='inquiry'?{claimAvailable:true,requestReference}:{})}});
   });
  }
  await page.goto(path('/en/inquiry/'));
@@ -530,6 +532,7 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit inquiry').click();
  await expect(page.getByText('Your request has been received.')).toBeVisible();
+ await expect(page.getByRole('link',{name:'Open request page'})).toHaveAttribute('href',origin+'/en/load/?ref='+requestReference);
  const claim=page.getByRole('link',{name:'Request a new link'});
  if(process.env.PUBLIC_DZ_GUEST_CLAIM==='true') {
   await page.route(origin+'/api/guest-claim',route=>route.fulfill({status:202,json:{ok:true}}));

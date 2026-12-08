@@ -53,7 +53,9 @@ const footerGroups=[
  {label:t(lang,['Pravno','Legal','Rechtliches']),links:(['privacy','terms','cookies'] as const).map(pageLink)}
 ];
 const accountLabel=t(lang,['Moj račun','My account','Mein Konto']);
-const portalLinks=(['customer','carrier','manager','operator'] as const).map(key=>({
+const enabledPortal={customer:Boolean(authConfiguration),carrier:carrierEnabled,
+ manager:authConfiguration?.manager,operator:authConfiguration?.operator};
+const portalLinks=(['customer','carrier','manager','operator'] as const).filter(key=>!authConfiguration || enabledPortal[key]).map(key=>({
  key,href:url(lang,key),label:t(lang,key==='manager'?['Upravljanje','Management','Verwaltung']:portalTitles[key])
 }));
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)

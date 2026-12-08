@@ -65,8 +65,8 @@ export function pagesDeploymentIssues(env) {
   issues.push('Cloudflare production requires main and SITE_URL=https://dz-transport.eu');
  if(env.BASE_PATH && env.BASE_PATH!=='/') issues.push('BASE_PATH=/');
  const publicPortal=env.PUBLIC_DZ_PORTAL==='true';
- if(!publicPortal && ['PUBLIC_DZ_MANAGER','PUBLIC_DZ_PARTNER'].some(name=>env[name]==='true'))
-  issues.push('PUBLIC_DZ_PORTAL=true is required for manager and carrier panels');
+ if(!publicPortal && ['PUBLIC_DZ_MANAGER','PUBLIC_DZ_PARTNER','PUBLIC_DZ_OPERATOR'].some(name=>env[name]==='true'))
+  issues.push('PUBLIC_DZ_PORTAL=true is required for manager, carrier and operator panels');
  const forms=[['PUBLIC_DZ_GUEST_INTAKE','DZ_GUEST_INTAKE'],['PUBLIC_DZ_GUEST_PARTNER_INTAKE','DZ_GUEST_PARTNER_INTAKE']];
  if(env.PUBLIC_DZ_GUEST_CLAIM==='true' && (!publicPortal || env.PUBLIC_DZ_GUEST_INTAKE!=='true'
   || !/^[A-Za-z0-9_-]{12,100}$/.test(env.PUBLIC_TURNSTILE_SITE_KEY || '')))

@@ -1,3 +1,4 @@
+import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {guestClaimCopy} from './guest-claim-copy';
 import {loadTurnstile} from './turnstile';
 import { grouping } from './form-schema.mjs';
@@ -195,6 +196,11 @@ function initialize(form:HTMLFormElement) {
   route.className='notice';
   route.textContent=[current.pickupCity,current.deliveryCity].join(' → ');
   container.replaceChildren(route);
+  if(form.dataset.requestPage && form.dataset.claimResend) {
+   const nextSteps=document.createElement('p');
+   nextSteps.textContent=strings.requestAfterSubmit;
+   container.append(nextSteps);
+  }
   steps.slice(0,-1).forEach((step,index)=>{
    const block=document.createElement('section');
    const header=document.createElement('div');
@@ -328,7 +334,7 @@ function initialize(form:HTMLFormElement) {
    finished=true;
    const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
    try {
-    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true}));
+    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true,requestReference:accepted.requestReference}));
     location.assign(form.dataset.confirmation!);
    } catch {
     const confirmation=document.createElement('div');
@@ -355,6 +361,13 @@ function initialize(form:HTMLFormElement) {
      actions.append(resend);
      confirmation.append(nextStep,actions,support);
     } else confirmation.append(nextStep,support);
+    if(kind==='inquiry' && form.dataset.requestPage && recordUuid(accepted.requestReference)) {
+     const details=document.createElement('a');
+     details.className='button secondary';
+     details.href=requestPageHref(form.dataset.requestPage,accepted.requestReference);
+     details.textContent=strings.requestPage;
+     confirmation.append(details);
+    }
     form.replaceWith(confirmation);
     confirmation.focus();
    }

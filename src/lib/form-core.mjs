@@ -1,3 +1,4 @@
+import {recordUuid} from './request-reference.mjs';
 import { grouping } from './form-schema.mjs';
 
 export const localDate = (now = new Date()) => {
@@ -101,5 +102,6 @@ export function submissionReceipt(value,now=Date.now()) {
  if(!value || !/^DZT-\d{8}-[A-Z0-9]{6}$/.test(value.reference)
   || !['inquiry','partner'].includes(value.kind) || !Number.isFinite(value.expiresAt) || value.expiresAt<=now) return null;
  return {reference:value.reference,kind:value.kind,route:value.kind==='inquiry' && typeof value.route==='string' ? value.route.slice(0,243) : '',
+  ...(value.kind==='inquiry' && recordUuid(value.requestReference) ? {requestReference:value.requestReference} : {}),
   ...(value.kind==='inquiry' && value.claimAvailable===true ? {claimAvailable:true} : {})};
 }

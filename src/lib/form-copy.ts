@@ -27,6 +27,8 @@ export const copy = {
  received:['Povpraševanje je prejeto.','Your request has been received.','Ihre Anfrage ist eingegangen.'],
  partnerReceived:['Prijava je bila oddana v pregled.','Your application was submitted for review.','Ihre Bewerbung wurde zur Prüfung übermittelt.'],
  reference:['Referenca oddaje','Submission reference','Versandreferenz'],
+ requestAfterSubmit:['Po oddaji boste dobili povezavo do povpraševanja. Ko ga povežete z računom, ponudbe in obvestila najdete v portalu za stranke.','After submitting, you’ll receive a link to your request. Link it to your account to see offers and notifications in the customer portal.','Nach dem Absenden erhalten Sie einen Link zu Ihrer Anfrage. Sobald sie mit Ihrem Konto verknüpft ist, finden Sie Angebote und Benachrichtigungen im Kundenportal.'],
+ requestPage:['Odpri stran povpraševanja','Open request page','Anfrageseite öffnen'],
  inquiryNext:['Povpraševanje bomo pregledali. Če želite preveriti, ali je na voljo ponudba, pri stiku z nami navedite referenco.','We’ll review your request. To check whether an offer is available, contact us with your reference.','Wir prüfen Ihre Anfrage. Wenn Sie wissen möchten, ob ein Angebot vorliegt, kontaktieren Sie uns unter Angabe Ihrer Referenz.'],
  guestTracking:['Oddaja prek javnega obrazca ni povezana z uporabniškim računom.','A request sent through the public form is separate from your account.','Eine Anfrage über das öffentliche Formular ist keinem Benutzerkonto zugeordnet.'],
  confirmationRoute:['Relacija','Route','Strecke'],

@@ -76,7 +76,7 @@ test('guest endpoint requires approved origin, Turnstile and a confirmed databas
  outcome='missingReceipt';
  assert.equal((await onRequest({request:request(),env})).status,503);
  outcome='success';
- assert.deepEqual(await (await onRequest({request:request(),env})).json(),{ok:true,reference:'DZT-20261126-ABC123'});
+ assert.deepEqual(await (await onRequest({request:request(),env})).json(),{ok:true,reference:'DZT-20261126-ABC123',requestReference:'12345678-1234-1234-1234-123456789abc'});
 });
 
 test('portal stays disabled in preview and rejects secret or placeholder keys',()=>{
@@ -170,7 +170,7 @@ test('a guest receipt survives provider failure and email is independent of the 
   return new Response(null,{status:503});
  });
  const receipt=await onRequest(context());
- assert.deepEqual(await receipt.json(),{ok:true,reference:'DZT-20261126-ABC123',claimAvailable:true});
+ assert.deepEqual(await receipt.json(),{ok:true,reference:'DZT-20261126-ABC123',requestReference:'12345678-1234-1234-1234-123456789abc',claimAvailable:true});
  await Promise.all(background);
  assert.deepEqual(sent.to,['guest@example.invalid']);
  const link=new URL(sent.text.split('\n').at(-1));

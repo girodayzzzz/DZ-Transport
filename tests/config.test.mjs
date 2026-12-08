@@ -46,7 +46,7 @@ test('Cloudflare validates public/runtime deployment consistency without reading
  assert.deepEqual(pagesDeploymentIssues(good),[]);
  assert.deepEqual(pagesDeploymentIssues({...good,DZ_SITE_MODE:'preview',SITE_URL:'https://dz-transport.pages.dev'}),[]);
  assert.deepEqual(pagesDeploymentIssues({...good,PUBLIC_DZ_PORTAL:'false',DZ_GUEST_PARTNER_INTAKE:'false'}),[
-  'PUBLIC_DZ_PORTAL=true is required for manager and carrier panels','PUBLIC_DZ_GUEST_PARTNER_INTAKE and DZ_GUEST_PARTNER_INTAKE must agree'
+  'PUBLIC_DZ_PORTAL=true is required for manager, carrier and operator panels','PUBLIC_DZ_GUEST_PARTNER_INTAKE and DZ_GUEST_PARTNER_INTAKE must agree'
  ]);
  assert.ok(pagesDeploymentIssues({...good,DZ_SITE_ORIGIN:'https://other.invalid',SUPABASE_URL:'https://other.supabase.co'})
   .includes('SUPABASE_URL must match PUBLIC_SUPABASE_URL'));
