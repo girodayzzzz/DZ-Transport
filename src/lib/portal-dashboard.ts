@@ -1,3 +1,4 @@
+import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {isWorkspaceRecord,workspaceUnread} from './workspace-links.mjs';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {cargo,cargoItem,companyFields,consents,customer as customerFields,location,oversized,partner as partnerFields,recurringFields,regulated,schedule,types} from './form-schema.mjs';
@@ -25,6 +26,10 @@ type Context = {
  profileUrl:string;
  preferredPlan?:CarrierPlan;
  requestId?:string;
+ requestReference?:string;
+ managerUrl?:string;
+ loginUrl?:string;
+ claimUrl?:string;
  customerUrl?:string;
  carrierUrl?:string;
  findTransportUrl?:string;
@@ -49,13 +54,14 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,customerUrl,carrierUrl,findTransportUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
  let syncChatView: ((target:HTMLDetailsElement|null)=>void) | undefined;
  let reloadNotifications: (()=>Promise<void>) | undefined;
  let workspaceItems:WorkItem[]=[];
+ const requestReferences=new Map<Row[string],string>();
  const carrierInquiryLinks=new Map<Row[string],string>();
  const noticeBase='id,event,read_at,created_at,conversation_id';
  const noticeColumns=noticeBase+',inquiry_id,payment_id,target_state,message_id';
@@ -465,6 +471,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(data) inquiries.unshift(data);
   }
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
+  for(const [id,reference] of visible) if(typeof reference==='string' && recordUuid(reference)) requestReferences.set(id,reference);
   const refs=new Map(inquiries.map(row=>[row.reference,row]));
   const requests=new Map(inquiries.map(row=>[row.id,'request-'+row.id]));
   const claimed=requests.get(claimedInquiry ?? '');
@@ -518,7 +525,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    headline.dataset.customerReceipt='';
    result.append(headline,el('p',labels.receipt+' '+receipt.reference),el('p',receipt.route),el('p',labels.inquiryReceiptInfo));
    const request=refs.get(receipt.reference);
-   if(request) link(result,'#'+requests.get(request.id),'inquiryViewRequest').className='button primary';
+   if(recordUuid(receipt.reference)) link(result,requestPageHref(loadUrl,receipt.reference),'inquiryViewRequest').className='button primary';
+   else if(request) link(result,'#'+requests.get(request.id),'inquiryViewRequest').className='button primary';
    start.append(result);
   }
   form(start,[field('p_name','name',{max:120,optional:true,value:String(profiles[0]?.display_name ?? '')}),field('p_origin','origin'),field('p_destination','destination'),field('p_description','description',{type:'textarea',max:4000})],labels.submit,async data=>{
@@ -584,7 +592,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const primary=controls.querySelector('a');
     if(cancellation && booking) bookingLink(controls,booking.order_id);
     else if(booking) bookingLink(controls,booking.order_id,'orderOpen');
-    requestDetailLink(controls,row.id);
+    requestDetailLink(controls,row.id,row.reference);
     const mainAction=primary ?? controls.querySelector('a');
     if(mainAction) mainAction.classList.add('button','primary');
     else if(waiting) {
@@ -1116,7 +1124,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     ? reference.slice(0,8).toUpperCase() : reference;
    const status=history.find(item=>order && item.inquiry_id===order.inquiry_id)?.status ?? booking?.status ?? null;
    const route=[booking?.origin ?? chat?.origin,booking?.destination ?? chat?.destination].filter(Boolean).join(' → ');
-   return {...row,order_id:row.order_id,inquiryId:order?.inquiry_id ?? null,route,reference:shortReference,status,...dates.get(row.order_id)};
+   return {...row,order_id:row.order_id,inquiryId:order?.inquiry_id ?? null,route,reference:shortReference,requestReference:reference,status,...dates.get(row.order_id)};
   });
   const activeOrders=currentAssignments.filter(row=>row.status && !['completed','cancelled'].includes(String(row.status)));
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
@@ -1202,7 +1210,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(row.inquiryId) carrierInquiryLinks.set(row.inquiryId,'#'+parent.id);
    const controls=el('div');
    controls.className='assignment-links';
-   if(row.inquiryId) requestDetailLink(controls,row.inquiryId);
+   if(row.inquiryId) {
+    requestDetailLink(controls,row.inquiryId,row.requestReference);
+    if(typeof row.requestReference==='string' && recordUuid(row.requestReference)) requestReferences.set(row.inquiryId,row.requestReference);
+   }
    if(bookingOrders.some(item=>item.order_id===row.order_id)) bookingLink(controls,String(row.order_id),'orderOpen');
    chatLink(controls,row.order_id);
    if(controls.childElementCount) parent.append(controls);
@@ -2051,8 +2062,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    signature=state;
    tasks.replaceChildren();
    list.replaceChildren();
-   const work=[...workspaceItems];
-   if(count) work.unshift({href:'#notifications',label:'workUnread',detail:String(count)});
+   const priority=['confirmDelivery','inquiryPayment','inquiryReviewOffers'];
+   const rank=(key:string)=>priority.includes(key)?priority.indexOf(key):priority.length;
+   const work=[...workspaceItems].sort((a,b)=>rank(a.label)-rank(b.label));
+   if(count) work.push({href:'#notifications',label:'workUnread',detail:String(count)});
    const chats=new Set(data.filter(row=>row.conversation_id).map(row=>row.conversation_id));
    for(const conversation of conversations) if(chats.has(conversation.id)) {
     work.push({href:'#chat-'+conversation.id,label:'inquiryOpenChat',detail:String(conversation.reference)});
@@ -2092,6 +2105,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      try {await rpc('mark_notification_read',{p_notification:row.id});channel?.postMessage('read');await refreshNotices();}
      catch {show(labels.error);mark.disabled=false;}
     });
+    const reference=requestReferences.get(row.inquiry_id);
+    if(reference) link(notice,requestPageHref(loadUrl,reference),'requestDetails');
     notice.append(mark);
     list.append(notice);
    }
@@ -2662,9 +2677,41 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   } finally {image.close();}
  }
 
- function requestDetailLink(parent:HTMLElement,inquiryId:Row[string]) {
+ function requestDetailLink(parent:HTMLElement,inquiryId:Row[string],reference?:Row[string]) {
+  if(typeof reference==='string' && recordUuid(reference)) {
+   link(parent,requestPageHref(loadUrl,reference),'requestDetails');
+   return;
+  }
   const request=requestLinks.find(entry=>entry.inquiry_id===inquiryId);
   if(request) link(parent,loadUrl+'?id='+request.load_id,'requestDetails');
+ }
+
+ async function requestByReference(reference:string) {
+  const request=await rpc('transport_request_page',{p_reference:reference}) as Row|null;
+  if(!request) {
+   show(labels.loadUnavailable);
+   if(!userId && loginUrl) {
+    const url=new URL(loginUrl,window.location.origin);
+    url.searchParams.set('request',reference);
+    link(body,url.href,'login');
+   }
+   if(claimUrl) link(body,claimUrl+'?resend=1','claimResend');
+   return;
+  }
+  if(request.load_id) {await requestDetails(String(request.load_id));return;}
+  const panel=section('requestDetails');
+  panel.append(el('p',labels.reference+' · '+request.reference),el('p',text(String(request.state))),
+   el('h3',[request.origin,request.destination].join(' → ')));
+  if(request.description) panel.append(el('p',String(request.description)));
+  if(request.role==='customer' && customerUrl) {
+   const target=request.payment_id?'payment-'+request.payment_id:'request-'+request.id;
+   link(panel,customerUrl+'#'+target,request.payment_id?'inquiryPayment':'customer').className='button primary';
+  }
+  const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
+  if(home && request.chat_id) link(panel,home+'#chat-'+request.chat_id,'chat');
+  if(home && request.order_id) link(panel,home+'#booking-'+request.order_id,'bookingCases');
+  if(request.role!=='customer' && home) link(panel,home,String(request.role));
+  show('');
  }
 
  async function requestDetails(id:string) {
@@ -2778,12 +2825,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   stopChat?.();
   workspaceItems=[];
   carrierInquiryLinks.clear();
+  requestReferences.clear();
   offerRatingObserver?.disconnect();
   body.replaceChildren();
   show(labels.working);
   try {
    const availability=await client.rpc('v8_available');
    paymentsEnabled=!availability.error && availability.data===true;
+   if(loadReference) {await requestByReference(loadReference);return;}
    if(loadId) {await requestDetails(loadId);return;}
    if(page==='findTransport') {
     carrierPlan=String(await rpc('my_carrier_plan',{}));

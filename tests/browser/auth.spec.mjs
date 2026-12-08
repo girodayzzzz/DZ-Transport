@@ -34,7 +34,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -136,6 +136,13 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const approved=workspaceFixture ? (manager && role==='eq.admin') || (partner && role==='eq.partner')
     : v7 || (quickDeal && role==='eq.partner');
    return respond(approved ? {id:'approved-role'} : null);
+  }
+  if(canonicalRequest && url.pathname.endsWith('/transport_request_page')) {
+   const authenticated=request.headers()['authorization']==='Bearer fixture-access-token';
+   return respond(authenticated && data.p_reference===loadId ? {
+    id:orderId,reference:loadId,state:'under_review',role:'customer',
+    origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details'
+   } : null);
   }
   if(operatorFixture && url.pathname.includes('/rpc/operator_')) {
    const key=url.pathname.split('/').at(-1);
@@ -1502,4 +1509,20 @@ test('a signed-in account without an operator role cannot open the operator work
  await open('operator');
  await expect(page.locator('[data-portal-status]')).toHaveText(dictionary.accessDenied);
  expect(calls.some(call=>call.path.endsWith('/operator_workspace'))).toBe(false);
+});
+
+test('unpublished request reference survives sign-in and keeps the private details scoped',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{canonicalRequest:true,lang:'de'});
+ await page.setViewportSize({width:320,height:780});
+ await open('load','?ref='+loadId);
+ await expect(page.getByText('Private cargo details')).toHaveCount(0);
+ await page.locator('[data-portal-body]').getByRole('link',{name:dictionary.login}).click();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(new RegExp('/de/fracht/\\?ref='+loadId+'$'));
+ await expect(page.getByText('Private cargo details')).toBeVisible();
+ await expect(page.getByRole('link',{name:dictionary.customer,exact:true}).last()).toHaveAttribute('href',new RegExp('#request-'+orderId+'$'));
+ expect(calls.filter(call=>call.path.endsWith('/transport_request_page')).map(call=>call.data.p_reference)).toEqual([loadId,loadId]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

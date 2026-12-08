@@ -27,6 +27,11 @@ export const portalTitles = {
 export const portalCopy = {
  ...workspaceCopy,
  ...operatorCopy,
+ profileSignupNotice:['Po potrditvi e-pošte bo vaš javni profil prikazal samodejno ustvarjeno prikazno ime. Ime in vidnost lahko uredite v nastavitvah računa.','After email verification, your public profile will show an automatically generated display name. You can edit the name and visibility in your account settings.','Nach Bestätigung Ihrer E-Mail-Adresse zeigt Ihr öffentliches Profil einen automatisch vergebenen Anzeigenamen. Name und Sichtbarkeit lassen sich in den Kontoeinstellungen ändern.'],
+ profilePrivateSettings:['Zasebni podatki','Private information','Private Daten'],
+ profilePreferences:['Jezik in obvestila','Language and notifications','Sprache und Benachrichtigungen'],
+ profileLanguageHelp:['Jezik lahko spremenite v glavnem meniju. Obvestila o povpraševanjih in prevozih najdete v svojem portalu.','Change your language in the main menu. Request and transport notifications are available in your portal.','Die Sprache lässt sich im Hauptmenü ändern. Benachrichtigungen zu Anfragen und Transporten finden Sie in Ihrem Portal.'],
+ profileSecurity:['Varnost','Security','Sicherheit'],
  ...guestClaimCopy,
  ...v7Copy,
  inquiryReceived:formCopy.received,

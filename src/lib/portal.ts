@@ -1,3 +1,4 @@
+import {recordUuid,requestPageHref,requestReference} from './request-reference.mjs';
 import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referral.mjs';
 import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
@@ -23,10 +24,17 @@ export async function mountPortal(root:HTMLElement) {
  const {client}=sessionState;
  const absolute=(path:string)=>new URL(path,location.origin).href;
  let workspaceRecord='';
- const move=(target:string)=>location.replace(absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
+ let returnRequest='';
+ const move=(target:string)=>location.replace(target==='load' && returnRequest
+  ? requestPageHref(absolute(links.load),returnRequest)
+  : absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
+ const requestReturnKey='dzt-request-return';
  if(page==='login') {
-  const request=workspaceLoginTarget(new URLSearchParams(location.search));
+  const query=new URLSearchParams(location.search);
+  const reference=query.get('request');
+  const request=workspaceLoginTarget(query);
+  if(reference && requestReference(reference)) try {sessionStorage.setItem(requestReturnKey,reference);} catch {}
   if(request) try {sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));} catch {}
  }
  const show=(message:string)=>{status.textContent=message;};
@@ -129,6 +137,11 @@ export async function mountPortal(root:HTMLElement) {
   if(findTransport && configuration.partner && user.email_confirmed_at &&
    (await approvedRole(client,user.id,'partner')).data?.id) return 'findTransport';
   if(user.email_confirmed_at) {
+   try {
+    const reference=sessionStorage.getItem(requestReturnKey);
+    sessionStorage.removeItem(requestReturnKey);
+    if(reference && requestReference(reference)) {returnRequest=reference;return 'load';}
+   } catch {}
    const home=await accountPortal(client,user,configuration);
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
@@ -220,9 +233,10 @@ export async function mountPortal(root:HTMLElement) {
    if(!profile?.name) {show(labels.publicProfileUnavailable);return;}
    const card=el('article');
    card.className='transport-card';
-   card.append(el('h2',profile.name),el('p',profile.carrier?labels.publicProfileCarrier:labels.publicProfileCustomer),
-    el('p',labels.completedCustomer+' · '+profile.completed_customer));
-   if(profile.carrier) {
+   card.append(el('h2',profile.name));
+   if(profile.carrier) card.append(el('p',labels.publicProfileCarrier));
+   card.append(el('p',labels.completedCustomer+' · '+profile.completed_customer));
+   if(profile.carrier || Number(profile.completed_carrier)>0) {
     card.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
     const {data:rating}=await client.rpc('marketplace_carrier_rating',{p_profile:id});
     if(rating?.count) {
@@ -234,11 +248,14 @@ export async function mountPortal(root:HTMLElement) {
    return;
   }
   if(page==='load') {
-   const id=new URLSearchParams(location.search).get('id');
-   if(!id || !/^[a-f0-9-]{36}$/i.test(id)) {show(labels.loadUnavailable);return;}
+   const query=new URLSearchParams(location.search);
+   const id=query.get('id');
+   const reference=query.get('ref');
+   if(!recordUuid(id) && !requestReference(reference)) {show(labels.loadUnavailable);return;}
    for(const anchor of document.querySelectorAll<HTMLAnchorElement>('a[data-language]')) {
     const destination=new URL(anchor.href);
-    destination.searchParams.set('id',id);
+    if(requestReference(reference) && reference) destination.searchParams.set('ref',reference);
+    else if(id) destination.searchParams.set('id',id);
     anchor.href=destination.href;
    }
    const {data:{session}}=await auth.getSession();
@@ -246,7 +263,9 @@ export async function mountPortal(root:HTMLElement) {
     if(current?.user.id!==session?.user.id) location.reload();
    });
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
-    loadUrl:links.load,profileUrl:links.publicProfile,requestId:id,customerUrl:links.customer,carrierUrl:links.carrier});
+    loadUrl:links.load,profileUrl:links.publicProfile,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
+    customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
+    loginUrl:links.login,claimUrl:configuration.guestClaim?links.claimInquiry:undefined});
    return;
   }
   if (['callback','verify'].includes(page)) {
@@ -289,7 +308,7 @@ export async function mountPortal(root:HTMLElement) {
    return;
   }
   if(page==='register') {
-   body.append(el('p',labels.passwordHint));
+   body.append(el('p',labels.passwordHint),el('p',labels.profileSignupNotice));
    const language=document.documentElement.lang;
    const dictionary=billingCopy(['sl','en','de'].indexOf(language));
    const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
@@ -472,8 +491,10 @@ export async function mountPortal(root:HTMLElement) {
     if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
    }
    const profile=unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle());
-   body.append(el('p',user.email));
-   form(body,[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name}],labels.save,async values=>{
+   const privateInfo=el('section');
+   privateInfo.append(el('h2',labels.profilePrivateSettings),el('p',user.email));
+   body.append(privateInfo);
+   form(privateInfo,[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name}],labels.save,async values=>{
     const name=value(values,'display_name');
     if(profile) ensure(await client.from('profiles').update({display_name:name}).eq('id',user.id));
     else ensure(await client.from('profiles').insert({id:user.id,display_name:name}));
@@ -533,9 +554,15 @@ export async function mountPortal(root:HTMLElement) {
    }
    if(configuration.operator && ((configuration.manager && (await approvedRole(client,user.id,'admin')).data?.id) ||
      (await approvedRole(client,user.id,'operator')).data?.id)) body.append(authLink('operator',labels.operator));
+   const preferences=el('section');
+   preferences.append(el('h2',labels.profilePreferences),el('p',labels.profileLanguageHelp));
+   body.append(preferences);
+   const security=el('section');
+   security.append(el('h2',labels.profileSecurity),authLink('forgot',labels.forgot));
+   body.append(security);
    const factors=unwrap(await auth.mfa.listFactors());
    if(factors && !factors.totp.length) {
-    const enrollment=form(body,[],labels.mfa,async ()=>{
+    const enrollment=form(security,[],labels.mfa,async ()=>{
      for(const old of factors.all.filter(factor=>factor.factor_type==='totp' && factor.status==='unverified')) {
       ensure(await auth.mfa.unenroll({factorId:old.id}));
      }
@@ -543,7 +570,7 @@ export async function mountPortal(root:HTMLElement) {
      if(!factor) throw new Error(labels.error);
      const setup=el('section');
      setup.append(el('p',labels.mfaSecret),el('code',factor.totp.secret));
-     body.append(setup);
+     security.append(setup);
      form(setup,[{name:'code',label:labels.code,min:6,max:6,autocomplete:'one-time-code'}],labels.mfa,async values=>{
       ensure(await auth.mfa.challengeAndVerify({factorId:factor.id,code:value(values,'code')}));
       move('account');

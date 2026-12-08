@@ -22,7 +22,9 @@ const billing=billingCopy(position(lang));
 const euro=new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'});
 const legal=['privacy','terms','cookies'].includes(page);
 const sections=editorial[page as keyof typeof editorial] || [];
-const claimEnabled=interactive && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true';
+const portalEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true';
+const requestPageEnabled=portalEnabled && import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true';
+const claimEnabled=portalEnabled && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true';
 const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','partnerNext','confirmationRoute'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
 ---
 <Layout {lang} {page}>
@@ -111,6 +113,11 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     {settings.email && <p><a href={'mailto:'+settings.email}>{settings.email}</a></p>}{settings.telephone&&<p><a href={'tel:'+settings.telephone.replace(/\s/g,'')}>{settings.telephone}</a></p>}
     {page==='contact' && settings.businessHours && <p>{t(lang,['Delovni čas','Business hours','Geschäftszeiten'])} {settings.businessHours}</p>}
     {page==='terms' && settings.legal.contractualRole && <p>{localizedDisclosure(settings.legal.contractualRole,lang)}</p>}
+    {['terms','privacy'].includes(page) && <section>
+     <h2>{t(lang,['Javni profil in povpraševanja','Public profile and requests','Öffentliches Profil und Anfragen'])}</h2>
+     <p>{t(lang,portalCopy.profileSignupNotice)}</p>
+     <p>{t(lang,['Javni profil prikazuje prikazno ime, razpoložljive ocene, število zaključenih prevozov in oznako trenutno odobrenega prevoznika. Pri aktivnem objavljenem oglasu je javno viden pregledani povzetek. Podrobnosti povpraševanja, ponudbe, plačila in pogovori so omejeni na upravičene vloge.','The public profile shows a display name, available ratings, completed transport counts and a badge for currently approved carriers. Active published listings show their reviewed summary publicly. Request details, offers, payments and conversations are restricted to authorized roles.','Das öffentliche Profil zeigt Anzeigename, verfügbare Bewertungen, abgeschlossene Transporte und eine Kennzeichnung für aktuell zugelassene Transportunternehmen. Bei aktiven veröffentlichten Anzeigen ist die geprüfte Zusammenfassung öffentlich. Anfragedetails, Angebote, Zahlungen und Gespräche sind berechtigten Rollen vorbehalten.'])}</p>
+    </section>}
     {page==='privacy' && localizedDisclosure(settings.privacy.provider,lang) && <section>
      <h2>{t(lang,['Ponudniki obdelave podatkov','Data service providers','Datenverarbeitungsdienstleister'])}</h2>
      <p>{localizedDisclosure(settings.privacy.provider,lang)}</p>
@@ -128,6 +135,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
       <a class="button secondary" href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a>
      </div>}
      <div class="actions">
+     {requestPageEnabled && <a data-request-page hidden class="button secondary" href={url(lang,'load')}>{t(lang,copy.requestPage)}</a>}
      <a data-guest-tracking hidden class="button primary" href={url(lang,'contact')}>{t(lang,copy.confirmationSupport)}</a>
      <a class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
      </div>
@@ -145,6 +153,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
  </>}
 </Layout>
 <script>
+ import {requestPageHref} from '../lib/request-reference.mjs';
  import {submissionReceipt} from '../lib/form-core.mjs';
  const panel=document.querySelector<HTMLElement>('[data-confirmation-copy]');
  if (panel) {
@@ -162,6 +171,11 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      route.hidden=false;
     }
     if(entry.kind==='inquiry') for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
+    const request=panel.querySelector<HTMLAnchorElement>('[data-request-page]');
+    if(request && entry.kind==='inquiry') {
+     request.href=requestPageHref(request.href,entry.requestReference ?? entry.reference);
+     request.hidden=false;
+    }
     const claim=panel.querySelector<HTMLElement>('[data-claim-next]');
     if(claim && entry.claimAvailable) {
      claim.hidden=false;

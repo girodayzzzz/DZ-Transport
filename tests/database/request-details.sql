@@ -267,7 +267,8 @@ end $$;
 reset role;
 update public.transport_inquiries set status='delivered' where id='15100000-0000-0000-0000-000000000001';
 insert into dz_private.marketplace_profiles(user_id,public_id,display_name,visible)
-values('15000000-0000-0000-0000-000000000002','15400000-0000-0000-0000-000000000001','Test carrier',true);
+values('15000000-0000-0000-0000-000000000002','15400000-0000-0000-0000-000000000001','Test carrier',true)
+ on conflict(user_id) do update set public_id=excluded.public_id,display_name=excluded.display_name,visible=excluded.visible;
 select set_config('test.order_id',(select id::text from public.transport_orders
  where inquiry_id='15100000-0000-0000-0000-000000000001'),true);
 set local role authenticated;

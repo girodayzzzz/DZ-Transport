@@ -70,7 +70,8 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave}) {
    const result=await database.json();
    if (!database.ok) return reply(result?.code==='P0002' ? 429 : 503,{ok:false});
    if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return reply(503,{ok:false});
-   return reply(200,{ok:true,reference:payload.reference,...afterSave?.(context,payload)});
+   return reply(200,{ok:true,reference:payload.reference,
+    ...(action==='guest-inquiry'?{requestReference:result}:{}),...afterSave?.(context,payload)});
   } catch {
    return reply(503,{ok:false});
   }
