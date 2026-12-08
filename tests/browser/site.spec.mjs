@@ -515,7 +515,7 @@ test('pilot build submits both guest forms with development fixtures',async({pag
   await page.route(origin+'/api/'+endpoint,async route=>{
    const data=route.request().postDataJSON();
    receipts.push({kind,data});
-   await route.fulfill({status:200,json:{ok:true,reference:data.reference}});
+   await route.fulfill({status:200,json:{ok:true,reference:data.reference,claimAvailable:kind==='inquiry'}});
   });
  }
  await page.goto(path('/en/inquiry/'));
@@ -530,6 +530,16 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit inquiry').click();
  await expect(page.getByText('Your request has been received.')).toBeVisible();
+ const claim=page.getByRole('link',{name:'Request a new link'});
+ if(process.env.PUBLIC_DZ_GUEST_CLAIM==='true') {
+  await page.route(origin+'/api/guest-claim',route=>route.fulfill({status:202,json:{ok:true}}));
+  await claim.click();
+  await expect(page.locator('[name=reference]')).toHaveValue(receipts[0].data.reference);
+  await page.locator('[name=email]').fill('transport@example.invalid');
+  await btn(page,'Fixture verification').click();
+  await btn(page,'Request a new link').click();
+  await expect(page.getByText(/If the details match/)).toBeVisible();
+ }
  await page.goto(path('/en/partners/'));
  await fillRequired(page);
  await btn(page,'Fixture verification').click();

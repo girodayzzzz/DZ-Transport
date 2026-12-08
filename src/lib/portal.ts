@@ -1,3 +1,4 @@
+import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
 import {accountPortal,approvedRole} from './portal-role';
@@ -9,7 +10,7 @@ export type Field = {name:string; label:string; type?:string; min?:number; max?:
 
 export async function mountPortal(root:HTMLElement) {
  const {configuration,labels,links}=JSON.parse(root.dataset.init!) as {
-  configuration:{url:string;key:string;google:boolean;manager?:boolean;partner?:boolean;onboarding?:boolean;quickDeal?:boolean};
+  configuration:{url:string;key:string;google:boolean;manager?:boolean;partner?:boolean;onboarding?:boolean;quickDeal?:boolean;guestClaim?:boolean;claimSiteKey?:string};
   labels:Record<string,string>;
   links:Record<string,string>;
  };
@@ -116,6 +117,7 @@ export async function mountPortal(root:HTMLElement) {
  const returnToFinder=page==='login' && new URLSearchParams(location.search).get('next')==='findTransport';
  async function afterSignIn(user:User|null|undefined,findTransport=false) {
   if(!user) return 'customer';
+  if(configuration.guestClaim && pendingClaim()) return 'claimInquiry';
   if(findTransport && configuration.partner && user.email_confirmed_at &&
    (await approvedRole(client,user.id,'partner')).data?.id) return 'findTransport';
   return accountPortal(client,user,configuration);
@@ -150,6 +152,43 @@ export async function mountPortal(root:HTMLElement) {
 
  try {
   show('');
+  if(page==='claimInquiry') {
+   const token=readClaimLink();
+   if(!token) {
+    renderClaimResend(body,configuration.claimSiteKey ?? '',labels);
+    return;
+   }
+   const {data:{user}}=await auth.getUser();
+   const resend=authLink('claimInquiry',labels.claimResend);
+   resend.href+='?resend=1';
+   if(!user?.email_confirmed_at) {
+    body.append(el('p',labels.claimSignIn),authLink('login',labels.login),authLink('register',labels.register),resend);
+    sessionState.subscribe(session=>{
+     if(session?.user.email_confirmed_at) location.reload();
+    });
+    return;
+   }
+   body.append(el('p',labels.claimAccount),el('p',user.email));
+   const confirmation=form(body,[],labels.claimConfirm,async ()=>{
+    const {data:{session}}=await auth.getSession();
+    if(!session || session.user.id!==user.id) throw new Error(labels.authRequired);
+    const response=await claimRequest({action:'redeem',token},session.access_token);
+    if([400,401,409].includes(response.status)) {show(labels.claimInvalid);return;}
+    if(!response.ok) throw new Error(labels.error);
+    const result=await response.json();
+    if(result?.ok!==true || !/^[0-9a-f-]{36}$/i.test(result.inquiry)) throw new Error(labels.error);
+    finishClaim(result.inquiry,user.id);
+    move('customer');
+   });
+   body.append(resend);
+   sessionState.subscribe(session=>{
+    if(session?.user.id!==user.id) {
+     confirmation.remove();
+     location.reload();
+    }
+   });
+   return;
+  }
   if(page==='publicProfile') {
    const id=new URLSearchParams(location.search).get('id');
    if(!id || !/^[a-f0-9-]{36}$/i.test(id)) {show(labels.publicProfileUnavailable);return;}
@@ -488,7 +527,13 @@ export async function mountPortal(root:HTMLElement) {
      return;
     }
    }
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   let claimedInquiry:string|undefined;
+   if(page==='customer') try {
+    const claim=JSON.parse(sessionStorage.getItem(claimedInquiryKey) ?? 'null');
+    if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
+    sessionStorage.removeItem(claimedInquiryKey);
+   } catch {}
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
   }
  } catch {
   show(labels.error);

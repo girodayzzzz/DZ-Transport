@@ -146,3 +146,41 @@ test('V10 cargo fields are optional for older submissions and only accepted in t
  delete moving.cargo.deliveryCarryingHelp;
  assert.equal(validateGuestInquiry(moving,now).cargo.deliveryCarryingHelp,undefined);
 });
+
+test('a guest receipt survives provider failure and email is independent of the intake response',async t=>{
+ const origin='https://dz-transport.eu';
+ const env={DZ_SITE_MODE:'production',DZ_GUEST_INTAKE:'true',DZ_GUEST_CLAIM_ENABLED:'true',PUBLIC_DZ_GUEST_CLAIM:'true',DZ_TRANSPORT_EMAIL_ENABLED:'true',
+  DZ_SITE_ORIGIN:origin,TURNSTILE_SECRET:'fixture',DZ_IP_HASH_KEY:'x'.repeat(32),SUPABASE_URL:'https://test-ref.supabase.co',
+  SUPABASE_SECRET_KEY:'stub',SUPABASE_PUBLISHABLE_KEY:'fixture',RESEND_API_KEY:'fixture',DZ_TRANSPORT_EMAIL_FROM:'fixture@example.invalid'};
+ const context=patch=>({env:{...env,...patch},waitUntil:promise=>background.push(promise),
+  request:new Request(origin+'/api/inquiry',{method:'POST',
+   headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},
+   body:JSON.stringify({...fixture(),language:'de',turnstileToken:'fixture'})})});
+ const background=[];
+ let sent,issued;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(url.includes('siteverify')) return Response.json({success:true,hostname:'dz-transport.eu',action:'guest-inquiry'});
+  if(url.includes('ingest_guest_inquiry')) return Response.json('12345678-1234-1234-1234-123456789abc');
+  if(url.includes('issue_guest_inquiry_claim')) {
+   issued=JSON.parse(options.body);
+   return Response.json({email:'guest@example.invalid',language:'de'});
+  }
+  assert.equal(url,'https://api.resend.com/emails');
+  sent=JSON.parse(options.body);
+  return new Response(null,{status:503});
+ });
+ const receipt=await onRequest(context());
+ assert.deepEqual(await receipt.json(),{ok:true,reference:'DZT-20261126-ABC123',claimAvailable:true});
+ await Promise.all(background);
+ assert.deepEqual(sent.to,['guest@example.invalid']);
+ const link=new URL(sent.text.split('\n').at(-1));
+ assert.equal(link.pathname,'/de/anfrage-verknuepfen/');
+ assert.equal(link.search,'');
+ const token=new URLSearchParams(link.hash.slice(1)).get('claim');
+ assert.match(token,/^[0-9a-f]{64}$/);
+ const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex');
+ assert.deepEqual(issued,{p_reference:'DZT-20261126-ABC123',p_email:'guest@example.invalid',p_hash:hash,p_network:null});
+ await onRequest(context({DZ_SITE_MODE:'pilot'}));
+ await onRequest(context({DZ_TRANSPORT_EMAIL_ENABLED:'false'}));
+ assert.equal(background.length,1);
+});

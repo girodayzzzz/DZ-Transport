@@ -68,6 +68,9 @@ export function pagesDeploymentIssues(env) {
  if(!publicPortal && ['PUBLIC_DZ_MANAGER','PUBLIC_DZ_PARTNER'].some(name=>env[name]==='true'))
   issues.push('PUBLIC_DZ_PORTAL=true is required for manager and carrier panels');
  const forms=[['PUBLIC_DZ_GUEST_INTAKE','DZ_GUEST_INTAKE'],['PUBLIC_DZ_GUEST_PARTNER_INTAKE','DZ_GUEST_PARTNER_INTAKE']];
+ if(env.PUBLIC_DZ_GUEST_CLAIM==='true' && (!publicPortal || env.PUBLIC_DZ_GUEST_INTAKE!=='true'
+  || !/^[A-Za-z0-9_-]{12,100}$/.test(env.PUBLIC_TURNSTILE_SITE_KEY || '')))
+  issues.push('Guest inquiry linking requires the customer portal, guest intake and a Turnstile site key');
  const formsEnabled=forms.some(([name])=>env[name]==='true');
  for(const [build,runtime] of forms) {
   if((env[build]==='true')!==(env[runtime]==='true')) issues.push(build+' and '+runtime+' must agree');

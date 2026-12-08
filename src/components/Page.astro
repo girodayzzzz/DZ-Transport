@@ -3,6 +3,7 @@ import {localizedDisclosure, interactive,isProduction} from '../lib/site-config.
 import {corridors} from '../lib/corridors';
 import settings from '../../config/site.json';
 import {intro,t,titles,faq,process,booking,serviceDetails} from '../lib/content';
+import {guestClaimCopy} from '../lib/guest-claim-copy';
 import {portalCopy,portalTitles} from '../lib/portal-copy';
 import {billingCopy,carrierPlans} from '../lib/billing-copy';
 import {business,editorial} from '../lib/editorial';
@@ -21,6 +22,7 @@ const billing=billingCopy(position(lang));
 const euro=new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'});
 const legal=['privacy','terms','cookies'].includes(page);
 const sections=editorial[page as keyof typeof editorial] || [];
+const claimEnabled=interactive && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true';
 const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','partnerNext','confirmationRoute'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
 ---
 <Layout {lang} {page}>
@@ -44,7 +46,10 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
   <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width']}>
    {page==='services' && <><h2 class="sr-only">{t(lang,titles.services)}</h2><Cards {lang}/></>}
    {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
-   {page==='inquiry' && <Forms {lang} kind="inquiry"/>}
+   {page==='inquiry' && <>
+    <Forms {lang} kind="inquiry"/>
+    {claimEnabled && <p>{t(lang,guestClaimCopy.claimExisting)} <a href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a></p>}
+   </>}
    {page==='partners' && <>
     {carrierEnabled && <section class="carrier-onboarding" id="carrier-onboarding">
      <h2>{t(lang,['Kako do portala za prevoznike','How to access the carrier portal','Zugang zum Partnerportal'])}</h2>
@@ -119,6 +124,9 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    {page==='confirmation' && <>
     <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2 tabindex="-1"></h2><p data-reference></p><p data-confirmed-route hidden></p><p data-next-step></p>
      <p data-guest-tracking hidden>{t(lang,copy.guestTracking)}</p><p>{confirmation.referenceNote}</p>
+     {claimEnabled && <div data-claim-next hidden><p>{t(lang,guestClaimCopy.claimNext)}</p><p>{t(lang,guestClaimCopy.claimNoMail)}</p>
+      <a class="button secondary" href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a>
+     </div>}
      <div class="actions">
      <a data-guest-tracking hidden class="button primary" href={url(lang,'contact')}>{t(lang,copy.confirmationSupport)}</a>
      <a class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
@@ -154,6 +162,11 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      route.hidden=false;
     }
     if(entry.kind==='inquiry') for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
+    const claim=panel.querySelector<HTMLElement>('[data-claim-next]');
+    if(claim && entry.claimAvailable) {
+     claim.hidden=false;
+     panel.querySelector<HTMLElement>('[data-next-step]')!.hidden=true;
+    }
     panel.hidden=false;
     panel.querySelector('h2')?.focus();
     const missing=document.querySelector<HTMLElement>('[data-confirmation-missing]');

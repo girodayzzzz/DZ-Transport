@@ -1,4 +1,5 @@
 import {rpc} from '../lib/transport-payments.mjs';
+import {sendTransportEmail} from '../lib/transport-email.mjs';
 
 const origin='https://dz-transport.eu';
 const portalPaths={customer:'/portal-stranke/',carrier:'/portal-prevozniki/'};
@@ -44,13 +45,8 @@ export async function onRequestPost({request,env}) {
    let sent=false;
    if(template && path) {
     try {
-     const response=await fetch('https://api.resend.com/emails',{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-      headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'dz-alert/'+job.id},
-      body:JSON.stringify({from:env.DZ_TRANSPORT_EMAIL_FROM,to:[job.email],subject:template.subject,
-       text:template.text+'\n\n'+origin+path})
-     });
-     sent=response.ok;
+     sent=await sendTransportEmail(env,{to:job.email,subject:template.subject,
+      text:template.text+'\n\n'+origin+path,key:'dz-alert/'+job.id});
     } catch {
      // Keep the queue item available for a bounded retry.
     }
