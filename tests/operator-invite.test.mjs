@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {operatorSignupReferral} from '../src/lib/operator-referral.mjs';
+import {forgetOperatorReferral,operatorSignupReferral,rememberOperatorReferral} from '../src/lib/operator-referral.mjs';
 import {onRequestPost} from '../functions/api/operator-invite.js';
 
 const origin='https://dz-transport.eu';
@@ -17,6 +17,18 @@ function request(contact=id,lang='en',headers={}) {
 test('registration sends only syntactically valid personal and general referral identifiers',()=>{
  assert.deepEqual(operatorSignupReferral('#invite='+id+'&ref='+token),{dz_operator_invite:id,dz_operator_ref:token});
  assert.deepEqual(operatorSignupReferral('#invite=bad&phone=secret'),{});
+});
+
+test('a later general link keeps the personal invitation in the same signup session',()=>{
+ const values=new Map();
+ const storage={
+  setItem:(key,value)=>values.set(key,value),getItem:key=>values.get(key),removeItem:key=>values.delete(key)
+ };
+ assert.deepEqual(rememberOperatorReferral(storage,'#invite='+id,0),{dz_operator_invite:id});
+ assert.deepEqual(rememberOperatorReferral(storage,'#ref='+token,1),{dz_operator_invite:id,dz_operator_ref:token});
+ assert.deepEqual(rememberOperatorReferral(storage,'',2),{dz_operator_invite:id,dz_operator_ref:token});
+ forgetOperatorReferral(storage);
+ assert.deepEqual(rememberOperatorReferral(storage,'',3),{});
 });
 
 test('operator mail uses the authenticated RPC, its canonical recipient and a stable delivery key',async t=>{

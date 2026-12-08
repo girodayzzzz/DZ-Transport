@@ -1,4 +1,4 @@
-import {operatorSignupReferral} from './operator-referral.mjs';
+import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referral.mjs';
 import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import type {User} from '@supabase/supabase-js';
@@ -296,7 +296,7 @@ export async function mountPortal(root:HTMLElement) {
    const dictionary=billingCopy(['sl','en','de'].indexOf(language));
    const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
    const signupIntent=new URLSearchParams(location.search).get('role')==='carrier' ? 'carrier' : 'customer';
-   const referral=configuration.operator ? operatorSignupReferral(location.hash) : {};
+   const referral=configuration.operator ? rememberOperatorReferral(sessionStorage,location.hash) : {};
    if(Object.keys(referral).length) {
     body.append(el('p',labels.operatorReferralHelp));
    }
@@ -320,6 +320,7 @@ export async function mountPortal(root:HTMLElement) {
      }}
     })));
     if(result.session) ensure(await auth.signOut());
+    if(configuration.operator) forgetOperatorReferral(sessionStorage);
     show(labels.registrationNext);
     body.replaceChildren();
     resendConfirmation(value(values,'email').trim());

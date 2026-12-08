@@ -100,7 +100,16 @@ begin
  values(auth.uid(),p_operator,'role',btrim(p_reason),to_jsonb(p_approved));
  insert into public.user_roles(user_id,role,approved) values(p_operator,'operator',p_approved)
  on conflict(user_id,role) do update set approved=excluded.approved;
- if p_approved then insert into dz_private.operator_codes(operator_id) values(p_operator) on conflict do nothing; end if;
+ if p_approved then
+  insert into dz_private.operator_codes(operator_id) values(p_operator) on conflict do nothing;
+ else
+  insert into dz_private.operator_audit(actor_id,record_id,action,reason,previous)
+  select auth.uid(),account_id,'support_owner',btrim(p_reason),to_jsonb(p_operator)
+  from dz_private.operator_support where operator_id=p_operator;
+  update dz_private.operator_support set operator_id=null,
+   state=case when state='closed' then state else 'escalated' end,updated_at=clock_timestamp()
+  where operator_id=p_operator;
+ end if;
 end $$;
 
 create function public.operator_set_owner(p_account uuid,p_operator uuid,p_reason text) returns void
@@ -115,8 +124,11 @@ begin
  select operator_id into prior from dz_private.operator_support where account_id=p_account;
  insert into dz_private.operator_audit(actor_id,record_id,action,reason,previous,current_value)
  values(auth.uid(),p_account,'support_owner',btrim(p_reason),to_jsonb(prior),to_jsonb(p_operator));
- insert into dz_private.operator_support(account_id,operator_id) values(p_account,p_operator)
+ insert into dz_private.operator_support(account_id,operator_id,state)
+ values(p_account,p_operator,case when p_operator is null then 'escalated' else 'open' end)
  on conflict(account_id) do update set operator_id=excluded.operator_id,updated_at=now(),
+ state=case when excluded.operator_id is null and operator_support.state<>'closed' then 'escalated'
+  else operator_support.state end,
  note=case when operator_support.operator_id is distinct from excluded.operator_id then '' else operator_support.note end,
  next_task=case when operator_support.operator_id is distinct from excluded.operator_id then '' else operator_support.next_task end;
 end $$;

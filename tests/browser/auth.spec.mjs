@@ -1479,7 +1479,9 @@ for(const [lang,device] of [['sl','desktop'],['en','desktop'],['de','mobile']]) 
 
 for(const role of ['customer','carrier']) test('operator referral reaches '+role+' registration metadata',async({page})=>{
  const {open,dictionary,calls}=await setup(page,{partner:true,operatorFixture:{approved:false}});
- await open('register','?role='+role+'#invite='+chatId+'&ref='+orderId);
+ await open('register','?role='+role+'#invite='+chatId);
+ await expect(page.getByText(dictionary.operatorReferralHelp)).toBeVisible();
+ await open('register','?role='+role+'#ref='+orderId);
  await expect(page.getByText(dictionary.operatorReferralHelp)).toBeVisible();
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);

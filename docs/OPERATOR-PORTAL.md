@@ -12,7 +12,7 @@ Administrator izvozi obračun po mesecu nastanka postavk v UTC in evidentira že
 
 ## Podatki in podpora
 
-Operater vidi lastne kontakte in njihove interne opombe, svoje pridobitve ter obračune. Pri računih, ki jih vodi, lahko vidi registracijo, stanje prevozniške prijave, referenco in stanje povpraševanja oziroma prevoza. Vidi ločen podporni pogovor, opombe in naslednje opravilo. Uporabnik ima do podpore povezavo v nastavitvah računa. Internih opomb ne vidi. Po predaji lahko pogovor odpre administrator z MFA. Po prenosu je zgodovina pogovora dostopna novemu skrbniku, prejšnji skrbnik izgubi dostop. Zasebni pogovor o prevozu še vedno uporablja obstoječa dovoljenja.
+Operater vidi lastne kontakte in njihove interne opombe, svoje pridobitve ter obračune. Pri računih, ki jih vodi, lahko vidi registracijo, stanje prevozniške prijave, referenco in stanje povpraševanja oziroma prevoza. Vidi ločen podporni pogovor, opombe in naslednje opravilo. Uporabnik ima do podpore povezavo v nastavitvah računa. Internih opomb ne vidi. Po predaji lahko pogovor odpre administrator z MFA. Po prenosu je zgodovina pogovora dostopna novemu skrbniku, prejšnji skrbnik izgubi dostop. Odprti pogovori operaterja, ki mu je bila odvzeta vloga, se predajo administratorju. Zasebni pogovor o prevozu še vedno uporablja obstoječa dovoljenja.
 
 ## Uvedba in povrnitev
 

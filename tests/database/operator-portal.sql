@@ -169,6 +169,9 @@ select pg_temp.op_assert(
  and (select operator_id='91000000-0000-0000-0000-000000000002' from public.operator_commissions(date_trunc('month',current_date)::date) where kind='customer'),
  'Correction is audited without editing the original commission snapshot');
 select public.operator_set_role('91000000-0000-0000-0000-000000000003',false,'Fixture role withdrawal');
+select pg_temp.op_assert(exists(select from public.operator_support_threads()
+ where account_id='91000000-0000-0000-0000-000000000006' and state='escalated'),
+ 'Unassigned conversations are escalated when their operator role is withdrawn');
 set local request.jwt.claims='{"sub":"91000000-0000-0000-0000-000000000003"}';
 select pg_temp.op_assert(not exists(select from public.operator_support_threads()), 'Role withdrawal ends support access');
 select pg_temp.op_assert(not exists(select from public.operator_commissions(date_trunc('month',current_date)::date)),
