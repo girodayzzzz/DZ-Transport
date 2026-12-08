@@ -164,12 +164,10 @@ export async function mountPortal(root:HTMLElement) {
   section.append(feedback,authLink('login',labels.login));
   body.append(section);
  }
- const googleButton=(remember?:HTMLInputElement|null)=>{
-  if(configuration.google) form(body,[],labels.google,async ()=>{
-   sessionState.setOAuthPreference(remember?.checked===true,returnToFinder);
-   ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
-  });
- };
+ const googleButton=(remember?:HTMLInputElement|null)=>configuration.google ? form(body,[],labels.google,async ()=>{
+  sessionState.setOAuthPreference(remember?.checked===true,returnToFinder);
+  ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
+ }) : null;
 
  try {
   show('');
@@ -296,10 +294,16 @@ export async function mountPortal(root:HTMLElement) {
    const dictionary=billingCopy(['sl','en','de'].indexOf(language));
    const currency=new Intl.NumberFormat(language,{style:'currency',currency:'EUR'});
    const signupIntent=new URLSearchParams(location.search).get('role')==='carrier' ? 'carrier' : 'customer';
-   const referral=configuration.operator ? rememberOperatorReferral(sessionStorage,location.hash) : {};
-   if(Object.keys(referral).length) {
-    body.append(el('p',labels.operatorReferralHelp));
-   }
+   let googleForm:HTMLFormElement|null=null;
+   const referralHelp=el('p',labels.operatorReferralHelp);
+   const readReferral=()=>{
+    const referral=configuration.operator ? rememberOperatorReferral(sessionStorage,location.hash) : {};
+    if(Object.keys(referral).length) {
+     if(!referralHelp.isConnected) body.prepend(referralHelp);
+     googleForm?.remove();
+    }
+    return referral;
+   };
    const role:Field={name:'signup_intent',label:labels.registrationRole,value:signupIntent,options:[
     ['customer',labels.registerCustomer],['carrier',labels.registerCarrier]
    ]};
@@ -314,13 +318,16 @@ export async function mountPortal(root:HTMLElement) {
     const result=unwrap(await sessionState.startSession(false,()=>auth.signUp({
      email:value(values,'email').trim(),password:chosenPassword,
      options:{emailRedirectTo:absolute(links.verify),data:{
-      ...referral,
+      ...readReferral(),
       dz_signup_intent:carrier ? 'carrier' : 'customer',
       ...(carrier ? {dz_preferred_plan:preferredCarrierPlan(value(values,'preferred_plan')) ?? 'free'} : {})
      }}
     })));
     if(result.session) ensure(await auth.signOut());
-    if(configuration.operator) forgetOperatorReferral(sessionStorage);
+    if(configuration.operator) {
+     window.removeEventListener('hashchange',readReferral);
+     forgetOperatorReferral(sessionStorage);
+    }
     show(labels.registrationNext);
     body.replaceChildren();
     resendConfirmation(value(values,'email').trim());
@@ -356,7 +363,8 @@ export async function mountPortal(root:HTMLElement) {
     renderPlan();
    }
    body.append(authLink('verify',labels.resendConfirmation));
-   if(!Object.keys(referral).length) googleButton();
+   if(!Object.keys(readReferral()).length) googleForm=googleButton();
+   if(configuration.operator) window.addEventListener('hashchange',readReferral);
    return;
   }
   if(page==='forgot') {
