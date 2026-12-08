@@ -74,16 +74,20 @@ export function emailDetails(data) {
  return [header, ...blocks, ...(data.permission ? [section('Permissions', data.permission)] : [])].join('\n\n');
 }
 
-export async function submit(postTo, data, request = fetch, timeout = 18000) {
+export async function submitReceipt(postTo, data, request = fetch, timeout = 18000) {
  const response = await request(postTo,{
   method:'POST',credentials:'omit',redirect:'error',
   headers:{Accept:'application/json','Content-Type':'application/json'},
   body:JSON.stringify(data),
   signal:AbortSignal.timeout(timeout)
  });
- if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;
+ if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return null;
  const receipt = await response.json();
- return receipt?.ok === true && (!('reference' in receipt) || receipt.reference === data.reference);
+ return receipt?.ok === true && (!('reference' in receipt) || receipt.reference === data.reference) ? receipt : null;
+}
+
+export async function submit(...args) {
+ return Boolean(await submitReceipt(...args));
 }
 
 export function confirmationRoute(pickup, delivery) {
@@ -96,5 +100,6 @@ export function confirmationRoute(pickup, delivery) {
 export function submissionReceipt(value,now=Date.now()) {
  if(!value || !/^DZT-\d{8}-[A-Z0-9]{6}$/.test(value.reference)
   || !['inquiry','partner'].includes(value.kind) || !Number.isFinite(value.expiresAt) || value.expiresAt<=now) return null;
- return {reference:value.reference,kind:value.kind,route:value.kind==='inquiry' && typeof value.route==='string' ? value.route.slice(0,243) : ''};
+ return {reference:value.reference,kind:value.kind,route:value.kind==='inquiry' && typeof value.route==='string' ? value.route.slice(0,243) : '',
+  ...(value.kind==='inquiry' && value.claimAvailable===true ? {claimAvailable:true} : {})};
 }

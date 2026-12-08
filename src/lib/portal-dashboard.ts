@@ -18,6 +18,7 @@ type Context = {
  unwrap:<T>(response:{data:T;error:unknown})=>T;
  userId:string;
  quickDeal?:boolean;
+ claimedInquiry?:string;
  loadUrl:string;
  profileUrl:string;
  preferredPlan?:CarrierPlan;
@@ -45,7 +46,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,loadUrl,profileUrl,preferredPlan,requestId:loadId,customerUrl,carrierUrl,findTransportUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,customerUrl,carrierUrl,findTransportUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
@@ -435,9 +436,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    rows('transport_status_history','inquiry_id,status,created_at'),
    unwrapQuery('profiles','display_name','id',userId),marketplaceRows('marketplace_customer_offers')
   ]);
+  if(claimedInquiry && !inquiries.some(row=>row.id===claimedInquiry)) {
+   const {data}=await client.from('transport_inquiries').select('id,reference,origin,destination,status')
+    .eq('customer_id',userId).eq('id',claimedInquiry).maybeSingle();
+   if(data) inquiries.unshift(data);
+  }
   const visible=new Map(inquiries.map(row=>[row.id,row.reference]));
   const refs=new Map(inquiries.map(row=>[row.reference,row]));
   const requests=new Map(inquiries.map((row,index)=>[row.id,`customer-request-${index+1}`]));
+  const claimed=requests.get(claimedInquiry ?? '');
+  if(claimed) window.history.replaceState(null,'','#'+claimed);
   const activePayments=new Map<Row[string],Row>();
   for(const payment of paymentRows) {
    if(!payment.superseded && ['checkout_pending','payment_failed'].includes(String(payment.state))) {
@@ -508,6 +516,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     parent.id=requests.get(row.id)!;
     parent.tabIndex=-1;
     parent.dataset.inquiryFocus='';
+    if(claimed && row.id===claimedInquiry) {
+     const confirmation=el('p',labels.claimLinked);
+     confirmation.className='notice';
+     confirmation.setAttribute('role','status');
+     parent.prepend(confirmation);
+    }
     const controls=el('div');
     controls.className='customer-request-actions';
     parent.append(controls);
@@ -561,7 +575,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    offerSummary(parent,row);
    const offer=terms.get(row.id);
    const details=offer?.carrier ? offerTerms(parent,row,false) : undefined;
-   if(!offerCurrent(row) || paymentsEnabled || activePayments.has(row.inquiry_id)) return;
+   if(!offerCurrent(row) || activePayments.has(row.inquiry_id)) return;
+   if(offer?.legacy_guest_offer===true) {
+    parent.append(el('p',labels.guestManualOffer));
+    action(parent,'accept',[field('confirm','bookingConfirm',{type:'checkbox'})],async()=>{
+     await rpc('accept_customer_offer',{p_quote:row.id});
+    });
+    return;
+   }
+   if(paymentsEnabled) return;
    if(details) offerAcceptance(parent,details,'accept',async()=>{
     await rpc('accept_customer_offer',{p_quote:row.id});
    });
@@ -2322,7 +2344,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    paymentRows=paymentsEnabled ? await rows('transport_payments',paymentColumns) : [];
    bookingOrders=await rpc('booking_order_cases',{}) as BookingOrder[];
    if(page!=='manager') conversations=await rows('transport_conversations','id,order_id,reference');
-   if(page==='customer') await customer();
+   if(page==='customer') {
+    await customer();
+    claimedInquiry=undefined;
+   }
    if(page==='carrier') await carrier();
    if(page==='manager') await manager();
    await bookingCasesPanel();

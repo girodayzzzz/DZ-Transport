@@ -1,7 +1,9 @@
+import {claimTitle,guestClaimCopy} from './guest-claim-copy';
 import {copy as formCopy} from './form-copy';
 import {v7Copy} from './v7-copy';
 
 export const portalTitles = {
+ claimInquiry:claimTitle,
  load: v7Copy.load,
  publicProfile: ['Javni profil','Public profile','Öffentliches Profil'],
  login: ['Prijava','Sign in','Anmelden'],
@@ -20,6 +22,7 @@ export const portalTitles = {
 };
 
 export const portalCopy = {
+ ...guestClaimCopy,
  ...v7Copy,
  inquiryReceived:formCopy.received,
  inquiryWaiting:['Trenutno ni odprtih ponudb. Nove ponudbe bodo na voljo tukaj v portalu.','There are no open offers at the moment. New offers will appear here in your portal.','Zurzeit liegen keine offenen Angebote vor. Neue Angebote erscheinen hier im Portal.'],

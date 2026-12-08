@@ -6,5 +6,6 @@ export function portalConfiguration(env, interactive, pilot=false) {
   throw new Error('Portal requires a hosted Supabase URL and a publishable key');
  }
  return {url, key, google:env.PUBLIC_DZ_GOOGLE === 'true', manager:env.PUBLIC_DZ_MANAGER === 'true',
+  ...(env.PUBLIC_DZ_GUEST_CLAIM==='true' ? {guestClaim:true,claimSiteKey:env.PUBLIC_TURNSTILE_SITE_KEY || ''} : {}),
   partner:env.PUBLIC_DZ_PARTNER === 'true', onboarding:env.PUBLIC_DZ_CUSTOMER_ONBOARDING === 'true', quickDeal:!pilot && env.PUBLIC_DZ_QUICK_DEAL === 'true'};
 }

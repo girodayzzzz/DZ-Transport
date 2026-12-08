@@ -1,3 +1,4 @@
+import {claimPaths} from './guest-claim-routes.mjs';
 import {portalTitles} from './portal-copy';
 import {corridors} from './corridors';
 import settings from '../../config/site.json';
@@ -25,6 +26,7 @@ export const slugs = {
   terms:['pogoji','terms','bedingungen'],
   cookies:['piskotki','cookies','cookies'],
   confirmation:['potrditev','confirmation','bestaetigung'],
+  claimInquiry:Object.values(claimPaths).map(path=>path.split('/').at(-2)!),
   login:['prijava','login','anmelden'],
   register:['registracija','register','registrieren'],
   forgot:['pozabljeno-geslo','forgot-password','passwort-vergessen'],

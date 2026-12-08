@@ -14,16 +14,16 @@ const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
 const routes={
  login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
  callback:'auth-callback',account:'account',logout:'logout',deletion:'account-deletion',customer:'customer-portal',
- carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',load:'load',publicProfile:'profile'
+ carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
 const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
- sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',findTransport:'najdi-prevoz',load:'tovor'},
+ sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',findTransport:'najdi-prevoz',claimInquiry:'povezi-povprasevanje',load:'tovor'},
  en:routes,
- de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',findTransport:'transporte-finden',load:'fracht'}
+ de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',findTransport:'transporte-finden',claimInquiry:'anfrage-verknuepfen',load:'fracht'}
 };
 const loadId='77100000-0000-0000-0000-000000000001';
 const chatId='77100000-0000-0000-0000-000000000002';
@@ -33,12 +33,12 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
- const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager},labels:dictionary,links:paths});
+ const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=null;
  let requestedDeal=false;
  let confirmed=false;
@@ -46,6 +46,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let cancellation=null;
  let requestCancelled=false;
  let acceptedOffer=null;
+ let claimed=false;
  let proof=false;
  let deliveryRating=null;
  let deliveryConfirmed=false;
@@ -61,6 +62,16 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    calls.push({path:url.pathname,data});
    if(data.action==='status') return route.fulfill({status:200,json:billing});
    return route.fulfill({status:200,json:{url:'https://checkout.stripe.com/c/pay/synthetic'}});
+  }
+  if(claimFixture && url.pathname==='/api/guest-claim') {
+   const data=route.request().postDataJSON();
+   calls.push({path:url.pathname,data});
+   if(data.action==='resend') return route.fulfill({status:202,json:{ok:true}});
+   if(claimed || data.token!=='9'.repeat(64) || !route.request().headers().authorization) {
+    return route.fulfill({status:409,json:{ok:false}});
+   }
+   claimed=true;
+   return route.fulfill({json:{ok:true,inquiry:loadId}});
   }
   if(v8 && url.pathname==='/api/transport-payments') {
    const data=route.request().postDataJSON();
@@ -188,6 +199,16 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      {id:chatId,reference:'Unrelated archived fixture',origin:'Celje',destination:'Ptuj',status:'cancelled'}
     ] : []);
     if(['transport_orders','transport_conversations','booking_order_cases'].includes(key) && !acceptedOffer) return respond([]);
+   }
+   if(claimFixture) {
+    if(key==='transport_inquiries') return respond(claimed?[{...fixtures.transport_inquiries[0],
+     origin:'Fixture claimed pickup',destination:'Fixture claimed delivery',status:acceptedOffer?'carrier_assigned':'offer_sent'}]:[]);
+    if(key==='transport_quotes') return respond(claimed?[{id:loadId,inquiry_id:loadId,opportunity_id:null,amount_minor:50000,currency:'EUR',
+     valid_until:'2099-12-31',vat_treatment:'Fixture VAT',status:acceptedOffer?'accepted':'sent'}]:[]);
+    if(key==='booking_offer_details') return respond({legacy_guest_offer:true});
+    if(key==='v8_customer_bids') return respond([]);
+    if(['transport_orders','transport_conversations','booking_order_cases'].includes(key) && !acceptedOffer) return respond([]);
+    if(key==='accept_customer_offer') {acceptedOffer=data.p_quote;return route.fulfill({status:204,headers});}
    }
    if(Object.hasOwn(fixtures,key)) return respond(fixtures[key]);
    if(key==='request_booking_cancellation') {
@@ -1143,4 +1164,66 @@ for(const lang of ['sl','en','de']) test('customer request receipt, first offer 
  await expect(page.getByText('Synthetic private message',{exact:true})).toBeVisible();
  expect(calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:loadId,p_accept:true});
  expect(calls.some(call=>call.path.includes('transport-payments') || call.path.includes('transport-email'))).toBe(false);
+});
+
+for(const lang of ['sl','en','de']) test('link a guest request to a signed-in account and open its conversation · '+lang,async({page})=>{
+ const {open,calls,dictionary}=await setup(page,{lang,claimFixture:true,v7:true,v8:true,booking:true});
+ const requestCalls=()=>calls.filter(call=>call.path==='/api/guest-claim');
+ const portal=page.locator('[data-portal-body]');
+ await page.setViewportSize({width:320,height:820});
+ await open('claimInquiry','#claim='+'9'.repeat(64));
+ await expect(portal.getByText(dictionary.claimSignIn)).toBeVisible();
+ expect(new URL(page.url()).hash).toBe('');
+ await page.reload();
+ await expect(portal.getByText(dictionary.claimSignIn)).toBeVisible();
+ expect(requestCalls()).toHaveLength(0);
+ await portal.getByRole('link',{name:dictionary.login,exact:true}).click();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ const confirm=portal.getByRole('button',{name:dictionary.claimConfirm});
+ await expect(confirm).toBeVisible();
+ expect(requestCalls()).toHaveLength(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await confirm.focus();
+ await page.keyboard.press('Enter');
+ await expect(page.locator('#inProgress')).toContainText(dictionary.claimLinked);
+ await expect(page.locator('#inProgress')).toContainText('Fixture claimed pickup → Fixture claimed delivery');
+ await page.locator('#inProgress').getByRole('link',{name:dictionary.inquiryReviewOffers}).click();
+ const offer=page.locator('#offers .offer-card');
+ await expect(offer.getByText(dictionary.guestManualOffer)).toBeVisible();
+ await offer.locator('summary').getByText(dictionary.accept,{exact:true}).click();
+ await offer.getByRole('checkbox',{name:bookingCopy(['sl','en','de'].indexOf(lang)).bookingConfirm}).check();
+ await offer.getByRole('button',{name:dictionary.accept,exact:true}).click();
+ await showDashboard(page,'inProgress');
+ await page.locator('#inProgress').getByRole('link',{name:dictionary.inquiryOpenChat}).click();
+ await expect(page.getByText('Synthetic private message',{exact:true})).toBeVisible();
+ expect(requestCalls()).toHaveLength(1);
+ expect(calls.some(call=>call.path==='/api/transport-payments')).toBe(false);
+});
+
+test('wrong or expired link is reported without exposing request data',async({page})=>{
+ const {open,dictionary}=await setup(page,{claimFixture:true,v7:true});
+ await open('claimInquiry','#claim='+'0'.repeat(64));
+ await page.locator('[data-portal-body]').getByRole('link',{name:labels.login,exact:true}).click();
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await page.getByRole('button',{name:dictionary.claimConfirm}).click();
+ await expect(page.locator('[data-portal-status]')).toHaveText(dictionary.claimInvalid);
+ await expect(page.getByText('Fixture claimed pickup')).toHaveCount(0);
+});
+
+test('registering and verifying email returns to the explicit claim confirmation',async({page})=>{
+ const {open,calls}=await setup(page,{claimFixture:true,v7:true});
+ await open('claimInquiry','#claim='+'9'.repeat(64));
+ await page.locator('[data-portal-body]').getByRole('link',{name:labels.register,exact:true}).click();
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByLabel(labels.confirmPassword,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.register,exact:true}).click();
+ await expect(page.locator('[data-portal-status]')).toHaveText(labels.registrationNext);
+ await open('verify','#token_hash=fixture-verify&type=email');
+ await expect(page.getByRole('button',{name:labels.claimConfirm})).toBeVisible();
+ expect(calls.filter(call=>call.path==='/api/guest-claim')).toHaveLength(0);
 });

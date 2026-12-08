@@ -2,7 +2,7 @@ import {httpsOrigin} from '../../src/lib/site-origin.mjs';
 const maxBytes=32768;
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
-async function readJson(request) {
+export async function readJson(request) {
  if(!request.body) throw new Error('Missing body');
  const reader=request.body.getReader();
  const decoder=new TextDecoder();
@@ -18,15 +18,26 @@ async function readJson(request) {
  return JSON.parse(raw+decoder.decode());
 }
 
-async function networkKey(secret,ip) {
+export async function networkKey(secret,ip) {
  const encode=new TextEncoder();
  const key=await crypto.subtle.importKey('raw',encode.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const signed=await crypto.subtle.sign('HMAC',key,encode.encode(ip));
  return Array.from(new Uint8Array(signed),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function guestIntake({flag,action,validate,rpc,args}) {
- return async ({request,env})=>{
+export async function verifyGuestChallenge(env,origin,ip,token,action) {
+ const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+  method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip}),
+  redirect:'manual',signal:AbortSignal.timeout(8000)
+ });
+ if(!response.ok) throw new Error('Verification unavailable');
+ const challenge=await response.json();
+ return challenge.success===true && challenge.hostname===new URL(origin).hostname && challenge.action===action;
+}
+
+export function guestIntake({flag,action,validate,rpc,args,afterSave}) {
+ return async context=>{
+  const {request,env}=context;
   const origin = httpsOrigin(env.DZ_SITE_ORIGIN);
   if (!['production','pilot'].includes(env.DZ_SITE_MODE) || !origin || env[flag]!=='true' || new URL(request.url).origin!==origin) return reply(404,{ok:false});
   if (request.method!=='POST') return reply(405,{ok:false});
@@ -47,13 +58,7 @@ export function guestIntake({flag,action,validate,rpc,args}) {
    return reply(400,{ok:false});
   }
   try {
-   const verified=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-    method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip}),
-    redirect:'manual',signal:AbortSignal.timeout(8000)
-   });
-   if(!verified.ok) return reply(503,{ok:false});
-   const challenge=await verified.json();
-   if(challenge.success!==true || challenge.hostname!==new URL(origin).hostname || challenge.action!==action) return reply(403,{ok:false});
+   if(!await verifyGuestChallenge(env,origin,ip,token,action)) return reply(403,{ok:false});
    const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+rpc,{
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json',apikey:env.SUPABASE_SECRET_KEY},
@@ -65,7 +70,7 @@ export function guestIntake({flag,action,validate,rpc,args}) {
    const result=await database.json();
    if (!database.ok) return reply(result?.code==='P0002' ? 429 : 503,{ok:false});
    if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return reply(503,{ok:false});
-   return reply(200,{ok:true,reference:payload.reference});
+   return reply(200,{ok:true,reference:payload.reference,...afterSave?.(context,payload)});
   } catch {
    return reply(503,{ok:false});
   }

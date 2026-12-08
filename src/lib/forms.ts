@@ -1,6 +1,7 @@
+import {guestClaimCopy} from './guest-claim-copy';
 import {loadTurnstile} from './turnstile';
 import { grouping } from './form-schema.mjs';
-import { confirmationRoute, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submit } from './form-core.mjs';
+import { confirmationRoute, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submitReceipt } from './form-core.mjs';
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const controls = (root:ParentNode) => [...root.querySelectorAll<Control>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];
@@ -322,12 +323,12 @@ function initialize(form:HTMLFormElement) {
   const label=send.textContent;
   send.textContent=strings.sending;
   try {
-   const accepted=await submit(endpoint,outbound);
+   const accepted=await submitReceipt(endpoint,outbound);
    if (!accepted) throw new Error('Rejected');
    finished=true;
    const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
    try {
-    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000}));
+    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true}));
     location.assign(form.dataset.confirmation!);
    } catch {
     const confirmation=document.createElement('div');
@@ -344,7 +345,16 @@ function initialize(form:HTMLFormElement) {
     const support=document.createElement('a');
     support.href=form.dataset.support!;
     support.textContent=strings.confirmationSupport;
-    confirmation.append(nextStep,support);
+    if(accepted.claimAvailable===true && form.dataset.claimResend) {
+     const index=Math.max(0,['sl','en','de'].indexOf(document.documentElement.lang));
+     nextStep.textContent=guestClaimCopy.claimNext[index];
+     const resend=document.createElement('a');
+     resend.href=form.dataset.claimResend;
+     resend.textContent=guestClaimCopy.claimResend[index];
+     const actions=document.createElement('p');
+     actions.append(resend);
+     confirmation.append(nextStep,actions,support);
+    } else confirmation.append(nextStep,support);
     form.replaceWith(confirmation);
     confirmation.focus();
    }
