@@ -215,6 +215,10 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .offer-comparison > label {max-width:16rem;margin-block:.6rem}
  .offer-card .offer-price {display:grid;gap:.15rem;color:var(--quiet);font-size:.875rem;margin:.5rem 0}
  .offer-price strong {color:var(--navy);font-size:clamp(1.35rem,4vw,1.8rem);line-height:1.15}
+ .customer-request-actions {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem 1rem;margin-block:.6rem}
+ .customer-request-actions:empty {display:none}
+ .customer-request-actions a,.offer-terms summary {min-height:44px;display:inline-flex;align-items:center}
+ .offer-card .offer-condition-preview {flex-basis:100%}
  .offer-card .offer-facts {padding:.65rem;background:var(--muted);border-radius:.5rem}
  .offer-rating:not(:empty) {display:block;margin-top:.35rem;font-size:.875rem;font-weight:650}
  .offer-terms {border-block-start:1px solid var(--line);padding-top:.6rem}

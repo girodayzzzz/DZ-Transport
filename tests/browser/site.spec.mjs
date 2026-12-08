@@ -181,13 +181,14 @@ test('a failed inquiry retains data, retry retains the reference, accepted inqui
  await expect(byName(page,'privacy')).toBeChecked();
  await btn(page,'Submit inquiry').dblclick();
  await expect(page).toHaveURL(path('/en/confirmation/'));
- await expect(page.getByText('Your inquiry was submitted.')).toBeVisible();
+ await expect(page.getByText('Your request has been received.')).toBeVisible();
  expect(requests).toHaveLength(2);
  expect(requests[0].reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);
  expect(requests[1].reference).toBe(requests[0].reference);
  expect(requests[1].additionalRequirements).toMatchObject({manualAssessment:true,privacy:true,marketing:false});
  await page.reload();
- await expect(page.getByText('Your inquiry was submitted.')).toBeHidden();
+ await expect(page.getByText('Your request has been received.')).toBeVisible();
+ expect(requests).toHaveLength(2);
 });
 
 test('partner form uses its own endpoint and the default build disables sending',async({page})=>{
@@ -431,7 +432,13 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  const [submission]=submissions;
  expect(submissions).toHaveLength(1);
  await expect(page.locator('[data-reference]')).toContainText(submission.reference);
- await expect(page.locator('[data-next-step]')).toHaveText(copy[locale===0?'phoneNext':'emailNext'][locale]);
+ await expect(page.locator('[data-next-step]')).toHaveText(copy.inquiryNext[locale]);
+ await expect(page.locator('[data-confirmed-route]')).toContainText('Murska Sobota → Maribor');
+ await expect(page.getByRole('link',{name:copy.confirmationSupport[locale]})).toBeVisible();
+ await page.reload();
+ await expect(page.locator('[data-reference]')).toContainText(submission.reference);
+ expect(submissions).toHaveLength(1);
+ expect(new URL(page.url()).search).toBe('');
  await expect(page.locator('[data-confirmation-missing]')).toBeHidden();
  expect(submission.transportCategory).toBe(category);
  if(category==='car') expect(submission.cargo).toMatchObject({running:'no',vehicleLoading:'Winch required'});
@@ -442,6 +449,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  if(category==='moving') expect(submission.cargo).toMatchObject({pickupCarryingHelp:'yes',deliveryCarryingHelp:'no'});
  expect(submission.cargo[{car:'items',pallet:'floor',moving:'make'}[category]]).toBeUndefined();
 
+ await page.evaluate(()=>sessionStorage.removeItem('dzt-confirmation'));
  await page.unrouteAll();
  await useFiles(page);
  await page.goto(navigate(confirmation));
@@ -521,7 +529,7 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  await byName(page,'privacy').check();
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit inquiry').click();
- await expect(page.getByText('Your inquiry was submitted.')).toBeVisible();
+ await expect(page.getByText('Your request has been received.')).toBeVisible();
  await page.goto(path('/en/partners/'));
  await fillRequired(page);
  await btn(page,'Fixture verification').click();
