@@ -15,16 +15,16 @@ const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
 const routes={
  login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
  callback:'auth-callback',account:'account',logout:'logout',deletion:'account-deletion',customer:'customer-portal',
- carrier:'partner-portal',manager:'transport-manager',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
+ carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
 const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
- sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',findTransport:'najdi-prevoz',claimInquiry:'povezi-povprasevanje',load:'tovor'},
+ sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',operator:'operaterji',findTransport:'najdi-prevoz',claimInquiry:'povezi-povprasevanje',load:'tovor'},
  en:routes,
- de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',findTransport:'transporte-finden',claimInquiry:'anfrage-verknuepfen',load:'fracht'}
+ de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',operator:'mitarbeiterportal',findTransport:'transporte-finden',claimInquiry:'anfrage-verknuepfen',load:'fracht'}
 };
 const loadId='77100000-0000-0000-0000-000000000001';
 const chatId='77100000-0000-0000-0000-000000000002';
@@ -34,12 +34,12 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false}}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
- const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
+ const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=null;
  let requestedDeal=false;
  let confirmed=false;
@@ -63,6 +63,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const calls=[];
  await page.route(site+'/**',async route=>{
   const url=new URL(route.request().url());
+  if(operatorFixture && url.pathname===base+'/api/operator-invite') {
+   calls.push({path:url.pathname,data:route.request().postDataJSON()});
+   return route.fulfill({status:204});
+  }
   if(billing && url.pathname==='/api/stripe/billing') {
    const data=route.request().postDataJSON();
    calls.push({path:url.pathname,data});
@@ -128,9 +132,27 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   });
   if(url.pathname==='/rest/v1/user_roles') {
    const role=url.searchParams.get('role');
+   if(operatorFixture) return respond(role==='eq.operator' && operatorFixture.approved ? {id:'approved-operator'} : null);
    const approved=workspaceFixture ? (manager && role==='eq.admin') || (partner && role==='eq.partner')
     : v7 || (quickDeal && role==='eq.partner');
    return respond(approved ? {id:'approved-role'} : null);
+  }
+  if(operatorFixture && url.pathname.includes('/rpc/operator_')) {
+   const key=url.pathname.split('/').at(-1);
+   const contact={id:loadId,name:'Synthetic lead',email:'lead@example.invalid',kind:'customer',
+    note:'Fixture note',next_contact:'2026-11-26',account_id:null,stage:'lead'};
+   const thread={account_id:chatId,name:'Fixture customer',state:'open',unread:noticeState.read?0:1,next_task:'Schedule call',note:'Internal'};
+   if(key==='operator_workspace') return respond({code:orderId,contacts:[contact],
+    totals:{due:1,unverified:0,open:1,unread:thread.unread,acquired:1},accounts:[],acquisitions:[],operators:[]});
+   if(key==='operator_support_threads') return respond([thread]);
+   if(key==='operator_support_messages') return respond([
+    ...(committedReply?[{id:2,sender_role:'operator',mine:true,body:committedReply,created_at:'2026-11-26T13:02:00Z'}]:[]),
+    {id:1,sender_role:'account',mine:false,body:'Fixture support question',created_at:'2026-11-26T13:00:00Z'}
+   ]);
+   if(key==='operator_support_read') noticeState.read=true;
+   if(key==='operator_support_send') committedReply=data.p_body;
+   if(key==='operator_commissions' || key==='operator_current_rule') return respond([]);
+   return respond(null);
   }
   if(v7) {
    const fixtures={
@@ -1419,4 +1441,65 @@ test('reading a notification updates the counter in a second tab without a refre
  await expect(badge).toHaveAttribute('data-unread','1');
  await page.locator('#notifications').getByRole('button',{name:labels.markRead}).click();
  await expect(badge).toHaveAttribute('data-unread','');
+});
+
+for(const [lang,device] of [['sl','desktop'],['en','desktop'],['de','mobile']]) {
+ test('workspace screenshot · operator · '+lang+' · '+device,async({page},testInfo)=>{
+  const {open,dictionary,calls}=await setup(page,{lang,operatorFixture:{approved:true}});
+  await page.setViewportSize(device==='mobile'?{width:320,height:760}:{width:1366,height:900});
+  await open('login');
+  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(v7Routes[lang].operator+'/$'));
+  await expect(page.getByRole('link',{name:'1 '+dictionary.opToday})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(device==='mobile'?320:1366);
+  await page.screenshot({path:testInfo.outputPath('portal-operator-'+lang+'-'+device+'.png'),fullPage:true});
+  const audit=await new AxeBuilder({page}).include('.operator-dashboard').withRules(['color-contrast']).analyze();
+  expect(audit.violations).toEqual([]);
+
+  const nav=page.getByRole('navigation',{name:dictionary.operator,exact:true});
+  await nav.getByRole('link',{name:dictionary.opContacts,exact:true}).click();
+  await expect(page.getByText('Synthetic lead')).toBeVisible();
+  await page.getByRole('button',{name:dictionary.opInvite,exact:true}).click();
+  await expect(page.getByText(dictionary.opInviteSent)).toBeVisible();
+
+  await nav.getByRole('link',{name:dictionary.opInvitations,exact:true}).click();
+  await expect(page.getByRole('textbox',{name:dictionary.opCarrier,exact:true})).toHaveValue(new RegExp('role=carrier#ref='+orderId+'$'));
+  await nav.getByRole('link',{name:dictionary.opSupport,exact:true}).click();
+  await page.getByRole('button',{name:/Fixture customer/}).click();
+  await expect(page.getByRole('log')).toContainText('Fixture support question');
+  await page.getByLabel(dictionary.message,{exact:true}).fill('Fixture operator reply');
+  await page.getByRole('button',{name:dictionary.opSend}).click();
+  await expect.poll(()=>calls.find(call=>call.path.endsWith('/operator_support_send'))?.data.p_body).toBe('Fixture operator reply');
+  await expect(page.getByRole('log')).toContainText('Fixture operator reply');
+  await page.screenshot({path:testInfo.outputPath('portal-operator-support-'+lang+'-'+device+'.png'),fullPage:true});
+ });
+}
+
+for(const role of ['customer','carrier']) test('operator referral reaches '+role+' registration metadata',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{partner:true,operatorFixture:{approved:false}});
+ await open('register','?role='+role+'#invite='+chatId);
+ await expect(page.getByText(dictionary.operatorReferralHelp)).toBeVisible();
+ await open('register','?role='+role+'#ref='+orderId);
+ await expect(page.getByText(dictionary.operatorReferralHelp)).toBeVisible();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByLabel(dictionary.confirmPassword,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.register,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/signup'))?.data.data).toMatchObject({
+  dz_signup_intent:role,dz_operator_invite:chatId,dz_operator_ref:orderId
+ });
+});
+
+test('a signed-in account without an operator role cannot open the operator workspace',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{operatorFixture:{approved:false}});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('operator');
+ await expect(page.locator('[data-portal-status]')).toHaveText(dictionary.accessDenied);
+ expect(calls.some(call=>call.path.endsWith('/operator_workspace'))).toBe(false);
 });

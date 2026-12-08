@@ -1,7 +1,7 @@
 import {sharedAuth} from './auth-session';
 import {accountPortal} from './portal-role';
 
-export function mountAuthNavigation(configuration:{url:string;key:string;manager:boolean;partner?:boolean}) {
+export function mountAuthNavigation(configuration:{url:string;key:string;manager:boolean;partner?:boolean;operator?:boolean}) {
  const state=sharedAuth(configuration);
  const {client}=state;
  const guest=document.querySelectorAll<HTMLElement>('[data-auth-show="guest"]');

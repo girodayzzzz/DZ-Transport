@@ -9,3 +9,5 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 grant usage on schema auth to anon,authenticated,service_role;
+
+alter table auth.users add column raw_user_meta_data jsonb not null default '{}'::jsonb;

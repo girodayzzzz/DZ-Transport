@@ -7,5 +7,6 @@ export function portalConfiguration(env, interactive, pilot=false) {
  }
  return {url, key, google:env.PUBLIC_DZ_GOOGLE === 'true', manager:env.PUBLIC_DZ_MANAGER === 'true',
   ...(env.PUBLIC_DZ_GUEST_CLAIM==='true' ? {guestClaim:true,claimSiteKey:env.PUBLIC_TURNSTILE_SITE_KEY || ''} : {}),
+  ...(env.PUBLIC_DZ_OPERATOR==='true' ? {operator:true} : {}),
   partner:env.PUBLIC_DZ_PARTNER === 'true', onboarding:env.PUBLIC_DZ_CUSTOMER_ONBOARDING === 'true', quickDeal:!pilot && env.PUBLIC_DZ_QUICK_DEAL === 'true'};
 }

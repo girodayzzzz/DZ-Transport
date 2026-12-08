@@ -7,11 +7,11 @@ import {portalCopy,portalTitles,statusLabels} from '../lib/portal-copy';
 import {asset,localized,url,type Lang,type PortalPage} from '../lib/routes';
 const {lang,page}=Astro.props as {lang:Lang,page:PortalPage};
 const configuration=portalConfiguration(import.meta.env,interactive,isPilot);
-const active=configuration && (page!=='claimInquiry' || configuration.guestClaim) && (page!=='manager' || configuration.manager) && (!['carrier','findTransport'].includes(page) || configuration.partner);
+const active=configuration && (page!=='claimInquiry' || configuration.guestClaim) && (page!=='operator' || configuration.operator) && (page!=='manager' || configuration.manager) && (!['carrier','findTransport'].includes(page) || configuration.partner);
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels}).map(([key,values])=>[key,localized(lang,values)]));
 const links=Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)]));
 const authPage=page==='login' || page==='register';
-const dashboard=['customer','carrier','manager'].includes(page);
+const dashboard=['customer','carrier','manager','operator'].includes(page);
 const navigation=page==='account' ? ['customer','deletion'] : page==='findTransport' ? ['carrier','account'] : ['account'];
 ---
 <Layout {lang} {page}>

@@ -1,3 +1,4 @@
+import {operatorCopy} from './operator-copy';
 import {workspaceCopy} from './workspace-copy';
 import {claimTitle,guestClaimCopy} from './guest-claim-copy';
 import {copy as formCopy} from './form-copy';
@@ -19,11 +20,13 @@ export const portalTitles = {
  customer: ['Portal za stranke','Customer portal','Kundenportal'],
  carrier: ['Portal za prevoznike','Partner portal','Partnerportal'],
  findTransport: ['Najdi prevoz','Find transport','Transporte finden'],
+ operator: ['Portal za operaterje','Operator portal','Mitarbeiterportal'],
  manager: ['DZ Transport Manager','DZ Transport Manager','DZ Transport Manager']
 };
 
 export const portalCopy = {
  ...workspaceCopy,
+ ...operatorCopy,
  ...guestClaimCopy,
  ...v7Copy,
  inquiryReceived:formCopy.received,
