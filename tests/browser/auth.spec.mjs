@@ -1366,8 +1366,10 @@ test('admin queue keeps its search when a record is opened and closed',async({pa
  await page.getByRole('button',{name:copy.login,exact:true}).click();
  const queue=page.locator('#managerWork');
  await queue.getByLabel(copy.reference).fill(loadReference);
- await queue.getByRole('button',{name:copy.search,exact:true}).click();
+ const search=queue.getByRole('button',{name:copy.search,exact:true});
+ await search.click();
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/portal_admin_work')).at(-1)?.data.p_reference).toBe(loadReference);
+ await expect(search).toBeEnabled();
  const action=queue.getByRole('button',{name:copy.workReviewInquiry});
  await action.focus();
  await page.keyboard.press('Enter');
@@ -1378,6 +1380,7 @@ test('admin queue keeps its search when a record is opened and closed',async({pa
  await page.keyboard.press('Escape');
  await expect(panel).not.toBeVisible();
  await expect(queue.getByLabel(copy.reference)).toHaveValue(loadReference);
+ await expect(action).toBeFocused();
 });
 
 test('open mobile inbox fits 320 px and keeps the composer inside the dialog',async({page})=>{
