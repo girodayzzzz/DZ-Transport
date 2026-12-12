@@ -1,0 +1,26 @@
+---
+import source from '../../config/transport-cases.json';
+import {t} from '../lib/content';
+import {serviceQuoteUrl,type Lang,type TransportService} from '../lib/routes';
+
+const {lang,service,quote} = Astro.props as {lang:Lang;service?:TransportService;quote:string};
+type TransportCase = {
+ approved: boolean;
+ service: TransportService;
+ route: [string,string,string];
+ cargo: [string,string,string];
+ outcome: [string,string,string];
+};
+const entries=(source as TransportCase[]).filter(entry=>entry.approved && (!service || entry.service===service));
+---
+{entries.length>0 && <section class="section wrap" aria-labelledby="transport-cases-title">
+ <h2 id="transport-cases-title">{t(lang,['Opravljeni prevozi','Completed transports','Abgeschlossene Transporte'])}</h2>
+ <div class="market-grid">
+  {entries.map(entry=><article>
+   <h3>{t(lang,entry.route)}</h3>
+   <p><strong>{t(lang,entry.cargo)}</strong></p>
+   <p>{t(lang,entry.outcome)}</p>
+   <a class="more" href={serviceQuoteUrl(lang,entry.service)}>{quote}</a>
+  </article>)}
+ </div>
+</section>}

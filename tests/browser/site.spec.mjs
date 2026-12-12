@@ -96,8 +96,8 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await byName(page,'pickupPlace').fill('Ljubljana');
  await byName(page,'deliveryPlace').fill('10115');
  await page.locator('[data-quick-submit]').click();
- await expect(byName(page,'transportCategory')).toHaveValue('pallet');
- await btn(page,'Next').click();
+ await expect(page.locator('select[name=transportCategory]')).toHaveValue('pallet');
+ await expect(page.getByRole('status').filter({hasText:'Step 2 of 6'})).toBeVisible();
  await expect(byName(page,'pickupCountry')).toHaveValue('SI');
  await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
  await expect(byName(page,'deliveryCountry')).toHaveValue('DE');

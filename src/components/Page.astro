@@ -12,6 +12,7 @@ import {asset,isTransportService,position,routeQuoteUrl,serviceQuoteUrl,url,type
 import Layout from './Layout.astro';
 import Home from './Home.astro';
 import Cards from './Cards.astro';
+import TransportCases from './TransportCases.astro';
 import Forms from './Forms.astro';
 const {lang,page}=Astro.props as {lang:Lang,page:Page};
 const selected=isTransportService(page)?page:null;
@@ -48,6 +49,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
   <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width']}>
    {page==='services' && <><h2 class="sr-only">{t(lang,titles.services)}</h2><Cards {lang}/></>}
    {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
+   {selected && <TransportCases {lang} {quote} service={selected}/>}
    {page==='inquiry' && <>
     <Forms {lang} kind="inquiry"/>
     {claimEnabled && <p>{t(lang,guestClaimCopy.claimExisting)} <a href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a></p>}
