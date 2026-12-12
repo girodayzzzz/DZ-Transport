@@ -84,3 +84,44 @@ events when the new Pages build is deployed. If the worker is disabled,
 jobs stay queued within their existing delivery window. For rollback,
 restore the last working Cloudflare build while leaving the database
 and inquiries intact.
+
+## Platform notifications and offer history
+
+Apply `202612120028_offer_notifications.sql` after
+`202612120027_inquiry_journey.sql`. The notification bell polls the same
+Supabase inbox as the history view. The chat badge counts only unread
+private messages. Existing notifications keep their read state. Legacy
+offer notices with an unambiguous original bid gain a direct offer link.
+Other legacy notices retain their request link.
+
+The notification link identifies a record. Supabase verifies the
+signed-in user's role and ownership before returning private data. A
+carrier who bid on a closed listing can still see their own offer and
+the listing's status. Public visitors and unrelated accounts cannot
+retrieve that closed record. This change does not require a new
+Cloudflare variable, secret, queue, or e-mail provider setting.
+
+Verify the linked database and migration plan in Codespaces before
+merging to `main`.
+
+```bash
+git fetch origin
+git switch --detach origin/codex/offer-notification-hub
+npx --yes supabase login
+npx --yes supabase link --project-ref hgnwrtqpjxhidzeemaqb
+npx --yes supabase db push --remote --dry-run
+```
+
+Review the pending migration versions. After approval, apply them and
+check that the list is empty before merging, because Cloudflare Pages
+deploys automatically from `main`.
+
+```bash
+npx --yes supabase db push --remote
+npx --yes supabase db push --remote --dry-run
+```
+
+Verify an offer notification through the bell, through sign-in, and
+from the history. Check the separate chat badge and carrier views.
+If the application needs a rollback, restore the previous Cloudflare
+deployment and retain the migration and notices in Supabase.

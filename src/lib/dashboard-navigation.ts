@@ -7,17 +7,23 @@ function replaceNavigation(body: HTMLElement) {
  return listener.signal;
 }
 
-const groups: Record<string, string[]> = {
+const dashboardGroups: Record<string, string[]> = {
  overview: ['overview', 'managerWork', 'journeyMetrics', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
- workMessages: ['chat', 'notifications'],
+ workMessages: ['chat'],
+ notificationHistory: ['notifications'],
  workPartners: ['application', 'company', 'deletion'],
  workFinances: ['payments', 'fees', 'billingPlans', 'payoutActivity', 'monthlyStatement', 'paymentAlerts'],
  bookingCases: ['bookingCases']
 };
 
 export function mountDashboardNavigation(body: HTMLElement, labels: Record<string, string>, page: string, finder?: string) {
+ const groups={...dashboardGroups};
+ if(body.querySelector('[data-legacy-notices]')) {
+  groups.workMessages=['chat','notifications'];
+  delete groups.notificationHistory;
+ }
  const sections = Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available = Object.entries(groups).filter(([, ids]) => sections.some(section => ids.includes(section.id)));
  const primary = page === 'manager' ? ['overview','workTransports','workPartners','bookingCases','workMessages']
@@ -41,7 +47,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   if(key === 'findTransport' ? !finder : key !== 'workAll' && !available.some(([group])=>group===key)) continue;
   const anchor = document.createElement('a');
   anchor.textContent = labels[titles[key] ?? key];
-  anchor.href = key === 'findTransport' ? finder! : '#' + (key === 'overview' || key === 'bookingCases' ? key : 'view-' + key);
+  anchor.href = key === 'findTransport' ? finder! : '#' + (key==='notificationHistory'?'notifications':key === 'overview' || key === 'bookingCases' ? key : 'view-' + key);
   links.set(key, anchor);
   (primary.includes(key) ? nav : secondary).append(anchor);
  }

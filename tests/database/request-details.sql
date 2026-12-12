@@ -198,6 +198,9 @@ begin
  select id into newest from public.transport_messages where conversation_id=chat order by created_at desc,id desc limit 1;
  if (select count(*) from public.notifications where conversation_id=chat and read_at is null)<>2
  then raise exception 'Message retries duplicated the notification'; end if;
+ perform public.mark_portal_notifications_read();
+ if (select count(*) from public.notifications where conversation_id=chat and read_at is null)<>2
+ then raise exception 'Marking platform notices also marked private messages'; end if;
  perform public.mark_portal_conversation_read(chat,oldest);
  if (select count(*) from public.notifications where conversation_id=chat and read_at is null)<>1
  then raise exception 'Read marker moved beyond the loaded message'; end if;

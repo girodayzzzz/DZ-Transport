@@ -29,6 +29,27 @@ function initialize(form:HTMLFormElement) {
  const endpoint = form.dataset.endpoint!;
  const siteKey=form.dataset.turnstile;
  const authConfiguration=form.dataset.formAuth;
+ if(authConfiguration) {
+  const touched=new Set<string>();
+  const contactFields=['name','email','phone'];
+  form.addEventListener('input',event=>{
+   const input=event.target;
+   if(input instanceof HTMLInputElement && contactFields.includes(input.name)) touched.add(input.name);
+  });
+  void import('./auth-session').then(async ({sharedAuth})=>{
+   const client=sharedAuth(JSON.parse(authConfiguration)).client;
+   const {data:{session}}=await client.auth.getSession();
+   const user=session?.user;
+   if(!user?.email_confirmed_at) return;
+   const {data:profile}=await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle();
+   const values:Record<string,string|undefined>={name:profile?.display_name,email:user.email,
+    phone:user.phone && phoneValid(user.phone)?user.phone:undefined};
+   for(const name of contactFields) {
+    const input=form.elements.namedItem(name);
+    if(input instanceof HTMLInputElement && !input.value && !touched.has(name) && values[name]) input.value=values[name];
+   }
+  }).catch(()=>{});
+ }
  const challenge=form.querySelector<HTMLElement>('[data-human-check]');
  let token='';
  let resetChallenge:(()=>void)|undefined;
