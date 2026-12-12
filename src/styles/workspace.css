@@ -393,3 +393,7 @@
 @media (max-width: 760px) {
  .customer-directory-drawer > .workspace-panel-content > dl {display: block}
 }
+
+.carrier-balance dd {overflow-wrap: anywhere}
+.carrier-document-entry {padding-block: .75rem; border-top: 1px solid var(--line)}
+.carrier-document-entry h3 {overflow-wrap: anywhere}

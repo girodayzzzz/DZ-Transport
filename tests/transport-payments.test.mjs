@@ -3,7 +3,7 @@ import {createHmac} from 'node:crypto';
 import {test} from 'node:test';
 import {onRequestPost as webhook} from '../functions/api/stripe-transport-webhook.js';
 import {onRequest as payments} from '../functions/api/transport-payments.js';
-import {processOperation} from '../functions/lib/transport-payments.mjs';
+import {connectStatus,processOperation} from '../functions/lib/transport-payments.mjs';
 
 const origin='https://transport-test.invalid';
 const payment='88100000-0000-0000-0000-000000000001';
@@ -98,4 +98,17 @@ test('payment API rejects cross-origin and unauthenticated requests before a pro
  assert.equal((await payments({env,request:make('https://other.invalid')})).status,403);
  assert.equal((await payments({env,request:make(origin)})).status,401);
  assert.equal(upstream.mock.callCount(),0);
+});
+
+
+test('Connect status distinguishes an absent EUR balance from an explicit zero',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.endsWith('/balance')) return Response.json({available:[{currency:'eur',amount:0}],pending:[{currency:'usd',amount:1200}]});
+  if(url.includes('/payouts?')) return Response.json({data:[]});
+  return Response.json({capabilities:{transfers:'active'},payouts_enabled:true});
+ });
+ const status=await connectStatus({env},'acct_fixture','manual');
+ assert.equal(status.available,0);
+ assert.equal(status.pending,null);
+ assert.deepEqual(await connectStatus({},null,'manual'),{schedule:'manual',connected:false});
 });

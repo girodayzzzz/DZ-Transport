@@ -166,7 +166,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   parent.append(list);
  };
- const table=(parent:HTMLElement,data:Row[],columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void,mobileCards=false)=>{
+ const table=(parent:HTMLElement,data:Row[],columns:Columns,actions?:(parent:HTMLElement,row:Row)=>void,mobileCards=false,
+  renderers?:Record<string,(value:string,row:Row)=>HTMLElement>)=>{
   if(!data.length) {parent.append(el('p',labels.empty));return;}
   const wrapper=el('div');
   wrapper.className=mobileCards?'portal-table portal-table-cards':'portal-table';
@@ -197,8 +198,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const caption=el('span',text(label));
      caption.className='portal-cell-label';
      caption.setAttribute('aria-hidden','true');
-     td.append(caption,el('span',value));
-    } else td.textContent=value;
+     td.append(caption,renderers?.[key]?.(value,row) ?? el('span',value));
+    } else if(renderers?.[key]) td.append(renderers[key](value,row));
+    else td.textContent=value;
    }
    if(actions) {
     const td=tr.insertCell();
@@ -887,10 +889,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  async function billingPanel() {
   const panel=section('billingPlans');
+  panel.querySelector('h2')!.textContent=labels.carrierPlan;
   const live=window.location.origin==='https://dz-transport.eu';
   const result:BillingStatus|null=live ? await billingAPI({action:'status'}).catch(()=>null) : null;
   const state=result?.state ?? await rpc('my_carrier_billing',{}).catch(()=>null) as BillingState|null;
   if(state?.plan) carrierPlan=state.plan;
+  const current=carrierPlans.find(([plan])=>plan===carrierPlan);
+  if(current) panel.append(el('p',labels.carrierCurrentRate+' · '+text(carrierPlan)+' · '+current[2]+' %'));
   if(live && !result) panel.append(el('p',labels.billingUnavailable));
   if(state?.state) panel.append(el('p',[labels.feePlan,text(carrierPlan),text('billing_'+state.state)]
    .concat(state.subscription_plan && state.subscription_plan!==state.plan ? [text(state.subscription_plan)] : []).join(' · ')));
@@ -925,10 +930,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   if(result?.portal) {
    panel.append(el('p',labels.billingManageHelp));
-   form(panel,[],labels.billingManage,async()=>{
+   const documents=body.querySelector<HTMLElement>('#carrierDocuments') ?? section('carrierDocuments');
+   const openBillingPortal=async()=>{
     const session=await billingAPI({action:'portal'});
     window.location.assign(session.url);
-   });
+   };
+   form(documents,[],labels.carrierSubscriptionInvoices,openBillingPortal);
+   form(panel,[],labels.billingManage,openBillingPortal);
   }
  }
 
@@ -2576,10 +2584,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
  async function feesPanel() {
   const panel=section('fees');
+  if(page==='carrier') panel.querySelector('h2')!.textContent=labels.carrierFees;
   panel.append(el('p',paymentsEnabled ? labels.legacyFees : labels.feesHelp));
   if(page==='carrier') {
-   const terms=await rows('carrier_fee_terms','id,order_id,plan,amount_minor,currency,accepted_at');
-   panel.append(el('p',labels.feePlan+' · '+text(carrierPlan)));
+   const terms=await unwrapQuery('carrier_fee_terms','id,order_id,plan,amount_minor,currency,accepted_at','partner_id',userId);
    table(panel,terms.map(row=>({...row,status:row.accepted_at?'confirmedTerms':'pendingTerms'})),
     [['order_id','reference'],['status','status']],(parent,row)=>{
      showFee(parent,Number(row.amount_minor),String(row.currency),String(row.plan));
@@ -2596,9 +2604,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    end.setUTCMonth(end.getUTCMonth()+1);
    const entries:Row[]=[];
    for(let first=0;;first+=100) {
-    const batch=unwrap(await client.from('carrier_fees')
-     .select('id,order_id,reference,plan,rate,base_minor,fee_minor,currency,created_at,voided_at,void_reason')
-     .gte('created_at',start.toISOString()).lt('created_at',end.toISOString())
+    let query=client.from('carrier_fees')
+     .select('id,order_id,reference,plan,rate,base_minor,fee_minor,currency,created_at,voided_at,void_reason');
+    if(page==='carrier') query=query.eq('partner_id',userId);
+    const batch=unwrap(await query.gte('created_at',start.toISOString()).lt('created_at',end.toISOString())
      .order('created_at',{ascending:false}).order('id').range(first,first+99)) as Row[];
     entries.push(...batch);
     if(batch.length<100) break;
@@ -2668,24 +2677,41 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const paymentAction=(row:Row,key:string,reason:string|null=null,amount:number|null=null)=>
   rpc('v8_payment_action',{p_payment:row.id,p_action:key,p_reason:reason,p_amount:amount});
 
- async function stripeBalance(panel:HTMLElement) {
+ async function stripeBalance(panel:HTMLElement,enabled:boolean) {
   const content=el('div');
   panel.append(content);
+  const balance=el('dl');
+  balance.className='dashboard-counts carrier-balance';
+  panel.insertBefore(balance,content);
+  const showAmounts=(available:unknown,pending:unknown)=>{
+   balance.replaceChildren();
+   for(const [caption,amount] of [['carrierAvailable',available],['carrierPending',pending]] as const) {
+    const entry=el('div');
+    entry.append(el('dt',labels[caption]),el('dd',Number.isSafeInteger(amount)?asMoney(amount):labels.carrierBalanceMissing));
+    balance.append(entry);
+   }
+  };
+  showAmounts(null,null);
+  if(!enabled) {content.append(el('p',labels.paymentsUnavailable));return;}
+  balance.before(el('p',labels.testPayments));
   const load=async()=>{
    const status=await paymentAPI({action:'status'});
    content.replaceChildren();
-   if(!status.connected) return;
+   if(!status.connected) {
+    content.append(el('p',labels.carrierBalanceDisconnected));
+    return;
+   }
+   showAmounts(status.available,status.pending);
    content.append(el('p',labels[status.transfers?'transfersReady':'transfersBlocked']+' · '+
     labels[status.payouts?'payoutsReady':'payoutsBlocked']));
    if(status.requirements.length) content.append(el('p',status.requirements.join(', ')));
    if(status.disabledReason) content.append(el('p',status.disabledReason));
-   content.append(el('p',labels.balanceAvailable+' '+asMoney(status.available)+' · '+labels.balancePending+' '+asMoney(status.pending)));
    action(content,'payoutSchedule',[field('schedule','payoutSchedule',{options:options(['weekly','monthly','manual']),value:status.schedule})],async data=>{
     const schedule=read(data,'schedule');
     const result=await paymentAPI({action:'schedule',schedule,request:requestId('schedule',schedule)});
     if(!result.pending) paymentRequests.delete('schedule');
    });
-   if(status.schedule==='manual' && status.payouts && status.available>0) {
+   if(status.schedule==='manual' && status.payouts && Number.isSafeInteger(status.available) && status.available>0) {
     action(content,'payoutRequest',[euroAmount('amount',.01,status.available/100)],async data=>{
      const amount=inCents(data,'amount');
      const result=await paymentAPI({action:'payout',amount,request:requestId('payout',amount)});
@@ -2693,6 +2719,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     });
    }
    const history=status.history as {amount:number;date:number;status:string;currency:string}[];
+   const payouts=el('details');
+   payouts.append(el('summary',labels.carrierPayoutHistory));
+   content.append(payouts);
    const amounts=(states:string[])=>{
     const totals=new Map<string,number>();
     for(const entry of history) if(states.includes(entry.status) && Number.isSafeInteger(entry.amount)) {
@@ -2703,17 +2732,18 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    };
    const paid=amounts(['paid']);
    const pending=amounts(['pending','in_transit']);
-   if(paid) content.append(el('p',labels.workPayoutPaid+' · '+paid));
-   if(pending) content.append(el('p',labels.workPayoutPending+' · '+pending));
-   table(content,history.map(row=>({...row,amount:bookingMoney(row.amount,row.currency.toUpperCase()),
-    created_at:new Date(row.date*1000).toISOString()})),[['amount','amount'],['status','status'],['created_at','date'],['failure','reason']]);
+   if(paid) payouts.append(el('p',labels.workPayoutPaid+' · '+paid));
+   if(pending) payouts.append(el('p',labels.workPayoutPending+' · '+pending));
+   table(payouts,history.map(row=>({...row,amount:bookingMoney(row.amount,row.currency.toUpperCase()),
+    status:row.status==='paid'?'carrierPayoutPaid':row.status,created_at:new Date(row.date*1000).toISOString()})),
+    [['amount','carrierAmount'],['status','status'],['created_at','date'],['failure','reason']],undefined,true);
   };
   form(panel,[],labels.connectStripe,async()=>{
    const result=await paymentAPI({action:'connect'});
    if(result.url) window.location.assign(result.url);
    else show(labels.operationPending);
   });
-  await load().catch(()=>content.replaceChildren(el('p',labels.error)));
+  await load().catch(()=>content.replaceChildren(el('p',labels.carrierBalanceError)));
  }
 
  function canConfirmDelivery(row:Row,booking?:BookingOrder,role:string=page) {
@@ -2727,13 +2757,76 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
  }
 
+ function downloadTransportInvoice(parent:HTMLElement,payment:Row[string]) {
+  form(parent,[],labels.invoiceDownload,async()=>{
+   const encoded=await rpc('v8_transport_invoice',{p_payment:payment,p_content:null}) as string|null;
+   if(!encoded) {show(labels.empty);return;}
+   download('transport-invoice-'+payment+'.pdf',Uint8Array.from(atob(encoded),value=>value.charCodeAt(0)),'application/pdf');
+  });
+ }
+
+ async function carrierTransactionTable(panel:HTMLElement,references:Map<Row[string],Row[string]>,inquiryStates:Map<Row[string],Row[string]>) {
+  panel.querySelector('h2')!.textContent=labels.carrierTransactions;
+  panel.append(el('p',labels.carrierAmountNote));
+  const payments=paymentRows.map(row=>{
+   const inquiry=bookingOrders.find(order=>order.inquiry_id===row.inquiry_id && order.party==='carrier');
+   const reference=references.get(row.inquiry_id);
+   const route=inquiry?.origin && inquiry.destination ? inquiry.origin+' → '+inquiry.destination : null;
+   const title=[route,reference].filter(Boolean).join(' · ') || labels.paymentEntry;
+   const status=[text(String(row.state))];
+   if((inquiry?.status ?? inquiryStates.get(row.inquiry_id))==='cancelled') status.push(labels.cancelled);
+   if(row.settled_at && row.state==='paid') status.push(labels.carrierTransferRecorded);
+   if(typeof row.refunded_minor==='number' && row.refunded_minor>0)
+    status.push(labels.refund+' '+bookingMoney(row.refunded_minor,row.currency));
+   return {...row,title,statusLabel:status.join(' · '),
+    transportHref:inquiry ? '#booking-'+inquiry.order_id : (carrierInquiryLinks.get(row.inquiry_id) ?? null),
+    transactionAmount:bookingMoney(row.gross_minor,row.currency),
+    commission:typeof row.commission_minor==='number' ? bookingMoney(row.commission_minor,row.currency) : labels.carrierBalanceMissing,
+    availableForPayout:labels.carrierBalanceMissing} as Row;
+  });
+  if(!payments.length) panel.append(el('p',labels.carrierTransactionsEmpty));
+  else table(panel,payments,[['title','carrierTransport'],['created_at','carrierTransactionDate'],
+   ['transactionAmount','carrierAmount'],['commission','feeAmount'],['availableForPayout','carrierAvailable'],['statusLabel','status']],
+   (target,row)=>link(target,'#payment-'+row.id,'details'),true,{
+    title:(value,row)=>{
+     if(typeof row.transportHref!=='string') return el('span',value);
+     const anchor=el('a',value);
+     anchor.href=row.transportHref;
+     return anchor;
+    }
+   });
+  let issued:Row[]|null=[];
+  const delivered=paymentRows.filter(row=>row.delivered_at).map(row=>String(row.id));
+  if(delivered.length) {
+   const result=await client.from('payment_activity').select('payment_id,created_at').eq('event','transport_invoice')
+    .in('payment_id',delivered).order('created_at',{ascending:false});
+   issued=result.error ? null : (result.data ?? []) as Row[];
+  }
+  const known=issued && new Set(issued.map(row=>row.payment_id));
+  const documents=body.querySelector<HTMLElement>('#carrierDocuments') ?? section('carrierDocuments');
+  if(!issued?.length) documents.append(el('p',issued?labels.carrierDocumentsEmpty:labels.carrierDocsUnavailable));
+  for(const record of issued ?? []) {
+   const row=payments.find(entry=>entry.id===record.payment_id);
+   if(!row) continue;
+   const documentEntry=el('div');
+   documentEntry.className='carrier-document-entry';
+   documentEntry.append(el('h3',String(row.title)),el('p',cell('created_at',record.created_at)));
+   downloadTransportInvoice(documentEntry,row.id);
+   documents.append(documentEntry);
+  }
+  return known;
+ }
+
  async function paymentsPanel() {
   const panel=section('payments');
-  panel.append(el('p',labels.testPayments));
+  if(page==='carrier') body.querySelector('#payoutActivity')?.after(panel);
+  if(page!=='carrier') panel.append(el('p',labels.testPayments));
   const references=new Map<Row[string],Row[string]>(bookingOrders.map(order=>[order.inquiry_id,order.reference]));
   const missingIds=[...new Set(paymentRows.filter(row=>!references.get(row.inquiry_id)).map(row=>String(row.inquiry_id)))];
-  const inquiries=await relatedRows('transport_inquiries','id,reference','id',missingIds).catch(()=>[]);
+  const inquiries=await relatedRows('transport_inquiries','id,reference,status','id',missingIds).catch(()=>[]);
   for(const {id,reference} of inquiries) references.set(id,reference);
+  const inquiryStates=new Map(inquiries.map(row=>[row.id,row.status]));
+  const issued=page==='carrier' ? await carrierTransactionTable(panel,references,inquiryStates) : undefined;
   for(const row of paymentRows) {
    const item=el('details');
    item.id='payment-'+row.id;
@@ -2752,7 +2845,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    identifier.className='payment-card-id';
    item.append(summary,identifier);
    panel.append(item);
-   if(page!=='customer' && row.commission_minor!==null) {
+   if(page==='manager' && row.commission_minor!==null) {
     const gross=Number(row.gross_minor);
     const remaining=gross-Number(row.refunded_minor);
     const beforeExpenses=remaining-Number(row.commission_minor);
@@ -2822,22 +2915,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     };
     item.addEventListener('toggle',()=>{if(item.open) void load().catch(()=>details.replaceChildren(el('p',labels.error)));});
    }
-   if(page==='carrier' && row.commission_minor!==null) form(item,[],labels.commissionDraft,async()=>{
-    download('commission-draft-'+row.id+'.txt',[
-     labels.commissionDraft,String(row.id),labels.feeBase+' '+asMoney(row.gross_minor),
-     labels.feeAmount+' '+asMoney(row.commission_minor),labels.vat+' '+asMoney(row.vat_minor),
-     text(row.settled_at?'commission_settled':'commissionWaiting')
-    ].join('\n'),'text/plain;charset=utf-8');
-   });
-   if(row.confirmed_at || row.delivered_at) {
+   if(page==='carrier' ? row.delivered_at : row.confirmed_at || row.delivered_at) {
     const documents=el('div');
     item.append(documents);
-    form(documents,[],labels.invoiceDownload,async()=>{
-     const encoded=await rpc('v8_transport_invoice',{p_payment:row.id,p_content:null}) as string|null;
-     if(!encoded) {show(labels.empty);return;}
-     download('transport-invoice-'+row.id+'.pdf',Uint8Array.from(atob(encoded),value=>value.charCodeAt(0)),'application/pdf');
-    });
-    if(page==='carrier') {
+    if(page!=='carrier') downloadTransportInvoice(documents,row.id);
+    if(page==='carrier' && issued && !issued.has(row.id)) {
      const upload=form(documents,[],labels.invoiceUpload,async data=>{
       const file=data.get('invoice');
       if(!(file instanceof File)) throw new Error(labels.error);
@@ -2855,7 +2937,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    }
   }
-  if(page==='carrier') await stripeBalance(section('payoutActivity'));
   if(page==='manager') {
    const payouts=await rpc('v8_admin_payouts',{}) as Row[];
    table(section('payoutActivity'),payouts.map(row=>({...row,amount_minor:asMoney(row.amount_minor)})),
@@ -2869,7 +2950,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const monthKey=read(data,'month');
     const entries:Row[]=[];
     for(let first=0;;first+=100) {
-     const batch=unwrap(await client.rpc('v8_monthly_statement',{p_month:monthKey+'-01'}).range(first,first+99)) as Row[];
+     let query=client.rpc('v8_monthly_statement',{p_month:monthKey+'-01'});
+     if(page==='carrier') query=query.eq('partner_id',userId);
+     const batch=unwrap(await query.range(first,first+99)) as Row[];
      entries.push(...batch);
      if(batch.length<100) break;
     }
@@ -2887,7 +2970,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
    monthly.append(statement);
   }
-  const notices=await rows('payment_activity','payment_id,event,created_at');
+  const notices=page==='carrier' ? await relatedRows('payment_activity','payment_id,event,created_at','payment_id',paymentRows.map(row=>String(row.id)))
+   : await rows('payment_activity','payment_id,event,created_at');
   const paymentReferences=new Map(paymentRows.map(payment=>[payment.id,references.get(payment.inquiry_id)]));
   table(section('paymentAlerts'),notices.map(note=>({...note,payment_reference:paymentReferences.get(note.payment_id) ?? note.payment_id})),
    [['payment_reference','reference'],['event','notifications'],['created_at','date']],undefined,true);
@@ -3427,13 +3511,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const links=await client.rpc('marketplace_request_links');
     requestLinks=Array.isArray(links.data)?links.data:[];
    }
-   paymentRows=paymentsEnabled ? await rows('transport_payments',paymentColumns) : [];
+   const paymentQuery=()=> {
+    const query=client.from('transport_payments').select(paymentColumns);
+    return page==='carrier' ? query.eq('partner_id',userId) : query;
+   };
+   paymentRows=paymentsEnabled ? unwrap(await paymentQuery().order('created_at',{ascending:false}).limit(100)) as unknown as Row[] : [];
    bookingOrders=await rpc('booking_order_cases',{}) as BookingOrder[];
    const destination=pendingQueueRecord?.id ?? window.location.hash.slice(1);
    if(isWorkspaceRecord(destination) && destination.startsWith('payment-') && paymentsEnabled) {
     const id=destination.slice(8);
     if(!paymentRows.some(row=>row.id===id)) {
-     const {data}=await client.from('transport_payments').select(paymentColumns).eq('id',id).maybeSingle();
+     const {data}=await paymentQuery().eq('id',id).maybeSingle();
      if(data) paymentRows.unshift(data);
     }
    }
@@ -3460,6 +3548,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const notifications=await queryNotifications();
    const inbox=page==='manager' ? undefined : chatPanel(notifications.data);
    notificationWorkspace(notifications,inbox);
+   if(page==='carrier') {
+    const balance=section('payoutActivity');
+    balance.querySelector('h2')!.textContent=labels.carrierBalances;
+    const firstFinance=body.querySelector('#billingPlans, #fees, #carrierDocuments');
+    firstFinance?.before(balance);
+    await stripeBalance(balance,paymentsEnabled);
+   }
    if(paymentsEnabled) await paymentsPanel();
    for(const anchor of body.querySelectorAll<HTMLAnchorElement>('[data-dashboard-target]')) {
     if(anchor.dataset.dashboardTarget==='marketplaceOffers' && !document.getElementById('marketplaceOffers')) anchor.href='#offers';

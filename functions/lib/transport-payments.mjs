@@ -273,7 +273,8 @@ export async function connectStatus(config,account,schedule) {
  return {
   connected:true,schedule,transfers:profile.capabilities?.transfers==='active',payouts:profile.payouts_enabled,
   requirements:profile.requirements?.currently_due || [],disabledReason:profile.requirements?.disabled_reason,
-  available:amountFor(balance.available,'eur'),pending:amountFor(balance.pending,'eur'),
+  available:balance.available?.find(entry=>entry.currency==='eur')?.amount ?? null,
+  pending:balance.pending?.find(entry=>entry.currency==='eur')?.amount ?? null,
   history:payouts.data.map(payout=>({id:payout.id,amount:payout.amount,currency:payout.currency,status:payout.status,
    date:payout.created,arrival:payout.arrival_date,failure:payout.failure_message}))
  };
