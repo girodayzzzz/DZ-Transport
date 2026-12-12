@@ -1490,6 +1490,8 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
    await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
   }
   if(role==='customer') await expect(page.locator('[data-notice-badge]')).toHaveText('1');
+  if(role==='carrier') await expect(page.locator('#overview .workspace-attention')
+   .getByRole('link',{name:dictionary.workConfirmPickup})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport==='desktop'?1366:390);
   if(pilotBuild) {
    const audit=await new AxeBuilder({page}).include('#overview').withRules(['color-contrast']).analyze();

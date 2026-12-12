@@ -280,6 +280,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const orderColumns:Columns=[['id','reference'],['inquiry_id','inquiries']];
  const historyColumns:Columns=[['inquiry_id','inquiries'],['status','status'],['created_at','date']];
  const partnerSteps:Record<string,string>={scheduled:'picked_up',picked_up:'in_transit',in_transit:'delivered'};
+ const carrierActionLabel:Record<string,string>={picked_up:'workConfirmPickup',in_transit:'workStartTransport',delivered:'workConfirmCarrierDelivery'};
+ const openCase=(entry:BookingCase)=>!['cancellation_approved','cancellation_rejected'].includes(entry.state);
  const managerSteps:Record<string,string>={new_inquiry:'under_review',under_review:'awaiting_carrier_offer',
   offer_prepared:'offer_sent',carrier_assigned:'scheduled',delivered:'completed',...partnerSteps};
  let inquiryRequest:{key:string;fingerprint:string}|undefined;
@@ -1408,16 +1410,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     requestDetailLink(controls,row.inquiryId,row.requestReference);
     if(typeof row.requestReference==='string' && recordUuid(row.requestReference)) requestReferences.set(row.inquiryId,row.requestReference);
    }
-   if(bookingOrders.some(item=>item.order_id===row.order_id)) bookingLink(controls,String(row.order_id),'orderOpen');
+   const booking=bookingOrders.find(item=>item.order_id===row.order_id);
+   if(booking) bookingLink(controls,String(row.order_id),'orderOpen');
    chatLink(controls,row.order_id);
    if(controls.childElementCount) parent.append(controls);
    if(!row.inquiryId) return;
    questionPanel(parent,String(row.inquiryId),false,false);
    const next=partnerSteps[String(row.status)];
-   if(next) {
+   if(next && !booking?.cases.some(openCase)) {
     const href=typeof row.requestReference==='string' && recordUuid(row.requestReference)
      ? requestPageHref(loadUrl,row.requestReference) : '#action-'+row.order_id;
-    workspaceItems.push({href,label:next,detail:[row.route,row.reference].filter(Boolean).join(' · '),
+    workspaceItems.push({href,label:carrierActionLabel[next],detail:[row.route,row.reference].filter(Boolean).join(' · '),
      since:history.find(event=>event.inquiry_id===row.inquiryId && event.status===row.status)?.created_at,next:'workCarrierNext'});
     const update=carrierStatusAction(parent,String(row.inquiryId),next);
     update.closest('details')!.id='action-'+row.order_id;
@@ -1427,7 +1430,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  function carrierStatusAction(parent:HTMLElement,id:string,next:string) {
-  return action(parent,next,[field('confirm',next,{type:'checkbox'})],async()=>{
+  return action(parent,carrierActionLabel[next],[field('confirm',next,{type:'checkbox'})],async()=>{
    await rpc('advance_transport',{p_inquiry:id,p_next:next});
   });
  }
@@ -2936,7 +2939,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const deliveryStates=Array.isArray(delivery.data) ? new Map((delivery.data as Row[]).map(row=>[row.order_id,row])) : new Map();
   const reasons=['changed_terms','unable','unreachable','mutual','other'];
   const partyName=(party:string)=>text(party==='customer'?'bookingBuyer':party==='carrier'?'bookingCarrier':party);
-  const openCase=(entry:BookingCase)=>!['cancellation_approved','cancellation_rejected'].includes(entry.state);
   const detail=(optional=false)=>field('detail','description',{type:'textarea',max:1000,optional});
   for(const order of displayOrders) {
    const item=el('details');
@@ -3164,7 +3166,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const booking=orderCases.find(entry=>entry.order_id===order);
     if(booking) {
      currentBooking=booking;
-     canAdvance=booking.party==='carrier' && !booking.cases.some(entry=>!['cancellation_approved','cancellation_rejected'].includes(entry.state));
+     canAdvance=booking.party==='carrier' && !booking.cases.some(openCase);
      if(paymentsEnabled) paymentRows=await relatedRows('transport_payments',paymentColumns,'inquiry_id',[String(request.id)]);
      await bookingCasesPanel([booking],true);
      const bookingCard=document.getElementById('booking-'+order);
