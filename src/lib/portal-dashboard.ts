@@ -2736,7 +2736,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(pending) payouts.append(el('p',labels.workPayoutPending+' · '+pending));
    table(payouts,history.map(row=>({...row,amount:bookingMoney(row.amount,row.currency.toUpperCase()),
     status:row.status==='paid'?'carrierPayoutPaid':row.status,created_at:new Date(row.date*1000).toISOString()})),
-    [['amount','amount'],['status','status'],['created_at','date'],['failure','reason']],undefined,true);
+    [['amount','carrierAmount'],['status','status'],['created_at','date'],['failure','reason']],undefined,true);
   };
   form(panel,[],labels.connectStripe,async()=>{
    const result=await paymentAPI({action:'connect'});
@@ -2786,7 +2786,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
   if(!payments.length) panel.append(el('p',labels.carrierTransactionsEmpty));
   else table(panel,payments,[['title','carrierTransport'],['created_at','carrierTransactionDate'],
-   ['transactionAmount','amount'],['commission','feeAmount'],['availableForPayout','carrierAvailable'],['statusLabel','status']],
+   ['transactionAmount','carrierAmount'],['commission','feeAmount'],['availableForPayout','carrierAvailable'],['statusLabel','status']],
    (target,row)=>link(target,'#payment-'+row.id,'details'),true,{
     title:(value,row)=>{
      if(typeof row.transportHref!=='string') return el('span',value);

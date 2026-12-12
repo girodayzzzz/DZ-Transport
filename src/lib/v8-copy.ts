@@ -58,6 +58,7 @@ const dictionary = {
  carrierTransactionsEmpty:['Za zdaj ni transakcij za prevoze.','There are no transport transactions yet.','Es gibt noch keine Transporttransaktionen.'],
  carrierAmountNote:['Razpoložljivo stanje je skupno za račun Stripe. Znesek za izplačilo po posameznem prevozu ni na voljo.','Available funds are shared across your Stripe account. A payout balance per transport is unavailable.','Das verfügbare Guthaben gilt für das gesamte Stripe-Konto. Ein Auszahlungsguthaben je Transport ist nicht verfügbar.'],
  carrierTransferRecorded:['Prenos na račun Stripe evidentiran','Transfer to Stripe account recorded','Übertragung auf das Stripe-Konto erfasst'],
+ carrierAmount:['Znesek','Amount','Betrag'],
  carrierTransactionDate:['Datum zapisa','Record date','Erfassungsdatum'],
  carrierTransport:['Prevoz','Transport','Transport'],
  carrierDocuments:['Računi in dokumenti','Invoices and documents','Rechnungen und Dokumente'],

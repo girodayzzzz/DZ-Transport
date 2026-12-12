@@ -1911,6 +1911,7 @@ for(const width of [320,1366]) test('workspace screenshot · carrier finance · 
  await download.click();
  expect((await received).suggestedFilename()).toBe('transport-invoice-'+loadId+'.pdf');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.evaluate(()=>window.scrollTo(0,0));
  await page.screenshot({path:testInfo.outputPath('portal-carrier-finance-'+width+'.png'),fullPage:true});
  await open('carrier','#payment-'+foreign);
  await page.reload();
