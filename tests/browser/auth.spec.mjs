@@ -1095,6 +1095,20 @@ test('mobile offers show the price, support comparison, and link to the confirme
  await expect(page.locator('#booking-'+orderId)).toHaveAttribute('open','');
 });
 
+test('customer can choose a marketplace bid outside the legacy payable list',async({page})=>{
+ const {open}=await setup(page,{v7:true,v8:true,marketplace:true,comparison:true});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await showDashboard(page,'marketplaceOffers');
+ const offer=page.locator('#marketplaceOffers .offer-card').filter({has:page.getByRole('heading',{name:'Second Carrier'})});
+ const accept=paymentCopy.payBid[1];
+ await offer.locator('summary').filter({hasText:accept}).click();
+ await expect(offer.getByRole('button',{name:accept,exact:true})).toBeVisible();
+});
+
 test('customer can decline a directly submitted carrier offer',async({page})=>{
  const {calls,open}=await setup(page,{v7:true,marketplace:true});
  await open('login');

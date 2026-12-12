@@ -454,7 +454,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(!row.actionable || !offerCurrent(row)) return;
     const payable=payableTargets.get(row.id);
     if(paymentsEnabled && !direct && payable) link(parent,'#'+payable,'payableBids');
-    if(!paymentsEnabled || direct && row.currency==='EUR') {
+    // Marketplace offers are paginated independently of the legacy payable-bid list.
+    if(!paymentsEnabled || row.currency==='EUR' && (direct || !payable)) {
      offerAcceptance(parent,terms,paymentsEnabled?'payBid':'accept',async()=>{
       if(paymentsEnabled) await checkout('quote',String(row.id));
       else await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:true});

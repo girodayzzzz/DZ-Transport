@@ -193,4 +193,38 @@ begin
  exception when raise_exception then null;
  end;
 end $$;
+-- One request can receive bids from more carriers than fit on one result page.
+reset role;
+insert into auth.users(id,email,email_confirmed_at)
+ select md5('marketplace-carrier-'||n)::uuid,'carrier-'||n||'@example.invalid',now()
+ from generate_series(1,101) n;
+insert into public.user_roles(user_id,role,approved)
+ select md5('marketplace-carrier-'||n)::uuid,'partner',true from generate_series(1,101) n;
+insert into public.companies(owner_id,name,coverage,services)
+ select md5('marketplace-carrier-'||n)::uuid,'Carrier '||n,'SI','Transport' from generate_series(1,101) n;
+insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,status)
+ values('26100000-0000-0000-0000-000000000003','26000000-0000-0000-0000-000000000001',
+ 'customer@example.invalid','SI','DE','cargo','awaiting_carrier_offer');
+insert into dz_private.published_loads(inquiry_id,public_id,category,origin_country,destination_country,published)
+ values('26100000-0000-0000-0000-000000000003','26200000-0000-0000-0000-000000000003','cargo','SI','DE',true);
+
+set local role authenticated;
+do $$
+declare n integer; load constant uuid:='26200000-0000-0000-0000-000000000003'; chosen uuid;
+begin
+ for n in 1..101 loop
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',md5('marketplace-carrier-'||n)::uuid,'aal','aal1')::text,true);
+  perform public.submit_marketplace_offer(load,20000+n,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+ end loop;
+ perform set_config('request.jwt.claims','{"sub":"26000000-0000-0000-0000-000000000001","aal":"aal1"}',true);
+ if (select count(*) from public.marketplace_customer_offers(0,load) where actionable)<>100
+  or (select count(*) from public.marketplace_customer_offers(100,load) where actionable)<>1 then
+  raise exception 'Offer count was capped or pagination lost a valid offer';
+ end if;
+ select id into strict chosen from public.marketplace_customer_offers(100,load);
+ perform public.decide_marketplace_offer(chosen,true);
+ if not exists(select from public.marketplace_customer_offers(100,load) where id=chosen and status='accepted') then
+  raise exception 'Customer could not choose an offer from the second page';
+ end if;
+end $$;
 rollback;
