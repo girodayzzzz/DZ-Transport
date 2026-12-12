@@ -17,7 +17,7 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
 ---
 <Layout {lang} {page}>
  {!authPage && <section class:list={['page-hero',dashboard && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap',dashboard && 'dashboard-portal']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap', dashboard && 'dashboard-portal']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authPage ? <div class="auth-shell">
    <div class="auth-card">
     <nav class="auth-switch" aria-label={labels.account}>
@@ -37,14 +37,7 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
    </div>
    <div class="auth-photo" aria-hidden="true" style={`--auth-photo: url(${asset('images/cargo-800.webp')})`}></div>
   </div> : active ? <div class:list={['portal-grid',dashboard && 'dashboard-grid']}>
-   {dashboard ? <details class="dashboard-account" hidden data-auth-show="account">
-    <summary>{labels.account}</summary>
-    <nav class="portal-links" aria-label={labels.account}>
-     <a href={links.account}>{labels.account}</a>
-     <a href={url(lang,'contact')}>{labels.support}</a>
-     <button type="button" class="sign-out-link" data-sign-out={links.login}>{labels.logout}</button>
-    </nav>
-   </details> : <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
+   {!dashboard && <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {!['logout','findTransport'].includes(page) && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
     {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
     {page!=='logout' && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
@@ -170,9 +163,6 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .dashboard-portal {padding-block:1.25rem 3rem}
  .dashboard-pager {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin-top:1rem}
  .dashboard-pager p {margin:0}
- .dashboard-account {justify-self:end;width:fit-content;margin:0 0 .65rem}
- .dashboard-account > summary {padding:.45rem .7rem;border:1px solid var(--line);border-radius:.5rem;font-weight:650}
- .dashboard-account .portal-links {margin:.45rem 0 0;padding:.4rem .7rem;align-items:center;border:0}
  .dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr)}
  .portal .dashboard-more {margin:0}
  .dashboard-more summary {min-height:44px;padding:.65rem .7rem;font-weight:650}

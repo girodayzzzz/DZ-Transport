@@ -35,11 +35,12 @@ type Context = {
  customerUrl?:string;
  carrierUrl?:string;
  findTransportUrl?:string;
+ operatorUrl?:string;
  inquiryUrl?:string;
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
-type WorkItem={href:string;label:string;detail?:string;since?:Row[string];next?:string};
+type WorkItem={href:string;label:string;caption?:string;detail?:string;since?:Row[string];next?:string};
 type BookingOrder = {
  order_id:string; inquiry_id:string; reference:string; origin:string; destination:string; status:string;
  party:'customer'|'carrier'|'admin'; agreement:Row|null; accepted_at:string|null; transfer_review:boolean;
@@ -57,7 +58,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
@@ -138,7 +139,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const section=(key:string)=>{
   const article=el('article');
   article.id=key;
-  article.append(el('h2',text(key==='overview' ? ({customer:'workCustomer',carrier:'workCarrier',manager:'workManager'} as Record<string,string>)[page] ?? key : key)));
+  article.append(el('h2',text(key==='overview' ? ({customer:'workCustomer',carrier:'workCarrier',manager:'workManager'} as Record<string,string>)[page] ?? key : key==='managerWork' ? 'workQueue' : key)));
   body.append(article);
   return article;
  };
@@ -279,6 +280,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const orderColumns:Columns=[['id','reference'],['inquiry_id','inquiries']];
  const historyColumns:Columns=[['inquiry_id','inquiries'],['status','status'],['created_at','date']];
  const partnerSteps:Record<string,string>={scheduled:'picked_up',picked_up:'in_transit',in_transit:'delivered'};
+ const carrierActionLabel:Record<string,string>={picked_up:'workConfirmPickup',in_transit:'workStartTransport',delivered:'workConfirmCarrierDelivery'};
+ const openCase=(entry:BookingCase)=>!['cancellation_approved','cancellation_rejected'].includes(entry.state);
  const managerSteps:Record<string,string>={new_inquiry:'under_review',under_review:'awaiting_carrier_offer',
   offer_prepared:'offer_sent',carrier_assigned:'scheduled',delivered:'completed',...partnerSteps};
  let inquiryRequest:{key:string;fingerprint:string}|undefined;
@@ -598,8 +601,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ...payableOffers.filter(offerCurrent)
   ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
-  link(overview,pendingOffers ? '#view-workOffers' : '#newInquiry',
-   pendingOffers?'inquiryReviewOffers':'newInquiry').className='button primary';
+  link(overview,'#newInquiry','newInquiry').className='button primary';
   countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
    ['openOffers',pendingOffers],['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
@@ -685,7 +687,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     } else if(!archived && !order && target) {
      const href=requestHref ? requestHref+'#request-offers' : '#'+linkId(target[0],row.id);
      workspaceItems.push({href:requestHref ? requestHref+'#request-offers' : href,label:'inquiryReviewOffers',
-      detail:String(row.reference),next:'workCustomerNext'});
+      caption:labels.compareOfferCount?.replace('{count}',String(count)),detail:String(row.reference),next:'workCustomerNext'});
      link(controls,href,'inquiryReviewOffers').textContent=labels.compareOfferCount?.replace('{count}',String(count)) ?? labels.inquiryReviewOffers;
     } else if(order && !cancellation) {
      if(requestHref) link(controls,requestHref,'orderOpen');
@@ -1133,8 +1135,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   resetMap.className='button secondary';
   const results=el('div');
   results.className='marketplace-results';
-  const empty=el('p',labels.noMatchingTransports);
-  empty.setAttribute('role','status');
+  const empty=el('div');
+  empty.className='marketplace-empty';
+  const emptyMessage=el('p',labels.noMatchingTransports);
+  emptyMessage.setAttribute('role','status');
+  const resetEmpty=el('button',labels.marketplaceClearFilters);
+  resetEmpty.type='button';
+  resetEmpty.className='button secondary';
+  empty.append(emptyMessage,resetEmpty);
   let selected:MapRoute|undefined;
   const renderMap=()=>{
    const visible=mapRoutes.filter((_,index)=>!cardsList[index].hidden);
@@ -1146,14 +1154,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   let cardIndex=0;
   cards(results,loads,row=>routeName(mapRoutes[cardIndex],row),[],(parent,row)=>{
    const route=mapRoutes[cardIndex++];
-   parent.append(el('p',[text(String(row.category)),row.test_data?labels.testListing:'',
-    row.bid_status?(row.bid_status==='sent'?labels.finderOfferExists:text(String(row.bid_status))):''].filter(Boolean).join(' · ')));
+   const dates=[['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]
+    .filter(([key])=>row[key]).map(([key,label])=>labels[label]+' · '+cell(key,row[key]));
+   if(dates.length) {
+    const schedule=el('p',dates.join(' • '));
+    schedule.className='marketplace-card-schedule';
+    parent.append(schedule);
+   }
+   parent.append(el('p',text(String(row.category))));
    const dimensions=[row.length_cm,row.width_cm,row.height_cm].filter(Boolean);
    if(row.weight_kg || dimensions.length) parent.append(el('p',[
     row.weight_kg ? row.weight_kg+' kg' : '',dimensions.length ? dimensions.join(' × ')+' cm' : ''
    ].filter(Boolean).join(' · ')));
-   for(const [key,label] of [['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]) {
-    if(row[key]) parent.append(el('p',labels[label]+' · '+cell(key,row[key])));
+   if(row.bid_status || row.test_data) {
+    const status=el('p',[row.bid_status ? (row.bid_status==='sent'?labels.finderOfferExists:text(String(row.bid_status))) : '',
+     row.test_data?labels.testListing:''].filter(Boolean).join(' · '));
+    status.className='transport-status';
+    if(row.bid_status) status.dataset.tone=statusTone(String(row.bid_status));
+    parent.append(status);
    }
    const age=elapsedLabel(row.published_at,document.documentElement.lang,true);
    if(age) parent.append(el('p',labels.marketplacePublished+' · '+age));
@@ -1167,8 +1185,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     caption.scrollIntoView({block:'nearest'});
    });
    parent.append(showRoute);
-   if(profileUrl && row.profile) link(parent,profileUrl+'?id='+row.profile,'publicProfile');
-   link(parent,loadUrl+'?id='+row.load_id,'details').className='button primary';
   },row=>loadUrl+'?id='+row.load_id);
   const cardsList=Array.from(results.querySelectorAll<HTMLElement>('.transport-card'));
   const filter=()=>{
@@ -1196,11 +1212,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    renderMap();
   };
   filters.addEventListener('input',filter);
-  clear.addEventListener('click',()=>{
+  const resetFilters=()=>{
    for(const control of filterControls) control.value='';
    filter();
    filterToggle.focus();
-  });
+  };
+  clear.addEventListener('click',resetFilters);
+  resetEmpty.addEventListener('click',resetFilters);
   resetMap.addEventListener('click',()=>{selected=undefined;renderMap();});
   const board=el('div');
   board.className='marketplace-board';
@@ -1226,25 +1244,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   board.append(mapPanel,results);
   toolbar.append(views);
   panel.append(board);
-  const returnKey=storageKey+':return';
   const rememberResults=()=>{
-   try {sessionStorage.setItem(returnKey,JSON.stringify({
-    filters:filterControls.map(control=>control.value),scroll:scrollY,view:board.dataset.view,open:filterPanel.open
-   }));} catch {}
+   history.replaceState({...history.state,marketplace:{
+    user:userId,filters:filterControls.map(control=>control.value),scroll:scrollY,
+    view:board.dataset.view,open:filterPanel.open
+   }},'');
   };
+  const previous=history.state?.marketplace;
+  if(previous?.user===userId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward') {
+   restoreFilters(previous.filters);
+   setView(previous.view==='map'?'map':'list');
+   filterPanel.open=previous.open===true;
+   if(Number.isFinite(previous.scroll)) requestAnimationFrame(()=>scrollTo(0,previous.scroll));
+  }
   results.addEventListener('click',event=>{
    if(event.target instanceof Element && event.target.closest('a')) rememberResults();
   });
-  try {
-   const previous=JSON.parse(sessionStorage.getItem(returnKey) ?? 'null');
-   sessionStorage.removeItem(returnKey);
-   if(previous && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward') {
-    restoreFilters(previous.filters);
-    setView(previous.view==='map'?'map':'list');
-    filterPanel.open=previous.open===true;
-    if(Number.isFinite(previous.scroll)) requestAnimationFrame(()=>scrollTo(0,previous.scroll));
-   }
-  } catch {}
+  // Save the current history entry even when navigating away via the browser or header.
+  window.addEventListener('pagehide',rememberResults,{once:true});
   filter();
  }
 
@@ -1393,16 +1410,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     requestDetailLink(controls,row.inquiryId,row.requestReference);
     if(typeof row.requestReference==='string' && recordUuid(row.requestReference)) requestReferences.set(row.inquiryId,row.requestReference);
    }
-   if(bookingOrders.some(item=>item.order_id===row.order_id)) bookingLink(controls,String(row.order_id),'orderOpen');
+   const booking=bookingOrders.find(item=>item.order_id===row.order_id);
+   if(booking) bookingLink(controls,String(row.order_id),'orderOpen');
    chatLink(controls,row.order_id);
    if(controls.childElementCount) parent.append(controls);
    if(!row.inquiryId) return;
    questionPanel(parent,String(row.inquiryId),false,false);
    const next=partnerSteps[String(row.status)];
-   if(next) {
+   if(next && !booking?.cases.some(openCase)) {
     const href=typeof row.requestReference==='string' && recordUuid(row.requestReference)
      ? requestPageHref(loadUrl,row.requestReference) : '#action-'+row.order_id;
-    workspaceItems.push({href,label:next,detail:[row.route,row.reference].filter(Boolean).join(' · '),
+    workspaceItems.push({href,label:carrierActionLabel[next],detail:[row.route,row.reference].filter(Boolean).join(' · '),
      since:history.find(event=>event.inquiry_id===row.inquiryId && event.status===row.status)?.created_at,next:'workCarrierNext'});
     const update=carrierStatusAction(parent,String(row.inquiryId),next);
     update.closest('details')!.id='action-'+row.order_id;
@@ -1412,7 +1430,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  function carrierStatusAction(parent:HTMLElement,id:string,next:string) {
-  return action(parent,next,[field('confirm',next,{type:'checkbox'})],async()=>{
+  return action(parent,carrierActionLabel[next],[field('confirm',next,{type:'checkbox'})],async()=>{
    await rpc('advance_transport',{p_inquiry:id,p_next:next});
   });
  }
@@ -1492,7 +1510,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    },true);
   const panel=section('inquiries');
   const queue=section('managerWork');
-  overview.after(queue);
+  overview.before(queue);
   const workResults=el('div');
   const drawer=workspacePanel(overview,labels.workClose,'workspace-drawer');
   openQueueRecord=()=>{
@@ -1597,7 +1615,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const published=new Map((Array.isArray(publicationTimes?.data) ? publicationTimes.data as Row[] : []).map(row=>[row.inquiry_id,row.published_at]));
    workResults.replaceChildren();
    cards(workResults,data.filter(row=>paymentsEnabled || row.kind!=='paymentIssues')
-    .map(row=>{
+    .sort((a,b)=>{
+     const time=(row:Row)=>Date.parse(String(row.submitted_at ?? row.updated_at)) || Number.MAX_SAFE_INTEGER;
+     return time(a)-time(b);
+    })
+   .map(row=>{
      const publicationQueue=['awaitingPublication','publishedWithoutOffers'].includes(String(row.kind));
      const shortWait=Date.now()-Date.parse(String(row.submitted_at))<3600000;
      const wait=publicationQueue && shortWait ? labels.marketplaceUnderHour
@@ -2445,24 +2467,26 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
   function render({data,count}:Awaited<ReturnType<typeof queryNotifications>>) {
    chat?.renderUnread(data);
-   body.dataset.portalUnread=count ? String(count) : '';
+   const chatUnread=noticeHub ? count : data.filter(row=>row.event==='transport_message').length;
+   body.dataset.portalUnread=chatUnread ? String(chatUnread) : '';
    body.dispatchEvent(new Event('portal-unread'));
    const state=JSON.stringify([data,count]);
    if(signature===state) return;
    signature=state;
    tasks.replaceChildren();
    list.replaceChildren();
-   const priority=['confirmDelivery','inquiryPayment','inquiryReviewOffers'];
-   const rank=(key:string)=>priority.includes(key)?priority.indexOf(key):priority.length;
-   const work=[...workspaceItems].sort((a,b)=>rank(a.label)-rank(b.label));
+   const work=[...workspaceItems];
    if(!separate && count) work.push({href:'#notifications',label:'workUnread',detail:String(count)});
    const chats=new Set(data.filter(row=>row.conversation_id).map(row=>row.conversation_id));
    for(const conversation of conversations) if(chats.has(conversation.id)) {
     work.push({href:'#chat-'+conversation.id,label:'inquiryOpenChat',detail:String(conversation.reference)});
    }
-   for(const item of work) {
+   const priority=['confirmDelivery','inquiryPayment','inquiryReviewOffers','inquiryOpenChat'];
+   const rank=(key:string)=>key==='workWaitingForOffer' ? priority.length+1 : priority.includes(key)?priority.indexOf(key):priority.length;
+   for(const item of work.sort((a,b)=>rank(a.label)-rank(b.label))) {
     const row=el('li');
-    link(row,item.href,item.label);
+    const action=link(row,item.href,item.label);
+    if(item.caption) action.textContent=item.caption;
     const age=elapsedLabel(item.since,document.documentElement.lang);
     if(item.detail || item.next || age) row.append(el('span',[item.detail,item.next && text(item.next),age].filter(Boolean).join(' · ')));
     tasks.append(row);
@@ -2915,7 +2939,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const deliveryStates=Array.isArray(delivery.data) ? new Map((delivery.data as Row[]).map(row=>[row.order_id,row])) : new Map();
   const reasons=['changed_terms','unable','unreachable','mutual','other'];
   const partyName=(party:string)=>text(party==='customer'?'bookingBuyer':party==='carrier'?'bookingCarrier':party);
-  const openCase=(entry:BookingCase)=>!['cancellation_approved','cancellation_rejected'].includes(entry.state);
   const detail=(optional=false)=>field('detail','description',{type:'textarea',max:1000,optional});
   for(const order of displayOrders) {
    const item=el('details');
@@ -3085,6 +3108,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const hash=window.location.hash.slice(1);
   if(hash.startsWith('offer-') && recordUuid(hash.slice(6))) url.searchParams.set('offer',hash.slice(6));
  }
+ function appendRequestStatus(panel:HTMLElement,state:Row[string]) {
+  const status=el('p',text(String(state)));
+  status.className='transport-status';
+  status.dataset.tone=statusTone(String(state));
+  panel.append(status);
+ }
  function focusRequestTarget() {
   const hash=window.location.hash.slice(1);
   const target=document.getElementById(hash);
@@ -3110,8 +3139,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(!request.role && request.load_id) {await requestDetails(String(request.load_id));return;}
   const panel=section('requestDetails');
   panel.classList.add('transport-workspace');
-  panel.append(el('p',labels.reference+' · '+(request.receipt_reference ?? request.reference)),el('p',text(String(request.state))),
-   el('h3',[request.origin,request.destination].join(' → ')));
+  panel.prepend(el('p',labels.reference+' · '+(request.receipt_reference ?? request.reference)));
+  panel.querySelector('h2')!.textContent=[request.origin,request.destination].join(' → ');
+  appendRequestStatus(panel,request.state);
   for(const [value,key] of [[request.agreed_schedule,'schedule'],[request.pickup_date,'requestPickupDate'],[request.delivery_date,'requestDeliveryDate']]) {
    if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
   }
@@ -3136,7 +3166,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const booking=orderCases.find(entry=>entry.order_id===order);
     if(booking) {
      currentBooking=booking;
-     canAdvance=booking.party==='carrier' && !booking.cases.some(entry=>!['cancellation_approved','cancellation_rejected'].includes(entry.state));
+     canAdvance=booking.party==='carrier' && !booking.cases.some(openCase);
      if(paymentsEnabled) paymentRows=await relatedRows('transport_payments',paymentColumns,'inquiry_id',[String(request.id)]);
      await bookingCasesPanel([booking],true);
      const bookingCard=document.getElementById('booking-'+order);
@@ -3221,8 +3251,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const detail=el('article');
   detail.className='transport-card request-detail';
   const route=el('h2',pickup+' → '+delivery);
-  detail.append(route,el('p',[text(String(load.category)),text(String(load.state)),load.test_data?labels.testListing:''].filter(Boolean).join(' · ')));
-  if(load.public_reference) detail.append(el('p',labels.reference+' · '+load.public_reference));
+  detail.append(route);
+  if(load.public_reference) detail.prepend(el('p',labels.reference+' · '+load.public_reference));
+  appendRequestStatus(detail,load.state);
+  detail.append(el('p',[text(String(load.category)),load.test_data?labels.testListing:''].filter(Boolean).join(' · ')));
   if(access?.owner && !privateWorkspace) link(detail,'#request-offers','workOfferCompare').className='button primary';
   else if(load.can_bid) link(detail,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
   else if(load.my_bid && !privateWorkspace) link(detail,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
@@ -3429,7 +3461,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(anchor.dataset.dashboardTarget==='marketplaceOffers' && !document.getElementById('marketplaceOffers')) anchor.href='#offers';
    }
    body.classList.add('dashboard-sections-ready');
-   updateNavigation=mountDashboardNavigation(body,labels,page,findTransportUrl);
+   updateNavigation=mountDashboardNavigation(body,labels,page,body.querySelector('#overview') ? findTransportUrl : undefined,operatorUrl);
    updateNavigation();
    const target=window.location.hash.slice(1);
    show(isWorkspaceRecord(target) && !document.getElementById(target)?labels.workMissing:'');

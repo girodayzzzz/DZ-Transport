@@ -1,0 +1,16 @@
+---
+const {label, links, account, logout} = Astro.props as {
+ label: string;
+ links: {key: string; href: string; label: string; current: boolean}[];
+ account: {href: string; label: string; current: boolean};
+ logout: {href: string; label: string};
+};
+---
+<details class="header-account" hidden data-auth-show="account">
+ <summary>{label}</summary>
+ <div class="dropdown">
+  {links.map(link => <a hidden data-auth-destination={link.key} href={link.href} aria-current={link.current ? 'page' : undefined}>{link.label}</a>)}
+  <a href={account.href} aria-current={account.current ? 'page' : undefined}>{account.label}</a>
+  <button type="button" class="sign-out-link" data-sign-out={logout.href}>{logout.label}</button>
+ </div>
+</details>

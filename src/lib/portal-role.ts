@@ -17,3 +17,19 @@ export async function accountPortal(
  }
  return 'customer';
 }
+
+/** These links use the same role checks as account routing. The destinations still enforce MFA and access. */
+export async function workspacePortals(client:SupabaseClient,user:User,configuration:{manager?:boolean;partner?:boolean;operator?:boolean}) {
+ if(!user.email_confirmed_at) return [];
+ const [manager,carrier,operator]=await Promise.all([
+  configuration.manager && approvedRole(client,user.id,'admin'),
+  configuration.partner && approvedRole(client,user.id,'partner'),
+  configuration.operator && approvedRole(client,user.id,'operator')
+ ]);
+ return [
+  'customer',
+  ...(manager && manager.data?.id ? ['manager'] : []),
+  ...(carrier && carrier.data?.id ? ['carrier'] : []),
+  ...(configuration.operator && ((operator && operator.data?.id) || (manager && manager.data?.id)) ? ['operator'] : [])
+ ];
+}

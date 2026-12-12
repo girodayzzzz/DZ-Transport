@@ -1,6 +1,6 @@
 import {sharedAuth} from './auth-session';
 import {clearNotificationSession,mountNotificationBell} from './portal-notifications';
-import {accountPortal} from './portal-role';
+import {accountPortal,workspacePortals} from './portal-role';
 
 export function mountAuthNavigation(configuration:{url:string;key:string;manager:boolean;partner?:boolean;operator?:boolean}) {
  const state=sharedAuth(configuration);
@@ -14,6 +14,7 @@ export function mountAuthNavigation(configuration:{url:string;key:string;manager
   await state.endSession();
   window.location.replace(button.dataset.signOut!);
  });
+ const workspace=document.querySelector<HTMLElement>('[data-workspace-page]')?.dataset.workspacePage;
  const bell=document.querySelector<HTMLDetailsElement>('[data-notice-bell]');
  let stopBell:(()=>void)|undefined;
  let bellUser='';
@@ -34,10 +35,13 @@ export function mountAuthNavigation(configuration:{url:string;key:string;manager
    return;
   }
   if(bellUser && bellUser!==user.id) {stopBell?.();bellUser='';}
-  const destination=await accountPortal(client,user,configuration);
+  const allowed=workspace ? await workspacePortals(client,user,configuration) : [await accountPortal(client,user,configuration)];
   if(current!==revision) return;
-  for(const link of destinations) link.hidden=link.dataset.authDestination!==destination;
-  if(bell && (bellUser!==user.id || bellPortal!==destination) && ['customer','carrier','account'].includes(destination)) {
+  for(const link of destinations) link.hidden=!allowed.includes(link.dataset.authDestination ?? '');
+  const destination=workspace==='carrier' && allowed.includes('carrier') ? 'carrier'
+   : workspace ? 'customer' : allowed[0];
+  const supportsBell=['customer','carrier','account'].includes(destination);
+  if(bell && (bellUser!==user.id || bellPortal!==destination) && supportsBell) {
    stopBell?.();
    const paths=JSON.parse(bell.dataset.noticeLinks!);
    stopBell=mountNotificationBell(bell,client,user.id,JSON.parse(bell.dataset.noticeCopy!),{
@@ -45,7 +49,7 @@ export function mountAuthNavigation(configuration:{url:string;key:string;manager
    });
    bellUser=user.id;
    bellPortal=destination;
-  } else if(!['customer','carrier','account'].includes(destination)) {
+  } else if(!supportsBell) {
    stopBell?.();
    stopBell=undefined;
    bellUser='';

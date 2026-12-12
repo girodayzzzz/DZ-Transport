@@ -1,3 +1,4 @@
+import {setWorkspaceSection,workspaceDisclosure} from './dashboard-navigation';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {approvedRole} from './portal-role';
 import type {Field} from './portal';
@@ -260,31 +261,39 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
  const roleOptions:[string,string][]=[['customer',labels.opCustomer],['carrier',labels.opCarrier]];
  const sections=new Map<string,HTMLElement>();
  const navigation=el('nav');
- navigation.className='operator-navigation';
+ navigation.className='operator-navigation workspace-navigation';
  navigation.setAttribute('aria-label',labels.operator);
  const dashboard=el('div');
  dashboard.className='operator-dashboard';
  dashboard.append(navigation);
+ const {disclosure,links:secondary}=workspaceDisclosure(labels.dashboardMore);
+ const titles:Record<string,string>={opSupport:'workspaceOperatorActivity',opInvitations:'workspaceOperatorReferrals'};
  body.append(dashboard);
- for(const key of ['opOverview','opContacts','opInvitations','opSupport','opCommission',...(manager?['opSetup']:[])]) {
+ for(const key of ['opOverview','opContacts','opSupport','opInvitations','opCommission',...(manager?['opSetup']:[])]) {
   const section=el('article');
   section.id=key;
   section.className='operator-section';
   section.append(el('h2',label(key)));
-  const link=el('a',label(key));
+  const link=el('a',label(titles[key] ?? key));
   link.href='#'+key;
-  navigation.append(link);
+  (['opCommission','opSetup'].includes(key)?secondary:navigation).append(link);
   dashboard.append(section);
   sections.set(key,section);
  }
+ navigation.append(disclosure);
  function select() {
   const target=location.hash.slice(1);
-  const selected=sections.has(target)?target:'opOverview';
+  const record=document.getElementById(target);
+  const parent=record && dashboard.contains(record)?record.closest('.operator-section')?.id:undefined;
+  const selected=sections.has(target)?target:parent ?? 'opOverview';
   for(const [key,section] of sections) section.hidden=key!==selected;
   for(const link of navigation.querySelectorAll('a')) {
    if(link.hash==='#'+selected) link.setAttribute('aria-current','location');
    else link.removeAttribute('aria-current');
   }
+  navigation.toggleAttribute('data-secondary-current',Boolean(secondary.querySelector('[aria-current]')));
+  setWorkspaceSection(label(titles[selected] ?? selected));
+  if(parent && record) record.scrollIntoView({block:'start'});
  }
  window.addEventListener('hashchange',()=>{
   select();
@@ -450,6 +459,7 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
   indicator('opAcquisitions','opInvitations',counts.acquired);
  }
  await loadDirectory();
+ select();
  invite.append(el('p',labels.opInvitationHelp));
  if(workspace.code) {
   for(const [kind,title] of roleOptions) {
