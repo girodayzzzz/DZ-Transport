@@ -1,5 +1,6 @@
 import {isWorkspaceRecord} from '../../src/lib/workspace-links.mjs';
 import {rpc} from '../lib/transport-payments.mjs';
+import {inquiryJourneyEmail} from '../lib/inquiry-journey-email.mjs';
 import {sendTransportEmail} from '../lib/transport-email.mjs';
 
 const origin='https://dz-transport.eu';
@@ -33,6 +34,20 @@ async function dispatchRouteDigests(env) {
   failed||=!sent;
  }
  return failed;
+}
+
+async function dispatchInquiryJourney(env) {
+ for(let index=0;index<10;index++) {
+  const jobs=await rpc({env},'claim_transport_journey_email')
+   .catch(error=>{if(error.status===404) return [];throw error;});
+  const job=jobs[0];
+  if(!job) return false;
+  const message=inquiryJourneyEmail(origin,job);
+  const sent=Boolean(message && await sendTransportEmail(env,message).catch(()=>false));
+  await rpc({env},'finish_transport_email',{p_id:job.id,p_lease:job.lease_id,p_sent:sent});
+  if(!sent) return true;
+ }
+ return false;
 }
 
 export async function onRequestPost({request,env}) {
@@ -74,6 +89,7 @@ export async function onRequestPost({request,env}) {
    failed||=!sent;
    if(!sent) break;
   }
+  failed=(await dispatchInquiryJourney(env)) || failed;
   if(env.DZ_ROUTE_DIGEST_ENABLED==='true') failed=(await dispatchRouteDigests(env)) || failed;
  } catch {
   return result(503);

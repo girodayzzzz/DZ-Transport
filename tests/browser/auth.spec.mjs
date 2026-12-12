@@ -248,6 +248,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
       submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
     ]);
    }
+   if(key==='manager_confirmed_registration') return respond(manager && data.p_id===loadId?
+    {id:loadId,email:'registration@example.invalid',confirmed_at:'2026-12-12T10:00:00Z'}:null);
+   if(key==='manager_publication_times') return respond(publication && published?[{inquiry_id:loadId,published_at:new Date().toISOString()}]:[]);
+   if(key==='manager_inquiry_metrics') return respond(publication?{submitted:1,published_sample:published?1:0,
+    offer_sample:0,publish_hours:published?3:null,offer_hours:null,accepted_share:0}:null);
+   if(key==='manager_route_nudge' && publication) return respond(2);
    if(key==='approve_publish_marketplace_request' && publication) {
     published=true;
     return respond(loadId);
@@ -937,6 +943,38 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  expect(writes[0].data).toMatchObject({p_category:'vehicle',p_origin:'SI',p_destination:'SI',
   p_details:{pickup_city:'Murska Sobota',delivery_city:'Maribor',length_cm:'450'}});
  expect(JSON.stringify(writes[0].data)).not.toContain('Private Street 42');
+ await expect(queue.getByText(labels.publishedWithoutOffers,{exact:false}).last()).toBeVisible();
+ await expect(page.locator('#journeyMetrics')).toContainText(labels.journeyNoData);
+ await queue.getByRole('button',{name:labels.journeyNudge,exact:true}).click();
+ await expect(queue.getByText(labels.journeyNudgePreview.replace('{count}','2'))).toBeVisible();
+ expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge') && call.data.p_send)).toHaveLength(0);
+ await queue.getByRole('checkbox',{name:labels.journeyNudgeConfirm}).check();
+ await queue.getByRole('button',{name:labels.journeyNudgeQueue}).click();
+ await expect(queue.getByText(labels.journeyNudgeResult.replace('{count}','2'))).toBeVisible();
+ expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge')).map(call=>call.data.p_send)).toEqual([false,true]);
+});
+
+test('a confirmed-registration email opens the Manager record after sign-in',async({page})=>{
+ const {open}=await setup(page,{v7:true,manager:true});
+ await open('manager','#registration-'+loadId);
+ await page.locator('[data-portal-body]').getByRole('link',{name:labels.login,exact:true}).click();
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.manager+'#registration-'+loadId);
+ await expect(page.locator('#registration-'+loadId)).toContainText('registration@example.invalid');
+});
+
+test('a first-offer email keeps its comparison anchor through sign-in',async({page})=>{
+ const {open}=await setup(page,{v7:true,canonicalRequest:true});
+ const destination='?ref='+loadId+'#request-offers';
+ await open('load',destination);
+ await page.locator('[data-portal-body]').getByRole('link',{name:labels.login,exact:true}).click();
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.load+destination);
+ await expect(page.locator('#request-offers')).toBeVisible();
 });
 
 test('mobile finder starts with results and clears filters without removing a saved search',async({page})=>{

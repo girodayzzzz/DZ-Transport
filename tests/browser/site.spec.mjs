@@ -6,7 +6,7 @@ import {grouping} from '../../src/lib/form-schema.mjs';
 import {copy,steps} from '../../src/lib/form-copy.ts';
 
 const pilotBuild=process.env.DZ_PILOT_TEST_DIR;
-const origin=pilotBuild ? 'https://codex-production-portal-readiness.dz-transport.pages.dev' : 'https://dz-transport.test';
+const origin=pilotBuild ? (process.env.SITE_URL || 'https://codex-production-portal-readiness.dz-transport.pages.dev') : 'https://dz-transport.test';
 const root=(process.env.BASE_PATH || '/').replace(/\/$/,'');
 const path = suffix => origin+root+suffix;
 const mime={css:'text/css',js:'text/javascript',html:'text/html',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml'};
@@ -494,9 +494,22 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
  }
 });
 
-test('pilot build submits both guest forms with development fixtures',async({page})=>{
+for(const account of [false,true]) test('pilot build submits structured forms · '+(account?'account':'guest'),async({page})=>{
  test.skip(!pilotBuild,'Requires a local pilot build');
  await useFiles(page);
+ const project=process.env.PUBLIC_SUPABASE_URL || 'https://dz-fixture.supabase.co';
+ const token='eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmaXh0dXJlIn0.fixture';
+ if(account) {
+  const user={id:'78100000-0000-0000-0000-000000000002',email:'owner@example.invalid',
+   email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{}};
+  await page.addInitScript(({project,token,user})=>{
+   const expiresAt=Date.now()+3600000;
+   const value=JSON.stringify({access_token:token,refresh_token:'fixture',user,expires_at:Math.floor(expiresAt/1000)});
+   localStorage.setItem('dz-sb-'+new URL(project).hostname.split('.')[0]+'-auth-token',JSON.stringify({value,expiresAt}));
+  },{project,token,user});
+  await page.route(project+'/**',route=>route.fulfill({json:route.request().url().endsWith('/auth/v1/user')?user:[]}));
+ }
+
  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',route=>route.fulfill({
   contentType:'text/javascript',body:`window.turnstile={
    render(target,options) {
@@ -515,9 +528,9 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  for(const [endpoint,kind] of [['inquiry','inquiry'],['partner-application','partner']]) {
   await page.route(origin+'/api/'+endpoint,async route=>{
    const data=route.request().postDataJSON();
-   receipts.push({kind,data});
+   receipts.push({kind,data,authorization:route.request().headers().authorization});
    await route.fulfill({status:200,json:{ok:true,reference:data.reference,
-    ...(kind==='inquiry'?{claimAvailable:true,requestReference}:{})}});
+    ...(kind==='inquiry'?{claimAvailable:!account,accountSubmission:account,requestReference}:{})}});
   });
  }
  await page.goto(path('/en/inquiry/'));
@@ -534,7 +547,8 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  await expect(page.getByText('Your request has been received.')).toBeVisible();
  await expect(page.getByRole('link',{name:'Open request page'})).toHaveAttribute('href',origin+'/en/load/?ref='+requestReference);
  const claim=page.getByRole('link',{name:'Request a new link'});
- if(process.env.PUBLIC_DZ_GUEST_CLAIM==='true') {
+ if(account) await expect(page.getByText(/Awaiting review. Track the status/)).toBeVisible();
+ if(!account && process.env.PUBLIC_DZ_GUEST_CLAIM==='true') {
   await page.route(origin+'/api/guest-claim',route=>route.fulfill({status:202,json:{ok:true}}));
   await claim.click();
   await expect(page.locator('[name=reference]')).toHaveValue(receipts[0].data.reference);
@@ -549,6 +563,8 @@ test('pilot build submits both guest forms with development fixtures',async({pag
  await btn(page,'Submit application').click();
  await expect(page.getByText('Your application was submitted for review.')).toBeVisible();
  expect(receipts).toHaveLength(2);
+ expect(receipts[0].authorization).toBe(account?'Bearer '+token:undefined);
+ expect(receipts[1].authorization).toBeUndefined();
  expect(receipts[0].data).toMatchObject({turnstileToken:'guest-inquiry'});
  expect(receipts[1].data).toMatchObject({turnstileToken:'guest-partner'});
  for(const {data} of receipts) expect(data.reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);

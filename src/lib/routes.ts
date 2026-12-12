@@ -1,3 +1,4 @@
+import {recordSlugs} from './transport-record-routes.mjs';
 import {claimPaths} from './guest-claim-routes.mjs';
 import {portalTitles} from './portal-copy';
 import {corridors} from './corridors';
@@ -39,9 +40,8 @@ export const slugs = {
   customer:['portal-stranke','customer-portal','kundenportal'],
   carrier:['portal-prevozniki','partner-portal','partnerportal'],
   operator:['operaterji','operator-portal','mitarbeiterportal'],
-  manager:['upravljanje','transport-manager','transport-manager'],
+  ...recordSlugs,
   findTransport:['najdi-prevoz','find-transport','transporte-finden'],
-  load:['tovor','load','fracht'],
   publicProfile:['profil','profile','profil'],
   missing:['404','404','404']
 };

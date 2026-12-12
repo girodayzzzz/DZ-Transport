@@ -25,17 +25,26 @@ export async function mountPortal(root:HTMLElement) {
  const absolute=(path:string)=>new URL(path,location.origin).href;
  let workspaceRecord='';
  let returnRequest='';
- const move=(target:string)=>location.replace(target==='load' && returnRequest
-  ? requestPageHref(absolute(links.load),returnRequest)
+ let returnOffers=false;
+ let returnListing='';
+ const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
+  ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffers?'#request-offers':'')
   : absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
  if(page==='login') {
   const query=new URLSearchParams(location.search);
   const reference=query.get('request');
+  const listing=query.get('listing');
   const request=workspaceLoginTarget(query);
-  if(reference && requestReference(reference)) try {sessionStorage.setItem(requestReturnKey,reference);} catch {}
-  if(request) try {sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));} catch {}
+  if(reference && requestReference(reference)) try {
+   sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers'}));
+  } catch {}
+  if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing}));} catch {}
+  if(request) try {
+   sessionStorage.removeItem(requestReturnKey);
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));
+  } catch {}
  }
  const show=(message:string)=>{status.textContent=message;};
  const ensure=(response:{error:unknown})=>{if(response.error) throw new Error(labels.error);};
@@ -140,14 +149,22 @@ export async function mountPortal(root:HTMLElement) {
    try {
     const reference=sessionStorage.getItem(requestReturnKey);
     sessionStorage.removeItem(requestReturnKey);
-    if(reference && requestReference(reference)) {returnRequest=reference;return 'load';}
+    if(reference) {
+     const stored=reference.startsWith('{') ? JSON.parse(reference) : {reference};
+     if(recordUuid(stored.listing)) {returnListing=stored.listing;return 'load';}
+     if(requestReference(stored.reference)) {
+      returnRequest=stored.reference;
+      returnOffers=stored.offers===true;
+      return 'load';
+     }
+    }
    } catch {}
    const home=await accountPortal(client,user,configuration);
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
     sessionStorage.removeItem(workspaceReturnKey);
-    if(isWorkspaceRecord(target?.record) && home!=='manager' && (target.portal==='customer'
-     || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id))) {
+    if(isWorkspaceRecord(target?.record) && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
+     || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id)))) {
      workspaceRecord=target.record;
      return target.portal;
     }
@@ -411,7 +428,7 @@ export async function mountPortal(root:HTMLElement) {
     show(labels.authRequired);
     const login=authLink('login',labels.login);
     const record=location.hash.slice(1);
-    if(['customer','carrier'].includes(page) && isWorkspaceRecord(record))
+    if(['customer','carrier','manager'].includes(page) && isWorkspaceRecord(record))
      login.href+='?'+new URLSearchParams({next:page,record});
     body.append(login);
    }
@@ -592,6 +609,8 @@ export async function mountPortal(root:HTMLElement) {
    if(page==='manager') {
     const role=unwrap(await approvedRole(client,user.id,'admin'));
     if(!role?.id) {show(labels.accessDenied);return;}
+    const record=location.hash.slice(1);
+    if(isWorkspaceRecord(record)) workspaceRecord=record;
     const assurance=unwrap(await auth.mfa.getAuthenticatorAssuranceLevel());
     if(assurance?.currentLevel!=='aal2') {
      const factors=unwrap(await auth.mfa.listFactors());
@@ -618,7 +637,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(page==='manager' && configuration.operator) {
     const entry=authLink('operator',labels.operator);
     entry.className='button secondary';

@@ -43,12 +43,20 @@ jobs:
           PUBLIC_DZ_MANAGER: 'true'
           PUBLIC_DZ_PARTNER: 'true'
           PUBLIC_DZ_OPERATOR: 'true'
+          PUBLIC_DZ_GUEST_INTAKE: 'true'
+          DZ_GUEST_INTAKE: 'true'
+          PUBLIC_DZ_GUEST_PARTNER_INTAKE: 'true'
+          DZ_GUEST_PARTNER_INTAKE: 'true'
+          PUBLIC_DZ_GUEST_CLAIM: 'true'
+          PUBLIC_TURNSTILE_SITE_KEY: fixture_site_key
+          SUPABASE_URL: https://dz-fixture.supabase.co
           PUBLIC_SUPABASE_URL: https://dz-fixture.supabase.co
           PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
         run: |
           export DZ_PILOT_TEST_DIR="$RUNNER_TEMP/portal-fixture"
           npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
           npm run test:browser -- --grep 'workspace screenshot' --output="$RUNNER_TEMP/portal-screenshots"
+          npm run test:browser -- --grep 'pilot build submits structured forms' --output="$RUNNER_TEMP/intake-tests"
       - uses: actions/upload-artifact@v4
         with:
           name: portal-previews
@@ -148,6 +156,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/platform-readiness.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/carrier-route-digests.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/marketplace-publication.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-journey.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh

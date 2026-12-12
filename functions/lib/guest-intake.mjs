@@ -35,7 +35,7 @@ export async function verifyGuestChallenge(env,origin,ip,token,action) {
  return challenge.success===true && challenge.hostname===new URL(origin).hostname && challenge.action===action;
 }
 
-export function guestIntake({flag,action,validate,rpc,args,afterSave}) {
+export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}) {
  return async context=>{
   const {request,env}=context;
   const origin = httpsOrigin(env.DZ_SITE_ORIGIN);
@@ -59,11 +59,27 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave}) {
   }
   try {
    if(!await verifyGuestChallenge(env,origin,ip,token,action)) return reply(403,{ok:false});
-   const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+rpc,{
+   let customer;
+   const authorization=accountRpc && request.headers.get('Authorization');
+   if(authorization) {
+    if(authorization.length>8192 || !/^Bearer [\w.-]+$/.test(authorization)) return reply(401,{ok:false});
+    if(!env.SUPABASE_PUBLISHABLE_KEY) return reply(503,{ok:false});
+    const auth=await fetch(env.SUPABASE_URL+'/auth/v1/user',{
+     headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:authorization},
+     redirect:'error',signal:AbortSignal.timeout(5000)
+    });
+    if(auth.status>=500) return reply(503,{ok:false});
+    if(!auth.ok) return reply(401,{ok:false});
+    const account=await auth.json();
+    if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(account.id || '') || !account.email_confirmed_at)
+     return reply(401,{ok:false});
+    customer=account.id;
+   }
+   const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+(customer?accountRpc:rpc),{
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json',apikey:env.SUPABASE_SECRET_KEY},
     body:JSON.stringify({
-     p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,...args?.(payload)
+     p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,...args?.(payload),...(customer?{p_customer:customer}:{})
     })
    });
    if(database.status>=300 && database.status<400) return reply(503,{ok:false});
@@ -71,7 +87,7 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave}) {
    if (!database.ok) return reply(result?.code==='P0002' ? 429 : 503,{ok:false});
    if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return reply(503,{ok:false});
    return reply(200,{ok:true,reference:payload.reference,
-    ...(action==='guest-inquiry'?{requestReference:result}:{}),...afterSave?.(context,payload)});
+    ...(action==='guest-inquiry'?{requestReference:result}:{}),...(customer?{accountSubmission:true}:afterSave?.(context,payload))});
   } catch {
    return reply(503,{ok:false});
   }
