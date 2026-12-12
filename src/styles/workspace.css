@@ -385,9 +385,10 @@
 }
 .customer-directory-drawer > .workspace-panel-content > dl {
  display: grid;
- grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr));
- gap: .3rem 1rem;
+ grid-template-columns: minmax(0,1fr) minmax(0,1.4fr);
+ gap: .35rem 1rem;
 }
+.customer-directory-drawer dl dt {font-weight: 650; color: var(--quiet)}
 .customer-directory-drawer dl dd {margin: 0 0 .65rem; overflow-wrap: anywhere}
 @media (max-width: 760px) {
  .customer-directory-drawer > .workspace-panel-content > dl {display: block}
