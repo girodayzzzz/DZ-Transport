@@ -1104,7 +1104,7 @@ test('customer can choose a marketplace bid outside the legacy payable list',asy
  await expect(page).toHaveURL(origin+links.customer);
  await showDashboard(page,'marketplaceOffers');
  const offer=page.locator('#marketplaceOffers .offer-card').filter({has:page.getByRole('heading',{name:'Second Carrier'})});
- const accept=paymentCopy.payBid[1];
+ const accept=paymentCopy(1).payBid;
  await offer.locator('summary').filter({hasText:accept}).click();
  await expect(offer.getByRole('button',{name:accept,exact:true})).toBeVisible();
 });
