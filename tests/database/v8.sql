@@ -89,6 +89,8 @@ select public.advance_transport(current_setting('dz.test.inquiry')::uuid,'delive
 select public.v8_transport_invoice('88100000-0000-0000-0000-000000000001',encode(convert_to('%PDF-fixture','UTF8'),'base64'));
 set local request.jwt.claims='{"sub":"88000000-0000-0000-0000-000000000003"}';
 select pg_temp.assert_true(not exists(select 1 from public.transport_payments),'Unassigned carrier cannot see financial details');
+select pg_temp.assert_true(not exists(select 1 from public.payment_activity where event='transport_invoice'),
+ 'Unassigned carrier cannot see invoice metadata');
 do $$
 begin
  begin

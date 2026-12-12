@@ -150,7 +150,7 @@ export const portalCopy = {
  myInquiries:['Povpraševanja','Inquiries','Anfragen'],
  myCarrierOffers:['Moje ponudbe','My offers','Meine Angebote'],
  companyProfile:['Profil podjetja','Company profile','Unternehmensprofil'],
- carrierFinance:['Plačila in obračun','Payments and settlement','Zahlungen und Abrechnung'],
+ carrierFinance:['Plačila in obračuni','Payments and billing','Zahlungen und Abrechnungen'],
  accountPhone:['Telefon računa','Account phone','Telefon des Kontos'],
  accountEmail:['E-pošta računa','Account email','E-Mail des Kontos'],
  shipmentContact:['Kontakt za to pošiljko','Contact for this shipment','Kontakt für diese Sendung'],

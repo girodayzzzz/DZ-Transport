@@ -7,7 +7,7 @@ const dashboardGroups: Record<string, string[]> = {
  workMessages: ['chat'],
  notificationHistory: ['notifications'],
  workPartners: ['application', 'company', 'deletion'],
- workFinances: ['payments', 'fees', 'billingPlans', 'payoutActivity', 'monthlyStatement', 'paymentAlerts'],
+ workFinances: ['payments', 'fees', 'billingPlans', 'payoutActivity', 'carrierDocuments', 'monthlyStatement', 'paymentAlerts'],
  bookingCases: ['bookingCases']
 };
 
