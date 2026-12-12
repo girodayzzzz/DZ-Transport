@@ -247,3 +247,16 @@ legend{padding-inline:.3rem;font-weight:760}
 .business-grid .reasons li::before { content: none; }
 .corridor-links { padding-left: 1.1rem; }
 .audiences { grid-template-columns: repeat(auto-fit,minmax(min(100%, 15rem),1fr)); align-items: stretch; gap: 1rem; }
+
+.header .header-notices summary{min-width:44px;justify-content:center;gap:.15rem}
+.header .header-notices summary::after{display:none}
+.header-notices [data-notice-badge]{background:var(--orange);color:var(--navy);border-radius:1rem;padding:.05rem .35rem;font-size:.72rem}
+.header-notice-panel.dropdown{inset-inline:auto 0;width:min(24rem,calc(100vw - 2rem));max-height:65vh;overflow:auto}
+.header-notice-panel ul{list-style:none;padding:0;margin:0}
+.header-notice-panel li{padding:.5rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.header-notice-panel time,.header-notice-panel .notice-read-state{display:block;font-size:.8rem}
+.header-notice-panel [data-unread="true"]{background:var(--muted)}
+@media(max-width:550px){
+ .header .header-notices{position:static}
+ .header-notice-panel.dropdown{inset-inline:auto 1rem}
+}

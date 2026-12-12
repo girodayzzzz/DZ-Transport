@@ -3,6 +3,7 @@ import {test,expect,chromium} from '@playwright/test';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {notificationCopy} from '../../src/lib/notification-copy.ts';
 import {portalCopy,portalTitles,statusLabels} from '../../src/lib/portal-copy.ts';
 import {paymentCopy} from '../../src/lib/v8-copy.ts';
 import {bookingCopy} from '../../src/lib/booking-copy.ts';
@@ -18,7 +19,7 @@ const routes={
  carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
-const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels})
+const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
@@ -143,6 +144,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return respond(authenticated && data.p_reference===loadId ? {
     id:orderId,reference:loadId,state:'under_review',role:'customer',
     origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details',
+    ...(noticeState.feed?{load_id:loadId,state:'awaiting_carrier_offer'}:{}),
     ...(canonicalRequest==='chat'?{id:loadId,order_id:orderId,chat_id:chatId,state:'scheduled'}:{})
    } : null);
   }
@@ -258,8 +260,13 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     published=true;
     return respond(loadId);
    }
-   if(key==='marketplace_active_listings' || key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
-    ...load,pickup_date:index===0?'2027-01-08':'2027-01-10'
+   if(key==='portal_notification_feed') {
+    if(!noticeState.feed) return respond({code:'PGRST202'},404);
+    return respond({items:noticeState.feed.slice(data.p_offset,data.p_offset+data.p_limit),
+     unread:noticeState.feed.filter(row=>!row.read_at).length});
+   }
+   if(key==='marketplace_card_listings' || key==='marketplace_active_listings' || key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
+    ...load,pickup_date:index===0?'2027-01-08':'2027-01-10',weight_kg:410,length_cm:125,saved_match:index===0
    })));
    if(key==='v8_payment_action' && data.p_action==='confirm') {
     deliveryConfirmed=true;
@@ -313,6 +320,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    }
    if(key==='decide_marketplace_offer' && data.p_accept) acceptedOffer=data.p_offer;
    if(['decide_marketplace_offer','submit_marketplace_offer','ask_load_question'].includes(key)) return route.fulfill({status:204,headers});
+   if(noticeState.feed && ['mark_notification_read','mark_portal_notifications_read'].includes(key)) {
+    for(const item of noticeState.feed) if(key==='mark_portal_notifications_read' || item.id===data.p_notification) item.read_at=new Date().toISOString();
+    return route.fulfill({status:204,headers});
+   }
    if(['mark_notification_read','mark_portal_conversation_read'].includes(key)) {
     noticeState.read=true;
     return route.fulfill({status:204,headers});
@@ -1313,7 +1324,7 @@ for(const lang of ['sl','en','de']) test('customer request receipt, first offer 
 
  receiveOffer();
  await request.getByRole('button',{name:dictionary.inquiryRefresh}).click();
- const offersLink=request.getByRole('link',{name:dictionary.inquiryReviewOffers});
+ const offersLink=request.getByRole('link',{name:dictionary.compareOfferCount.replace('{count}','1')});
  await expect(offersLink).toHaveClass(/primary/);
  await offersLink.focus();
  await page.keyboard.press('Enter');
@@ -1363,7 +1374,7 @@ for(const lang of ['sl','en','de']) test('link a guest request to a signed-in ac
  await page.keyboard.press('Enter');
  await expect(page.locator('#inProgress')).toContainText(dictionary.claimLinked);
  await expect(page.locator('#inProgress')).toContainText('Fixture claimed pickup → Fixture claimed delivery');
- await page.locator('#inProgress').getByRole('link',{name:dictionary.inquiryReviewOffers}).click();
+ await page.locator('#inProgress').getByRole('link',{name:dictionary.compareOfferCount.replace('{count}','1')}).click();
  const offer=page.locator('#offers .offer-card');
  await expect(offer.getByText(dictionary.guestManualOffer)).toBeVisible();
  await offer.locator('summary').getByText(dictionary.accept,{exact:true}).click();
@@ -1534,6 +1545,60 @@ test('open mobile inbox fits 320 px and keeps the composer inside the dialog',as
  await page.keyboard.press('Escape');
  await expect(thread).not.toBeVisible();
  await expect(page.locator('#chat summary')).toBeFocused();
+});
+
+test('mobile bell isolates chat and restores both quote targets through sign-in',async({page,context})=>{
+ const makeNotice=(id,quote)=>({id,quote_id:quote,event:'portal_offer',reference:loadId,read_at:null,
+  pickup:'Ljubljana',delivery:'München',created_at:'2026-12-12T13:00:00Z'});
+ const first=makeNotice('77200000-0000-0000-0000-000000000001',loadId);
+ const second=makeNotice('77200000-0000-0000-0000-000000000002',chatId);
+ const noticeState={read:false,feed:[first,second]};
+ const options={v7:true,workspaceFixture:true,authNavigation:true,marketplace:true,comparison:true,
+  canonicalRequest:true,requestRole:'owner',noticeState};
+ const {open}=await setup(page,options);
+ const login=async tab=>{
+  await tab.getByLabel(labels.email,{exact:true}).fill(user.email);
+  await tab.getByLabel(labels.password,{exact:true}).fill(secret);
+  await tab.getByRole('button',{name:labels.login,exact:true}).click();
+ };
+ await page.setViewportSize({width:320,height:760});
+ await open('login');
+ await login(page);
+ const bell=page.locator('[data-notice-bell]');
+ const badge=bell.locator('[data-notice-badge]');
+ await expect(badge).toHaveText('2');
+ await expect(page.locator('.dashboard-sections [data-unread]')).toHaveAttribute('data-unread','1');
+ await bell.locator('summary').click();
+ await expect(bell.getByText('New offer for Ljubljana → München')).toHaveCount(2);
+ await expect(badge).toHaveText('2');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ const target=origin+links.load+'?ref='+loadId;
+ const actions=bell.getByRole('link',{name:labels.notificationOpenOffer});
+ await expect(actions.nth(0)).toHaveAttribute('href',links.load+'?ref='+loadId+'#offer-'+loadId);
+ await expect(actions.nth(1)).toHaveAttribute('href',links.load+'?ref='+loadId+'#offer-'+chatId);
+ await actions.nth(0).click();
+ await expect(page).toHaveURL(target+'#offer-'+loadId);
+ await expect(page.locator('#offer-'+loadId)).toBeFocused();
+ await expect(page.locator('#offer-'+chatId)).toBeVisible();
+ const other=await context.browser().newContext();
+ try {
+  const signedOut=await other.newPage();
+  const {open:visit}=await setup(signedOut,options);
+  await visit('load','?ref='+loadId+'#offer-'+chatId);
+  await signedOut.locator('[data-portal-body]').getByRole('link',{name:labels.login,exact:true}).click();
+  await login(signedOut);
+  await expect(signedOut).toHaveURL(target+'#offer-'+chatId);
+  await expect(signedOut.locator('#offer-'+chatId)).toBeFocused();
+ } finally {await other.close();}
+ await open('customer','#notifications');
+ const history=page.locator('#notifications');
+ await history.getByRole('button',{name:labels.markRead}).first().click();
+ await expect(badge).toHaveText('1');
+ await history.getByRole('button',{name:labels.notificationMarkAll}).click();
+ await expect(badge).toBeHidden();
+ await expect(history.getByRole('link',{name:labels.notificationOpenOffer})).toHaveCount(2);
+ await expect(page.locator('.dashboard-sections [data-unread]')).toHaveAttribute('data-unread','1');
+ expect(noticeState.read).toBe(false);
 });
 
 test('reading a notification updates the counter in a second tab without a refresh',async({page,context})=>{

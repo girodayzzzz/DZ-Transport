@@ -239,3 +239,9 @@
 @media (min-width: 761px) {
  .transport-request-chat {position: relative; --inbox-width: clamp(10rem, 31%, 18rem)}
 }
+
+.offer-comparison [id^="offer-"]:target,.request-detail ~ article [id^="offer-"]:target{
+ outline:2px solid var(--orange);outline-offset:4px
+}
+.portal .workspace-notifications [data-unread="false"]{border-inline-start-color:var(--line)}
+.notice-read-state{color:var(--quiet);font-size:.82rem}

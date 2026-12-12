@@ -3,6 +3,7 @@ import '../styles/site.css';
 import company from '../../config/site.json';
 import {interactive,isPilot,isProduction,legalPages} from '../lib/site-config.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
+import {notificationCopy} from '../lib/notification-copy';
 import {portalCopy,portalTitles} from '../lib/portal-copy';
 import {titles,intro,t,faq} from '../lib/content';
 import {asset,absolute,isPortal,enabledLanguages,defaultLanguage,url,services,type Page,type Lang} from '../lib/routes';
@@ -133,6 +134,18 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
     {(!authEntry || authConfiguration) && <a data-auth-show="guest" href={url(lang,'login')+(page==='findTransport'?'?next=findTransport':'')} aria-current={page==='login'?'page':undefined}>{t(lang,titles.login)}</a>}
    </nav>
    <div class="header-actions">
+    <details class="header-notices" data-notice-bell hidden
+     data-notice-links={JSON.stringify({load:url(lang,'load'),customer:url(lang,'customer'),carrier:url(lang,'carrier')})}
+     data-notice-copy={JSON.stringify(Object.fromEntries(Object.entries({...portalCopy,...notificationCopy}).map(([key,values])=>[key,t(lang,values)])))}>
+     <summary aria-label={t(lang,notificationCopy.notificationBell)}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+      <span data-notice-badge hidden></span>
+     </summary>
+     <div class="dropdown header-notice-panel">
+      <div data-notice-recent></div>
+      <a data-notice-all href={url(lang,'customer')+'#notifications'}>{t(lang,notificationCopy.notificationHistory)}</a>
+     </div>
+    </details>
     <details class="languages"><summary aria-label={t(lang,['Jezik','Language','Sprache'])}>{lang.toUpperCase()}</summary><div class="dropdown">
      {enabledLanguages.map(language=><a data-language={language} lang={language} hreflang={language} href={url(language,page)} aria-current={lang===language?'page':undefined}>{({sl:'Slovenščina',en:'English',de:'Deutsch'})[language]}</a>)}
     </div></details>

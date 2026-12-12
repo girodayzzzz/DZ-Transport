@@ -27,8 +27,9 @@ export async function mountPortal(root:HTMLElement) {
  let returnRequest='';
  let returnOffers=false;
  let returnListing='';
+ let returnOffer='';
  const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
-  ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffers?'#request-offers':'')
+  ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnOffers?'#request-offers':'')
   : absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
@@ -36,11 +37,12 @@ export async function mountPortal(root:HTMLElement) {
   const query=new URLSearchParams(location.search);
   const reference=query.get('request');
   const listing=query.get('listing');
+  const offer=query.get('offer');
   const request=workspaceLoginTarget(query);
   if(reference && requestReference(reference)) try {
-   sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers'}));
+   sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',offer:recordUuid(offer)?offer:undefined}));
   } catch {}
-  if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing}));} catch {}
+  if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,offer:recordUuid(offer)?offer:undefined}));} catch {}
   if(request) try {
    sessionStorage.removeItem(requestReturnKey);
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));
@@ -151,6 +153,7 @@ export async function mountPortal(root:HTMLElement) {
     sessionStorage.removeItem(requestReturnKey);
     if(reference) {
      const stored=reference.startsWith('{') ? JSON.parse(reference) : {reference};
+     if(recordUuid(stored.offer)) returnOffer=stored.offer;
      if(recordUuid(stored.listing)) {returnListing=stored.listing;return 'load';}
      if(requestReference(stored.reference)) {
       returnRequest=stored.reference;
@@ -163,7 +166,7 @@ export async function mountPortal(root:HTMLElement) {
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
     sessionStorage.removeItem(workspaceReturnKey);
-    if(isWorkspaceRecord(target?.record) && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
+    if((isWorkspaceRecord(target?.record) || target?.record==='notifications') && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
      || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id)))) {
      workspaceRecord=target.record;
      return target.portal;
@@ -282,7 +285,7 @@ export async function mountPortal(root:HTMLElement) {
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
     loadUrl:links.load,profileUrl:links.publicProfile,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
     customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
-    loginUrl:links.login,claimUrl:configuration.guestClaim?links.claimInquiry:undefined});
+    loginUrl:links.login,claimUrl:configuration.guestClaim?links.claimInquiry:undefined,findTransportUrl:configuration.partner?links.findTransport:undefined});
    return;
   }
   if (['callback','verify'].includes(page)) {
@@ -428,7 +431,7 @@ export async function mountPortal(root:HTMLElement) {
     show(labels.authRequired);
     const login=authLink('login',labels.login);
     const record=location.hash.slice(1);
-    if(['customer','carrier','manager'].includes(page) && isWorkspaceRecord(record))
+    if(['customer','carrier','manager'].includes(page) && (isWorkspaceRecord(record) || record==='notifications' && page!=='manager'))
      login.href+='?'+new URLSearchParams({next:page,record});
     body.append(login);
    }
@@ -627,7 +630,13 @@ export async function mountPortal(root:HTMLElement) {
     const role=unwrap(await approvedRole(client,user.id,'partner'));
     if(!role?.id) {
      show(page==='findTransport' ? labels.finderApprovalHelp : labels.accessDenied);
-     body.append(authLink('account',labels.account));
+     if(page==='carrier') {
+      const application=await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle();
+      if(application.data?.state) body.append(el('p',labels.status+' · '+(labels[application.data.state] ?? application.data.state)));
+      if(application.data?.state==='pending') body.append(el('p',labels.carrierReviewPending));
+      body.append(authLink(application.data?.state?'support':'partnerApplication',
+       application.data?.state?labels.support:labels.carrierJoin));
+     } else body.append(authLink('account',labels.account));
      return;
     }
    }

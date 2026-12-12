@@ -507,7 +507,8 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
    const value=JSON.stringify({access_token:token,refresh_token:'fixture',user,expires_at:Math.floor(expiresAt/1000)});
    localStorage.setItem('dz-sb-'+new URL(project).hostname.split('.')[0]+'-auth-token',JSON.stringify({value,expiresAt}));
   },{project,token,user});
-  await page.route(project+'/**',route=>route.fulfill({json:route.request().url().endsWith('/auth/v1/user')?user:[]}));
+  await page.route(project+'/**',route=>route.fulfill({json:route.request().url().endsWith('/auth/v1/user')?user:
+   route.request().url().includes('/rest/v1/profiles')?{display_name:'Signed-in customer'}:[]}));
  }
 
  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',route=>route.fulfill({
@@ -539,6 +540,11 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
  await btn(page,'Next').click();
+ if(account) {
+  await expect(byName(page,'email')).toHaveValue('owner@example.invalid');
+  await expect(byName(page,'name')).toHaveValue('Signed-in customer');
+  await byName(page,'email').fill('dispatch@example.invalid');
+ }
  await fillRequired(page);
  await btn(page,'Next').click();
  await byName(page,'privacy').check();
@@ -565,6 +571,7 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
  expect(receipts).toHaveLength(2);
  expect(receipts[0].authorization).toBe(account?'Bearer '+token:undefined);
  expect(receipts[1].authorization).toBeUndefined();
+ if(account) expect(receipts[0].data.contact.email).toBe('dispatch@example.invalid');
  expect(receipts[0].data).toMatchObject({turnstileToken:'guest-inquiry'});
  expect(receipts[1].data).toMatchObject({turnstileToken:'guest-partner'});
  for(const {data} of receipts) expect(data.reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);

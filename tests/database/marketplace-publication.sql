@@ -105,6 +105,8 @@ begin
  then raise exception 'Free carrier listing or access incorrect'; end if;
  perform public.ask_load_question(load,true,'Is the vehicle drivable?');
  perform public.submit_marketplace_offer(load,24000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+ perform public.submit_marketplace_offer(load,24000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+ perform public.submit_marketplace_offer(current_setting('dz.test.registered_load')::uuid,30000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
 end $$;
 
 set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000004","aal":"aal1"}';
@@ -123,6 +125,9 @@ begin
   or public.redeem_guest_inquiry_claim(repeat('1',64),'26000000-0000-0000-0000-000000000001')
    is distinct from '26100000-0000-0000-0000-000000000001'::uuid
  then raise exception 'Guest inquiry with bids could not be claimed'; end if;
+ if public.redeem_guest_inquiry_claim(repeat('1',64),'26000000-0000-0000-0000-000000000001') is not null then
+  raise exception 'Claim token could be replayed';
+ end if;
 end $$;
 
 reset role;
@@ -134,6 +139,12 @@ begin
  if (select count(*) from public.marketplace_customer_offers(0,load) where actionable)<>2 then
   raise exception 'Claimant cannot compare existing bids';
  end if;
+ if (select count(distinct item->>'quote_id')
+     from jsonb_array_elements(public.portal_notification_feed()->'items') item
+     where item->>'event'='portal_offer' and item->>'load_id'=load::text and item->>'pickup'='Murska Sobota')<>2
+ then raise exception 'Guest claim did not create exactly two targeted offer notices'; end if;
+ perform set_config('dz.test.offer_notice',(select id::text from public.notifications
+  where event='portal_offer' and inquiry_id='26100000-0000-0000-0000-000000000001' limit 1),true);
  perform public.answer_load_question((select id from public.marketplace_listing_questions(load)),'Yes, it is drivable.');
  perform public.answer_load_question((select id from public.marketplace_listing_questions(load)),'Yes, it is drivable.');
 end $$;
@@ -156,10 +167,19 @@ set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000004","aal
 do $$
 declare load uuid:=current_setting('dz.test.guest_load')::uuid;
 begin
- if exists(select from public.marketplace_active_listings()) or public.marketplace_load_detail(load) is not null
+ if exists(select from public.marketplace_active_listings())
+  or public.marketplace_load_detail(load)#>>'{my_bid,amount_minor}' is distinct from '25000'
+  or public.marketplace_load_detail(load)#>>'{my_bid,status}' is distinct from 'rejected'
+  or public.marketplace_load_detail(load)->>'description' is not null
+  or public.marketplace_request_access(load) is not null
+  or exists(select from public.marketplace_customer_offers(0,load))
   or public.marketplace_load_detail(current_setting('dz.test.registered_load')::uuid) is not null then
-  raise exception 'Closed listing is available to a nonparticipant';
+  raise exception 'Closed listing history was missing or leaked private data';
  end if;
+ if (select count(*) from jsonb_array_elements(public.portal_notification_feed()->'items') item
+      where item->>'event'='marketplace_bid_closed' and item->>'target_state'='other_bid_accepted')<>1
+ then raise exception 'Competing carrier did not get one targeted closure notice'; end if;
+ perform public.mark_notification_read(current_setting('dz.test.offer_notice')::uuid);
  begin
   perform public.submit_marketplace_offer(load,26000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
   raise exception 'A stale offer form submitted after acceptance' using errcode='XX000';
@@ -173,7 +193,32 @@ declare load uuid:=current_setting('dz.test.guest_load')::uuid;
 begin
  if public.marketplace_request_access(load)->>'pickup_address' is distinct from 'Secret Lane 42'
   or not exists(select from public.transport_conversations) then raise exception 'Confirmed carrier lost order history'; end if;
+ if (select count(*) from jsonb_array_elements(public.portal_notification_feed()->'items') item
+      where item->>'event'='marketplace_bid_accepted' and nullif(item->>'reference','') is not null)<>1
+ then raise exception 'Chosen carrier did not receive exactly one linked acceptance'; end if;
+ if (select count(*) from jsonb_array_elements(public.portal_notification_feed()->'items') item
+      where item->>'event'='marketplace_bid_closed' and item->>'load_id'=current_setting('dz.test.registered_load'))<>1
+  or public.marketplace_load_detail(current_setting('dz.test.registered_load')::uuid)->>'state'<>'cancelled'
+ then raise exception 'Cancellation did not provide an authorized history and notice'; end if;
 end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+begin
+ if exists(select from public.notifications where id=current_setting('dz.test.offer_notice')::uuid and read_at is not null)
+ then raise exception 'A competing carrier changed the buyer notice'; end if;
+ perform public.mark_notification_read(current_setting('dz.test.offer_notice')::uuid);
+ if not exists(select from public.notifications where id=current_setting('dz.test.offer_notice')::uuid and read_at is not null)
+ then raise exception 'Owner could not mark one notice'; end if;
+ if (select count(*) from public.notifications where event='portal_offer' and quote_id is not null
+  and inquiry_id='26100000-0000-0000-0000-000000000001')<>2
+ then raise exception 'Acceptance triggered a duplicate new offer'; end if;
+ perform public.mark_portal_notifications_read();
+ if public.portal_notification_feed()->>'unread' is distinct from '0'
+  or jsonb_array_length(public.portal_notification_feed()->'items')<2
+ then raise exception 'Mark all did not preserve history'; end if;
+end $$;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000003","aal":"aal1"}';
 
 -- Retain legacy records while rejecting newly elapsed pickup dates on the active list and write path.
 reset role;
@@ -181,6 +226,7 @@ update public.transport_inquiries set status='awaiting_carrier_offer' where id='
 update dz_private.published_loads set published=true where inquiry_id='26100000-0000-0000-0000-000000000002';
 update dz_private.marketplace_load_details set pickup_date=current_date-2 where inquiry_id='26100000-0000-0000-0000-000000000002';
 set local role authenticated;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000004","aal":"aal1"}';
 do $$
 declare load uuid:=current_setting('dz.test.registered_load')::uuid;
 begin
