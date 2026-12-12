@@ -35,30 +35,37 @@ export function workspaceDisclosure(label: string) {
  return {disclosure,links};
 }
 
-export function mountDashboardNavigation(body: HTMLElement, labels: Record<string, string>, page: string, finder?: string, operator?: string) {
+export function mountDashboardNavigation(body: HTMLElement, labels: Record<string, string>, page: string, finder?: string, operator?: string, profile?:string) {
  navigationEvents.get(body)?.abort();
  const listener=new AbortController();
  navigationEvents.set(body,listener);
  const groups={...dashboardGroups};
+ if(page==='customer') {
+  groups.myInquiries=['newInquiry','inProgress','pastTransports'];
+  groups.overview=groups.overview.filter(id=>id!=='newInquiry');
+  groups.workTransports=['orders','history','bookingCases'];
+  delete groups.bookingCases;
+ }
+ if(page==='manager') groups.customerDirectory=['customerDirectory'];
  if(body.querySelector('[data-legacy-notices]')) {
   groups.workMessages=['chat','notifications'];
   delete groups.notificationHistory;
  }
  const sections=Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available=Object.entries(groups).filter(([,ids])=>sections.some(section=>ids.includes(section.id)));
- const primary=page==='manager' ? ['overview','workTransports','workPartners','bookingCases','workFinances','operator']
-  : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages']
-  : ['overview','workTransports','workOffers','workMessages'];
+ const primary=page==='manager' ? ['overview','customerDirectory','workTransports','workPartners','bookingCases','workFinances','operator']
+  : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages','workPartners','workFinances']
+  : ['overview','myContactProfile','myInquiries','workOffers','workTransports','workMessages'];
  const titles:Record<string,string>=page==='manager'
   ? {workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
-  : page==='carrier' ? {workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
+  : page==='carrier' ? {workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox',workOffers:'myCarrierOffers',workPartners:'companyProfile',workFinances:'carrierFinance'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
  const nav=document.createElement('nav');
  nav.className='dashboard-sections workspace-navigation';
  nav.id='view-workAll';
  nav.setAttribute('aria-label',labels.dashboardNavigation);
  const {disclosure,links:secondary}=workspaceDisclosure(labels.dashboardMore);
  const links=new Map<string,HTMLAnchorElement>();
- const external={findTransport:finder,operator};
+ const external={findTransport:finder,operator,myContactProfile:profile};
  for(const key of new Set([...primary,...available.map(([key])=>key),'workAll'])) {
   const url=external[key as keyof typeof external];
   if(!url && key!=='workAll' && !available.some(([group])=>group===key)) continue;
@@ -84,7 +91,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   const id=window.location.hash.slice(1);
   const target=document.getElementById(id);
   const section=target && body.contains(target) ? target.closest('article[id]') : null;
-  const group=id.startsWith('view-') ? id.slice(5) : available.find(([,ids])=>ids.includes(section?.id ?? ''))?.[0];
+  const group=id==='view-bookingCases' && page==='customer' ? 'workTransports' : id.startsWith('view-') ? id.slice(5) : available.find(([,ids])=>ids.includes(section?.id ?? ''))?.[0];
   const active=group && links.has(group) ? group : links.has('overview') ? 'overview' : 'workAll';
   const visible=groups[active];
   let shown=0;

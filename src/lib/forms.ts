@@ -1,3 +1,4 @@
+import {inquiryDraftFields,restoreInquiryFields,saveInquiryDraft,takeInquiryDraft} from './inquiry-draft';
 import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {guestClaimCopy} from './guest-claim-copy';
 import {loadTurnstile} from './turnstile';
@@ -29,25 +30,58 @@ function initialize(form:HTMLFormElement) {
  const endpoint = form.dataset.endpoint!;
  const siteKey=form.dataset.turnstile;
  const authConfiguration=form.dataset.formAuth;
+ const accountEntry=new URLSearchParams(location.search).get('from')==='account';
+ let accountOwner:string|undefined;
+ let expectedAccount=accountEntry;
+ const login=document.createElement('a');
+ login.hidden=true;
+ login.textContent=strings.inquirySignIn;
+ login.className='button secondary';
+ if(form.dataset.inquiryLogin) login.href=form.dataset.inquiryLogin;
+ error.after(login);
+ login.addEventListener('click',event=>{
+  if(saveInquiryDraft({path:location.pathname,owner:accountOwner,fields:inquiryDraftFields(form),fingerprint,meta})) return;
+  event.preventDefault();
+  error.textContent=strings.failed;
+ });
  if(authConfiguration) {
   const touched=new Set<string>();
-  const contactFields=['name','email','phone'];
+  const contactFields=['name','email','phone','company','customerType'];
   form.addEventListener('input',event=>{
    const input=event.target;
-   if(input instanceof HTMLInputElement && contactFields.includes(input.name)) touched.add(input.name);
+   if((input instanceof HTMLInputElement || input instanceof HTMLSelectElement) && contactFields.includes(input.name)) touched.add(input.name);
   });
   void import('./auth-session').then(async ({sharedAuth})=>{
    const client=sharedAuth(JSON.parse(authConfiguration)).client;
-   const {data:{session}}=await client.auth.getSession();
+   const {data:{session},error:sessionError}=await client.auth.getSession();
+   if(sessionError) expectedAccount=true;
    const user=session?.user;
    if(!user?.email_confirmed_at) return;
-   const {data:profile}=await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle();
-   const values:Record<string,string|undefined>={name:profile?.display_name,email:user.email,
-    phone:user.phone && phoneValid(user.phone)?user.phone:undefined};
+   accountOwner=user.id;
+   expectedAccount=true;
+   if(accountEntry) {
+    const draft=takeInquiryDraft(location.pathname,user.id);
+    if(draft) {
+     restoreInquiryFields(form,draft.fields);
+     contactFields.forEach(field=>touched.add(field));
+     fingerprint=draft.fingerprint;
+     meta=draft.meta;
+     refresh();
+     const invalidStep=steps.findIndex((_,index)=>Boolean(valid(index,false)));
+     show(invalidStep<0?steps.length-1:invalidStep);
+    }
+   }
+   const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone,account_type').eq('id',user.id).maybeSingle();
+   const phone=profile?.contact_phone || user.phone;
+   const values:Record<string,string|undefined>={name:profile?.display_name,email:user.email,phone:phone && phoneValid(phone)?phone:undefined,company:profile?.business_name,
+    customerType:profile?.account_type==='business_customer'?'business':undefined};
    for(const name of contactFields) {
     const input=form.elements.namedItem(name);
-    if(input instanceof HTMLInputElement && !input.value && !touched.has(name) && values[name]) input.value=values[name];
+    if((input instanceof HTMLInputElement || input instanceof HTMLSelectElement) &&
+     (!input.value || name==='customerType' && !query.has('customerType') && !query.has('quick')) &&
+     !touched.has(name) && values[name]) input.value=values[name];
    }
+   refresh();
   }).catch(()=>{});
  }
  const challenge=form.querySelector<HTMLElement>('[data-human-check]');
@@ -62,11 +96,11 @@ function initialize(form:HTMLFormElement) {
    const id=widget.render(challenge,{sitekey:siteKey,action:kind==='partner' ? 'guest-partner' : 'guest-inquiry',language:document.documentElement.lang,
     callback:result=>{token=result;refresh();},
     'expired-callback':()=>{token='';refresh();},
-    'error-callback':()=>{token='';refresh();error.textContent=strings.failed;error.hidden=false;}
+    'error-callback':()=>{token='';refresh();error.textContent=strings.inquiryTurnstile;error.hidden=false;}
    });
    resetChallenge=()=>widget.reset(id);
   } catch {
-   error.textContent=strings.failed;
+   error.textContent=strings.inquiryTurnstile;
    error.hidden=false;
   }
  }
@@ -342,6 +376,7 @@ function initialize(form:HTMLFormElement) {
   if (working || finished || !endpoint || siteKey && !token) return;
   refresh();
   error.hidden=true;
+  login.hidden=true;
   for (let index=0;index<steps.length;index++) {
    const invalid=valid(index);
    if (invalid) {
@@ -372,15 +407,33 @@ function initialize(form:HTMLFormElement) {
   form.setAttribute('aria-busy','true');
   const label=send.textContent;
   send.textContent=strings.sending;
+  let failure:string|undefined;
+  let supportId:string|undefined;
   try {
    let accessToken:string|undefined;
    if(authConfiguration && new URL(endpoint,location.origin).origin===location.origin) {
     const {sharedAuth}=await import('./auth-session');
     const {data,error}=await sharedAuth(JSON.parse(authConfiguration)).client.auth.getSession();
-    if(error) throw error;
-    if(data.session?.user.email_confirmed_at) accessToken=data.session.access_token;
+    if(data.session?.user) expectedAccount=true;
+    if(data.session?.user.email_confirmed_at && (!accountOwner || accountOwner===data.session.user.id)) {
+     accessToken=data.session.access_token;
+     accountOwner=data.session.user.id;
+     expectedAccount=true;
+    }
+    if(error || expectedAccount && !accessToken) {
+     failure=strings.inquirySession;
+     login.hidden=false;
+     throw new Error('Account session unavailable');
+    }
    }
-   const accepted=await submitReceipt(endpoint,outbound,fetch,24000,accessToken);
+   const accepted=await submitReceipt(endpoint,outbound,fetch,24000,accessToken,(status:number,reason:{code?:string;requestId?:string}|null)=>{
+    if(status===401) {failure=strings.inquirySession;login.hidden=!form.dataset.inquiryLogin;}
+    else if(status===400) failure=strings.inquiryInvalid;
+    else if(status===403 && reason?.code==='turnstile') failure=strings.inquiryTurnstile;
+    else if(status===429) failure=strings.inquiryRate;
+    else failure=strings.inquiryUnavailable;
+    if(recordUuid(reason?.requestId)) supportId=reason!.requestId;
+   });
    if (!accepted) throw new Error('Rejected');
    finished=true;
    const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
@@ -423,7 +476,7 @@ function initialize(form:HTMLFormElement) {
     confirmation.focus();
    }
   } catch {
-   error.textContent=strings.failed;
+   error.textContent=[failure ?? strings.failed,supportId && strings.inquirySupportId+' '+supportId].filter(Boolean).join(' ');
    error.hidden=false;
   } finally {
    working=false;

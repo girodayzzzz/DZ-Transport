@@ -137,6 +137,13 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
   if(carrierApplication && url.pathname==='/rest/v1/partner_applications') return respond({id:'pending-application',state:carrierApplication});
+  if(url.pathname.endsWith('/rpc/manager_customer_directory') && workspaceFixture) {
+   if(!manager || assurance!=='aal2') return respond({code:'42501'},403);
+   return respond([{
+    id:loadId,display_name:'Fixture Transport Client',email:'directory@example.invalid',email_confirmed:true,
+    registered_at:'2026-12-12T10:00:00Z',contact_phone:null,business_name:'Fixture Logistics'
+   }]);
+  }
   if(url.pathname==='/rest/v1/user_roles') {
    const role=url.searchParams.get('role');
    if(role==='eq.operator' && operatorFixture) return respond(operatorFixture.approved ? {id:'approved-operator'} : null);
@@ -1237,7 +1244,7 @@ for(const lang of ['sl','en','de']) {
   await expect(header.getByRole('link',{name:authLabels[lang].management,exact:true})).toBeHidden();
   await expect(header.getByRole('link',{name:dictionary.customer,exact:true})).toBeVisible();
   await header.locator('.header-account > summary').click();
-  await header.getByRole('link',{name:dictionary.account,exact:true}).click();
+  await header.getByRole('link',{name:dictionary.myContactProfile,exact:true}).click();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
@@ -1498,6 +1505,24 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
    expect(audit.violations).toEqual([]);
   }
   await page.screenshot({path:testInfo.outputPath('portal-'+role+'-'+viewport+'.png'),fullPage:true,animations:'disabled'});
+  if(role==='manager') {
+   const directory=page.getByRole('link',{name:dictionary.customerDirectory,exact:true});
+   await directory.focus();
+   await directory.press('Enter');
+   const search=page.getByRole('searchbox',{name:dictionary.customerSearch});
+   await search.fill('Fixture Logistics');
+   await page.locator('#customerDirectory').getByRole('button',{name:dictionary.search,exact:true}).click();
+   await expect(page.locator('#customerDirectory')).toContainText('directory@example.invalid');
+   const openAccount=page.getByRole('button',{name:dictionary.customerOpen,exact:true});
+   await openAccount.click();
+   const dialog=page.getByRole('dialog',{name:'Fixture Transport Client'});
+   await expect(dialog).toContainText('Fixture Logistics');
+   await expect(dialog).toContainText(dictionary.customerMissing);
+   await page.screenshot({path:testInfo.outputPath('portal-customer-directory-'+viewport+'.png'),animations:'disabled'});
+   await page.keyboard.press('Escape');
+   await expect(search).toHaveValue('Fixture Logistics');
+   await expect(openAccount).toBeFocused();
+  }
   if(role==='customer') {
    await open(role,'#notifications');
    await expect(page.locator('#notifications time')).toBeVisible();

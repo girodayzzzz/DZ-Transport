@@ -3,7 +3,7 @@ export function workspacePanel(parent: HTMLElement, closeLabel: string, style: s
  panel.className = style;
  const header = document.createElement('header');
  const title = document.createElement('h2');
- title.id = style + '-title';
+ title.id = style.replace(/\s+/g, '-') + '-title';
  panel.setAttribute('aria-labelledby', title.id);
  const close = document.createElement('button');
  close.type = 'button';

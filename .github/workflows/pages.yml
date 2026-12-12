@@ -31,7 +31,7 @@ jobs:
       - run: npm run verify
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - name: Capture the three portal previews
+      - name: Capture the portal previews
         env:
           BASE_PATH: /
           CF_PAGES: '1'
@@ -157,6 +157,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/carrier-route-digests.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/marketplace-publication.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-journey.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/customer-directory.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh

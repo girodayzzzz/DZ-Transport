@@ -193,6 +193,7 @@ test('structured intake attaches a confirmed account from authorization, never f
  const account='27000000-0000-0000-0000-000000000001';
  let confirmed=false;
  let saved=0;
+ let rpcInstalled=true;
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   if(url.includes('siteverify')) return Response.json({success:true,hostname:new URL(origin).hostname,action:'guest-inquiry'});
   if(url.endsWith('/auth/v1/user')) {
@@ -204,15 +205,32 @@ test('structured intake attaches a confirmed account from authorization, never f
   const args=JSON.parse(options.body);
   assert.equal(args.p_customer,account);
   assert.equal(args.p_payload.customer_id,undefined);
+  if(!rpcInstalled) return Response.json({code:'PGRST202',message:'Private provider details'},{status:404});
   saved++;
   return Response.json('12345678-1234-1234-1234-123456789abc');
  });
- const request=()=>new Request(origin+'/api/inquiry',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',
-  'CF-Connecting-IP':'192.0.2.12',Authorization:'Bearer confirmed.fixture'},
+ const request=(headers={Authorization:'Bearer confirmed.fixture'})=>new Request(origin+'/api/inquiry',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',
+  'CF-Connecting-IP':'192.0.2.12',...headers},
   body:JSON.stringify({...fixture(),turnstileToken:'fixture',customer_id:'27000000-0000-0000-0000-000000000002'})});
  assert.equal((await onRequest({request:request(),env})).status,401);
  assert.equal(saved,0);
  confirmed=true;
+ const withoutKey=await onRequest({request:request(),env:{...env,SUPABASE_PUBLISHABLE_KEY:''}});
+ assert.equal(withoutKey.status,503);
+ const diagnosis=await withoutKey.json();
+ assert.equal(diagnosis.code,'auth_configuration');
+ assert.match(diagnosis.requestId,/^[a-f0-9-]{36}$/);
+ const expired=await onRequest({request:request({'X-DZT-Account':'1'}),env});
+ assert.equal(expired.status,401);
+ assert.equal((await expired.json()).code,'session');
+ rpcInstalled=false;
+ const missing=await onRequest({request:request(),env});
+ assert.equal(missing.status,503);
+ const failure=await missing.json();
+ assert.deepEqual(Object.keys(failure).sort(),['code','ok','requestId']);
+ assert.equal(failure.code,'intake_rpc_missing');
+ assert.equal(saved,0);
+ rpcInstalled=true;
  const response=await onRequest({request:request(),env});
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),{ok:true,reference:'DZT-20261126-ABC123',
