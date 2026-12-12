@@ -13,6 +13,16 @@ const title=t(lang,titles[page])+' | DZ Transport';
 const description=t(lang,intro[page]);
 const home=t(lang,['Domov','Home','Startseite']);
 const loc={sl:'sl_SI',en:'en_GB',de:'de_DE'};
+const serviceImages: Partial<Record<Page,string>> = {
+ vehicle:'vehicle.jpg',pallet:'pallet.jpg',cargo:'cargo.jpg',moving:'moving.jpg',express:'express.jpg',special:'special.jpg'
+};
+const serviceImage = serviceImages[page];
+const socialImage = absolute(asset(serviceImage ? 'images/'+serviceImage : 'brand/social-preview-'+lang+'.jpg'),Astro.site);
+const brandImageAlt = t(lang,[
+ 'DZ Transport – prevozi po Sloveniji in Evropi',
+ 'DZ Transport – transport across Slovenia and Europe',
+ 'DZ Transport – Transporte in Slowenien und Europa'
+]);
 const organization={'@type':'Organization','@id':absolute(url(defaultLanguage,'home'),Astro.site)+'#organization',name:company.name,url:absolute(url(defaultLanguage,'home'),Astro.site),logo:absolute(asset('brand/dz-transport-mark.svg'),Astro.site),...(company.email?{email:company.email}:{}),...(company.telephone?{telephone:company.telephone}:{})};
 const socials=Object.entries(company.socialLinks).filter(([,href])=>{
  try {return typeof href==='string' && new URL(href).protocol==='https:';} catch {return false;}
@@ -76,8 +86,15 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  <meta property="og:type" content="website"/><meta property="og:title" content={title}/>
  <meta property="og:description" content={description}/><meta property="og:url" content={canonical}/>
  <meta property="og:site_name" content={company.name}/><meta property="og:locale" content={loc[lang]}/>
- <meta property="og:image" content={absolute(asset('images/'+(({vehicle:'vehicle.jpg',pallet:'pallet.jpg',cargo:'cargo.jpg',moving:'moving.jpg',express:'express.jpg',special:'special.jpg'} as Record<string,string>)[page] || 'road.jpg')),Astro.site)}/>
+ <meta property="og:image" content={socialImage}/>
+ {!serviceImage && <>
+  <meta property="og:image:width" content="1200"/>
+  <meta property="og:image:height" content="630"/>
+  <meta property="og:image:alt" content={brandImageAlt}/>
+  <meta name="twitter:image:alt" content={brandImageAlt}/>
+ </>}
  <meta name="twitter:card" content="summary_large_image"/>
+ <meta name="twitter:image" content={socialImage}/>
  {analyticsToken && <script is:inline define:vars={{analyticsToken}}>
   if (!location.search && !location.hash) {
    const beacon=document.createElement('script');
@@ -88,7 +105,9 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
    document.head.append(beacon);
   }
  </script>}
- <link rel="icon"  href={asset('favicon.svg')} type="image/svg+xml"/>
+ <link rel="icon" href={asset('favicon.ico')} sizes="16x16 32x32 48x48"/>
+ <link rel="icon" href={asset('favicon.svg')} type="image/svg+xml" sizes="any"/>
+ <link rel="apple-touch-icon" href={asset('apple-touch-icon.png')} sizes="180x180"/>
  {!noindex && <script type="application/ld+json" set:html={JSON.stringify({'@context':'https://schema.org','@graph':schema}).replace(/</g,'\\u003c')}/>}
 </head>
 <body>
@@ -97,7 +116,7 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  <header class="header" data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
   <div class="topline"><div class="wrap"><span>{t(lang,['Slovenija in Evropa','Slovenia and Europe','Slowenien und Europa'])}</span>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div></div>
   <div class="wrap header-row">
-   <a class="brand" href={url(lang,'home')}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><span>DZ <strong>TRANSPORT</strong></span></a>
+   <a class="brand" href={url(lang,'home')} aria-label={company.name}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><strong>TRANSPORT</strong></a>
    <nav id="mobile-nav" class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
     {portalLinks.map(link=><a class="mobile-portal-link" hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
     <details class="header-account" hidden data-auth-show="account">
@@ -132,7 +151,7 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  </main>
  <footer class="footer">
   <div class="wrap footer-main">
-   <div><a class="brand" href={url(lang,'home')}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="40" height="40"/><span>DZ <strong>TRANSPORT</strong></span></a><p>{t(lang,titles.home)}</p>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div>
+   <div><a class="brand" href={url(lang,'home')} aria-label={company.name}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="40" height="40"/><strong>TRANSPORT</strong></a><p>{t(lang,titles.home)}</p>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div>
    {footerGroups.map(group=><div><h2>{group.label}</h2>{group.links.map(link=><a href={link.href}>{link.label}</a>)}</div>)}
   </div>
   <div class="wrap copyright">
