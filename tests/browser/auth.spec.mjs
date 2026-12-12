@@ -34,7 +34,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false}={}) {
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -42,6 +42,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=null;
  let requestedDeal=false;
+ let published=false;
  let confirmed=false;
  let signupMetadata={};
  let cancellation=null;
@@ -180,14 +181,20 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      conditions:'Second terms',valid_until:'2026-12-30',status:acceptedOffer===chatId?'accepted':'sent',actionable:!acceptedOffer
     }]:[])]:[],
     marketplace_carrier_rating:{count:7,average:4.7},
-    marketplace_load_detail:{category:'pallet',origin_country:'SI',destination_country:'DE',test_data:true,
+    marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
+     published,
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier',
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
     marketplace_request_access:requestRole==='owner'?{
      owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
     }:null,
     public_load_questions:[{question:'Synthetic public question',answer:'Synthetic public answer'}],
-    list_load_questions:[],load_publication:null,
+    list_load_questions:[],load_publication:published?loadId:null,
+    manager_guest_details:publication?{details:{
+     pickup:{pickupCity:'Murska Sobota',pickupPostal:'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
+     delivery:{deliveryCity:'Maribor',deliveryPostal:'2000',deliveryCountry:'SI'},
+     cargo:{lengthCm:450},schedule:{pickupDate:'2032-01-08'}
+    }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
      origin:'Murska Sobota',destination:'Maribor',schedule:'Monday 10:00',conditions:'Vehicle rolls and steers',valid_until:'2026-12-31'} : null,
@@ -205,8 +212,9 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:new Date().toISOString(),submitted_at:new Date(Date.now()-2.5*86400000).toISOString(),status:'under_review'}]:[],
     portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
-    transport_inquiries:[{id:loadId,reference:loadReference,origin:'SI',destination:'DE',status:'scheduled'}],
-    transport_orders:[{id:orderId,inquiry_id:loadId}],
+    transport_inquiries:[{id:loadId,reference:loadReference,origin:'SI',destination:'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
+     ...(publication?{description:'car',customer_id:null}:{})}],
+    transport_orders:publication?[]:[{id:orderId,inquiry_id:loadId}],
     transport_assignments:[{order_id:orderId,instructions:'Fixture instructions'}],
     transport_status_history:[{inquiry_id:loadId,status:'scheduled',created_at:'2026-11-26T12:00:00Z'}],
     transport_conversations:[{id:chatId,order_id:orderId,reference:loadReference}],
@@ -223,7 +231,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const key=url.pathname.split('/').at(-1);
    if(key==='transport_conversations' && canonicalRequest==='chat' && url.searchParams.has('id'))
     return respond(fixtures.transport_conversations);
-   if(key==='transport_inquiries' && url.searchParams.has('id') && manager && workspaceFixture) return respond(fixtures.transport_inquiries[0]);
+   if(key==='transport_inquiries' && url.searchParams.has('id') && manager && (workspaceFixture || publication)) return respond(fixtures.transport_inquiries[0]);
    if(longChat && key==='transport_messages') {
     const filter=url.searchParams.get('or') ?? '';
     const match=/created_at\.(gt|lt)\.([^,]+)/.exec(filter);
@@ -232,7 +240,19 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     if(!match || match[1]==='lt') list.reverse();
     return respond(list.slice(0,100));
    }
-   if(key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
+   if(key==='portal_admin_marketplace_work') {
+    if(!publication) return respond({code:'PGRST202'},404);
+    const kind=published?'publishedWithoutOffers':'awaitingPublication';
+    return respond(data.p_kind!=='all' && data.p_kind!==kind?[]:[
+     {kind,id:loadId,reference:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
+      submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
+    ]);
+   }
+   if(key==='approve_publish_marketplace_request' && publication) {
+    published=true;
+    return respond(loadId);
+   }
+   if(key==='marketplace_active_listings' || key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
     ...load,pickup_date:index===0?'2027-01-08':'2027-01-10'
    })));
    if(key==='v8_payment_action' && data.p_action==='confirm') {
@@ -806,7 +826,7 @@ for(const google of [false,true]) test('approved carrier returns to the finder a
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
  await expect(page.getByRole('link',{name:labels.carrierCreateAccount})).toHaveAttribute('href',links.register+'?role=carrier');
- expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
+ expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
  await page.getByRole('link',{name:labels.carrierSignIn}).click();
  await expect(page).toHaveURL(origin+links.login+'?next=findTransport');
  if(google) {
@@ -834,14 +854,14 @@ test('finder return requires an approved role and only accepts a named local des
  }
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderApprovalHelp);
- expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
+ expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
 });
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page})=>{
- const {calls,open}=await setup(page,{v7:true,marketplace:true});
+ const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier'});
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
- expect(calls.some(call=>call.path.endsWith('/marketplace_loads'))).toBe(false);
+ expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -874,7 +894,9 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeHidden();
  await board.getByRole('button',{name:labels.mapSelectRoute,exact:true}).click();
  await expect(board.getByRole('button',{name:labels.mapOverview,exact:true})).toBeVisible();
- const offer=board.locator('.transport-card').filter({hasText:'Ljubljana, Slovenia → Germany'});
+ await board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'}).click();
+ await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ const offer=page.locator('#submitMarketplaceOffer');
  await offer.locator('summary').filter({hasText:labels.offerTransport}).click();
  await offer.locator('[name="p_amount"]').fill('50000');
  await expect(offer.getByText(/EUR|€/).filter({hasText:'500'})).toBeVisible();
@@ -889,6 +911,32 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+});
+
+test('Manager reviews and publishes a guest inquiry from the queue in one action',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,publication:true});
+ await page.setViewportSize({width:360,height:740});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.manager);
+ await showDashboard(page,'managerWork');
+ const queue=page.locator('#managerWork');
+ await expect(queue.getByText(labels.awaitingPublication,{exact:false}).last()).toBeVisible();
+ await queue.getByRole('button',{name:labels.publicationReview}).click();
+ const drawer=page.getByRole('dialog');
+ const preview=drawer.locator('article').filter({has:page.getByRole('heading',{name:labels.publicationPreview})});
+ await expect(preview).toContainText('Murska Sobota');
+ await expect(preview).toContainText('Maribor');
+ await expect(preview).not.toContainText('Private Street 42');
+ await drawer.getByRole('button',{name:labels.approvePublish}).dblclick();
+ await expect(page.getByRole('link',{name:labels.publicationOpen}).first()).toHaveAttribute('href',links.load+'?id='+loadId);
+ const writes=calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'));
+ expect(writes).toHaveLength(1);
+ expect(writes[0].data).toMatchObject({p_category:'vehicle',p_origin:'SI',p_destination:'SI',
+  p_details:{pickup_city:'Murska Sobota',delivery_city:'Maribor',length_cm:'450'}});
+ expect(JSON.stringify(writes[0].data)).not.toContain('Private Street 42');
 });
 
 test('mobile finder starts with results and clears filters without removing a saved search',async({page})=>{

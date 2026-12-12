@@ -1,0 +1,196 @@
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+ ('26000000-0000-0000-0000-000000000001','customer@example.invalid',now()),
+ ('26000000-0000-0000-0000-000000000002','manager@example.invalid',now()),
+ ('26000000-0000-0000-0000-000000000003','free-a@example.invalid',now()),
+ ('26000000-0000-0000-0000-000000000004','free-b@example.invalid',now()),
+ ('26000000-0000-0000-0000-000000000005','pending@example.invalid',now());
+insert into public.user_roles(user_id,role,approved) values
+ ('26000000-0000-0000-0000-000000000002','admin',true),
+ ('26000000-0000-0000-0000-000000000003','partner',true),
+ ('26000000-0000-0000-0000-000000000004','partner',true),
+ ('26000000-0000-0000-0000-000000000005','partner',false);
+insert into public.companies(owner_id,name,coverage,services)
+select id,email,'AT','Transport' from auth.users where right(id::text,1) in ('3','4');
+insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,created_at) values
+ ('26100000-0000-0000-0000-000000000001',null,'customer@example.invalid','Secret Lane 42','Hidden Road 17','car',now()-interval '2 days'),
+ ('26100000-0000-0000-0000-000000000002','26000000-0000-0000-0000-000000000001','customer@example.invalid','Private A','Private B','cargo',now());
+insert into dz_private.guest_receipts(client_reference,inquiry_id,network_key,payload)
+ values('DZT-20261212-PUBL01','26100000-0000-0000-0000-000000000001',repeat('a',64),'{"contact":{"email":"customer@example.invalid"}}');
+
+set local role authenticated;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000002","aal":"aal1"}';
+do $$
+begin
+ if exists(select from public.portal_admin_marketplace_work()) then raise exception 'Manager queue bypassed MFA'; end if;
+ begin
+  perform public.approve_publish_marketplace_request('26100000-0000-0000-0000-000000000001','vehicle','SI','RO',false,null,null,'{"summary":"Car"}');
+  raise exception 'Publication bypassed MFA' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000002","aal":"aal2"}';
+do $$
+declare i uuid:='26100000-0000-0000-0000-000000000001'; published uuid; registered uuid;
+begin
+ if not exists(select from public.portal_admin_marketplace_work('awaitingPublication','DZT-20261212-PUBL01')
+  where id=i and submitted_at=now()-interval '2 days') then raise exception 'Missing real submission time'; end if;
+ begin
+  perform public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,'{"summary":"Secret Lane 42"}');
+  raise exception 'Private address published' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+ if (select status from public.transport_inquiries where id=i)<>'new_inquiry' then
+  raise exception 'Failed publication changed status';
+ end if;
+ published:=public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,
+  jsonb_build_object('summary','One vehicle','pickup_city','Murska Sobota','delivery_city','Oradea','pickup_date',current_date+2,'weight_kg',1400));
+ if public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,'{"summary":"Do not overwrite"}') is distinct from published
+  or public.marketplace_load_detail(published)->>'description'<>'One vehicle' then raise exception 'Publication retry changed result'; end if;
+ if not exists(select from public.portal_admin_marketplace_work('publishedWithoutOffers') where id=i)
+  or exists(select from public.portal_admin_marketplace_work('awaitingPublication') where id=i)
+ then raise exception 'Incorrect publication queues'; end if;
+ perform set_config('dz.test.guest_load',published::text,true);
+ registered:=public.approve_publish_marketplace_request('26100000-0000-0000-0000-000000000002','cargo','SI','DE',false,null,null,'{"summary":"One crate"}');
+ perform set_config('dz.test.registered_load',registered::text,true);
+end $$;
+
+reset role;
+-- Both fixture publications happened in one transaction. Give them distinct timestamps.
+update dz_private.published_loads set published_at=now()+interval '1 second'
+ where inquiry_id='26100000-0000-0000-0000-000000000002';
+do $$
+begin
+ if (select count(*) from public.transport_status_history where status='awaiting_carrier_offer')<>2
+  or (select count(*) from public.notifications where event='status_changed')<>1
+ then raise exception 'Approval emitted duplicate status history or notices'; end if;
+end $$;
+
+set local role anon;
+set local request.jwt.claims='{}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if public.marketplace_load_detail(load)::text ~ 'Secret Lane|Hidden Road|example.invalid'
+  or public.transport_request_page('DZT-20261212-PUBL01') is not null
+  or has_function_privilege('anon','public.marketplace_active_listings(integer)','execute')
+ then raise exception 'Anonymous access exceeds the public projection'; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000005","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if exists(select from public.marketplace_active_listings()) or (public.marketplace_load_detail(load)->>'can_bid')::boolean then
+  raise exception 'Unapproved carrier has marketplace rights';
+ end if;
+ begin
+  perform public.submit_marketplace_offer(load,24000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+  raise exception 'Unapproved carrier bid succeeded' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000003","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if (select count(*) from public.marketplace_active_listings())<>2
+  or (select load_id from public.marketplace_active_listings() limit 1)::text<>current_setting('dz.test.registered_load')
+  or not exists(select from public.marketplace_loads() where load_id=load)
+  or public.marketplace_request_access(load) is not null
+  or not (public.marketplace_load_detail(load)->>'can_bid')::boolean
+ then raise exception 'Free carrier listing or access incorrect'; end if;
+ perform public.ask_load_question(load,true,'Is the vehicle drivable?');
+ perform public.submit_marketplace_offer(load,24000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000004","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if exists(select from public.marketplace_listing_questions(load)) then raise exception 'Unmoderated question leaked'; end if;
+ perform public.submit_marketplace_offer(load,25000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+end $$;
+
+reset role;
+set local role service_role;
+do $$
+begin
+ if public.issue_guest_inquiry_claim('DZT-20261212-PUBL01','customer@example.invalid',repeat('1',64)) is null
+  or public.redeem_guest_inquiry_claim(repeat('1',64),'26000000-0000-0000-0000-000000000001')
+   is distinct from '26100000-0000-0000-0000-000000000001'::uuid
+ then raise exception 'Guest inquiry with bids could not be claimed'; end if;
+end $$;
+
+reset role;
+set local role authenticated;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000001","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if (select count(*) from public.marketplace_customer_offers(0,load) where actionable)<>2 then
+  raise exception 'Claimant cannot compare existing bids';
+ end if;
+ perform public.answer_load_question((select id from public.marketplace_listing_questions(load)),'Yes, it is drivable.');
+ perform public.answer_load_question((select id from public.marketplace_listing_questions(load)),'Yes, it is drivable.');
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000003","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if (select answer from public.marketplace_listing_questions(load)) is distinct from 'Yes, it is drivable.'
+  or (select count(*) from public.notifications where event='marketplace_answer' and target_state=load::text)<>1
+ then raise exception 'Answer or actionable notification is missing or duplicated'; end if;
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000001","aal":"aal1"}';
+select public.decide_marketplace_offer(id,true) from public.marketplace_customer_offers(0,current_setting('dz.test.guest_load')::uuid)
+ where amount_minor=24000;
+select public.cancel_marketplace_request(current_setting('dz.test.registered_load')::uuid);
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000004","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if exists(select from public.marketplace_active_listings()) or public.marketplace_load_detail(load) is not null
+  or public.marketplace_load_detail(current_setting('dz.test.registered_load')::uuid) is not null then
+  raise exception 'Closed listing is available to a nonparticipant';
+ end if;
+ begin
+  perform public.submit_marketplace_offer(load,26000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+  raise exception 'A stale offer form submitted after acceptance' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+end $$;
+
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000003","aal":"aal1"}';
+do $$
+declare load uuid:=current_setting('dz.test.guest_load')::uuid;
+begin
+ if public.marketplace_request_access(load)->>'pickup_address' is distinct from 'Secret Lane 42'
+  or not exists(select from public.transport_conversations) then raise exception 'Confirmed carrier lost order history'; end if;
+end $$;
+
+-- Retain legacy records while rejecting newly elapsed pickup dates on the active list and write path.
+reset role;
+update public.transport_inquiries set status='awaiting_carrier_offer' where id='26100000-0000-0000-0000-000000000002';
+update dz_private.published_loads set published=true where inquiry_id='26100000-0000-0000-0000-000000000002';
+update dz_private.marketplace_load_details set pickup_date=current_date-2 where inquiry_id='26100000-0000-0000-0000-000000000002';
+set local role authenticated;
+do $$
+declare load uuid:=current_setting('dz.test.registered_load')::uuid;
+begin
+ if exists(select from public.marketplace_active_listings()) or public.marketplace_load_detail(load) is not null then
+  raise exception 'Expired listing remains active';
+ end if;
+ begin
+  perform public.submit_marketplace_offer(load,25000,'EUR','VAT',current_date+2,'free','Tomorrow','Terms');
+  raise exception 'Expired listing accepted another offer' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+end $$;
+rollback;

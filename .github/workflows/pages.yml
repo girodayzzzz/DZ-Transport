@@ -147,6 +147,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/operator-portal.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/platform-readiness.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/carrier-route-digests.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/marketplace-publication.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh
