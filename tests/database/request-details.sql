@@ -36,7 +36,8 @@ begin
  exception when raise_exception then null; end;
 end $$;
 select public.publish_marketplace_request('15100000-0000-0000-0000-000000000001','cargo','SI','DE',true,true,
- 'SI-1159149461','DE-1159151529','{"summary":"Two pallets","pickup_postal":"1000","pickup_date":"2027-01-08","delivery_city":"Potsdam","weight_kg":350,"length_cm":120}');
+ 'SI-1159149461','DE-1159151529',jsonb_build_object('summary','Two pallets','pickup_postal','1000','pickup_date',current_date+28,
+  'delivery_city','Potsdam','weight_kg',350,'length_cm',120));
 
 set local role anon;
 set local request.jwt.claims='{"role":"anon"}';
@@ -67,7 +68,7 @@ begin
   or not (public.marketplace_load_detail(load_id)->>'can_bid')::boolean then
   raise exception 'Incorrect pre-confirmation carrier access'; end if;
  if (select pickup_date from public.marketplace_loads_with_dates() where marketplace_loads_with_dates.load_id=
-  '15200000-0000-0000-0000-000000000001') is distinct from date '2027-01-08'
+  '15200000-0000-0000-0000-000000000001') is distinct from (current_date+28)
  then raise exception 'The carrier board did not expose the reviewed pickup date'; end if;
 end $$;
 select public.ask_load_question('15200000-0000-0000-0000-000000000001',true,'Are the pallets stackable?');
