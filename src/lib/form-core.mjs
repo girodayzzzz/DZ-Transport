@@ -75,14 +75,21 @@ export function emailDetails(data) {
  return [header, ...blocks, ...(data.permission ? [section('Permissions', data.permission)] : [])].join('\n\n');
 }
 
-export async function submitReceipt(postTo, data, request = fetch, timeout = 18000, token) {
+export async function submitReceipt(postTo, data, request = fetch, timeout = 18000, token, onFailure) {
  const response = await request(postTo,{
   method:'POST',credentials:'omit',redirect:'error',
-  headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+  headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token,'X-DZT-Account':'1'}:{})},
   body:JSON.stringify(data),
   signal:AbortSignal.timeout(timeout)
  });
- if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return null;
+ if (!response.ok) {
+  if(onFailure) {
+   const error=response.headers.get('content-type')?.includes('application/json') ? await response.json().catch(()=>null) : null;
+   onFailure(response.status,error);
+  }
+  return null;
+ }
+ if (!response.headers.get('content-type')?.includes('application/json')) return null;
  const receipt = await response.json();
  return receipt?.ok === true && (!('reference' in receipt) || receipt.reference === data.reference) ? receipt : null;
 }

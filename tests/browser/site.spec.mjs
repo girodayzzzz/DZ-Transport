@@ -494,7 +494,8 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
  }
 });
 
-for(const account of [false,true]) test('pilot build submits structured forms · '+(account?'account':'guest'),async({page})=>{
+for(const mode of ['guest','account','reauth']) test('pilot build submits structured forms · '+mode,async({page})=>{
+ const account=mode!=='guest';
  test.skip(!pilotBuild,'Requires a local pilot build');
  await useFiles(page);
  const project=process.env.PUBLIC_SUPABASE_URL || 'https://dz-fixture.supabase.co';
@@ -503,12 +504,18 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
   const user={id:'78100000-0000-0000-0000-000000000002',email:'owner@example.invalid',
    email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{}};
   await page.addInitScript(({project,token,user})=>{
+   if(sessionStorage.getItem('fixtureInitialized')) return;
+   sessionStorage.setItem('fixtureInitialized','1');
    const expiresAt=Date.now()+3600000;
    const value=JSON.stringify({access_token:token,refresh_token:'fixture',user,expires_at:Math.floor(expiresAt/1000)});
    localStorage.setItem('dz-sb-'+new URL(project).hostname.split('.')[0]+'-auth-token',JSON.stringify({value,expiresAt}));
   },{project,token,user});
-  await page.route(project+'/**',route=>route.fulfill({json:route.request().url().endsWith('/auth/v1/user')?user:
-   route.request().url().includes('/rest/v1/profiles')?{display_name:'Signed-in customer'}:[]}));
+  await page.route(project+'/**',route=>{
+   const url=route.request().url();
+   return route.fulfill({json:url.endsWith('/auth/v1/user')?user:
+    url.includes('/auth/v1/token')?{access_token:token,refresh_token:'fixture',expires_in:3600,user}:
+    url.includes('/rest/v1/profiles')?{display_name:'Signed-in customer'}:[]});
+  });
  }
 
  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',route=>route.fulfill({
@@ -530,11 +537,18 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
   await page.route(origin+'/api/'+endpoint,async route=>{
    const data=route.request().postDataJSON();
    receipts.push({kind,data,authorization:route.request().headers().authorization});
+   if(kind==='inquiry' && mode==='reauth' && receipts.length===1) {
+    return route.fulfill({status:401,json:{ok:false,code:'session',requestId:requestReference}});
+   }
    await route.fulfill({status:200,json:{ok:true,reference:data.reference,
     ...(kind==='inquiry'?{claimAvailable:!account,accountSubmission:account,requestReference}:{})}});
   });
  }
- await page.goto(path('/en/inquiry/'));
+ if(mode==='reauth') {
+  await page.goto(path('/en/customer-portal/'));
+  await page.locator('#overview').getByRole('link',{name:'New inquiry'}).click();
+  await expect(page).toHaveURL(path('/en/inquiry/?from=account'));
+ } else await page.goto(path('/en/inquiry/'));
  await routeAndCargo(page,'car');
  await fillRequired(page);
  await btn(page,'Next').click();
@@ -550,6 +564,21 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
  await byName(page,'privacy').check();
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit inquiry').click();
+ if(mode==='reauth') {
+  await expect(page.getByRole('alert').filter({hasText:'Your session has expired'})).toContainText(requestReference);
+  await page.evaluate(()=>localStorage.removeItem('dz-sb-dz-fixture-auth-token'));
+  await page.getByRole('link',{name:'Sign in to continue'}).click();
+  await page.locator('[name=email]').fill('owner@example.invalid');
+  await page.locator('[name=password]').fill('synthetic-test-password');
+  await page.locator('[data-portal-body] form button:not([type=button])').click();
+  await expect(page).toHaveURL(path('/en/inquiry/?from=account'));
+  await expect(page.locator('[data-summary]')).toContainText('dispatch@example.invalid');
+  await btn(page,'Fixture verification').click();
+  await btn(page,'Submit inquiry').click();
+  await expect.poll(()=>receipts.length).toBe(2);
+  expect(receipts[1].data.reference).toBe(receipts[0].data.reference);
+  expect(receipts[1].authorization).toBe('Bearer '+token);
+ }
  await expect(page.getByText('Your request has been received.')).toBeVisible();
  await expect(page.getByRole('link',{name:'Open request page'})).toHaveAttribute('href',origin+'/en/load/?ref='+requestReference);
  const claim=page.getByRole('link',{name:'Request a new link'});
@@ -568,12 +597,13 @@ for(const account of [false,true]) test('pilot build submits structured forms ·
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit application').click();
  await expect(page.getByText('Your application was submitted for review.')).toBeVisible();
- expect(receipts).toHaveLength(2);
+ expect(receipts).toHaveLength(mode==='reauth'?3:2);
+ const partnerReceipt=receipts.at(-1);
  expect(receipts[0].authorization).toBe(account?'Bearer '+token:undefined);
- expect(receipts[1].authorization).toBeUndefined();
+ expect(partnerReceipt.authorization).toBeUndefined();
  if(account) expect(receipts[0].data.contact.email).toBe('dispatch@example.invalid');
  expect(receipts[0].data).toMatchObject({turnstileToken:'guest-inquiry'});
- expect(receipts[1].data).toMatchObject({turnstileToken:'guest-partner'});
+ expect(partnerReceipt.data).toMatchObject({turnstileToken:'guest-partner'});
  for(const {data} of receipts) expect(data.reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);
- expect(receipts[0].data.reference).not.toBe(receipts[1].data.reference);
+ expect(receipts[0].data.reference).not.toBe(partnerReceipt.data.reference);
 });

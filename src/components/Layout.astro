@@ -74,7 +74,7 @@ const portalLinks=(['customer','carrier','manager','operator'] as const).filter(
 const accountMenu={
  label:accountLabel,
  links:portalLinks.map(link=>({...link,current:page===link.key})),
- account:{href:url(lang,'account'),label:t(lang,portalTitles.account),current:page==='account'},
+ account:{href:url(lang,'account'),label:t(lang,portalCopy.myContactProfile),current:page==='account'},
  logout:{href:url(lang,'login'),label:t(lang,portalTitles.logout)}
 };
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)

@@ -2,6 +2,7 @@ import {recordUuid,requestPageHref,requestReference} from './request-reference.m
 import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referral.mjs';
 import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
+import {phoneValid} from './form-core.mjs';
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
 import {accountPortal,approvedRole} from './portal-role';
@@ -30,7 +31,7 @@ export async function mountPortal(root:HTMLElement) {
  let returnOffer='';
  const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
   ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnOffers?'#request-offers':'')
-  : absolute(links[target])+(workspaceRecord ? '#'+workspaceRecord : ''));
+  : absolute(links[target])+(target==='inquiry' ? '?from=account' : workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
  if(page==='login') {
@@ -43,6 +44,10 @@ export async function mountPortal(root:HTMLElement) {
    sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',offer:recordUuid(offer)?offer:undefined}));
   } catch {}
   if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,offer:recordUuid(offer)?offer:undefined}));} catch {}
+  if(query.get('next')==='inquiry') try {
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry'}));
+   sessionStorage.removeItem(requestReturnKey);
+  } catch {}
   if(request) try {
    sessionStorage.removeItem(requestReturnKey);
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));
@@ -166,6 +171,7 @@ export async function mountPortal(root:HTMLElement) {
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
     sessionStorage.removeItem(workspaceReturnKey);
+    if(target?.portal==='inquiry') return 'inquiry';
     if((isWorkspaceRecord(target?.record) || target?.record==='notifications') && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
      || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id)))) {
      workspaceRecord=target.record;
@@ -461,6 +467,14 @@ export async function mountPortal(root:HTMLElement) {
    const profile=unwrap(await client.from('profiles')
     .select('account_type,display_name,onboarding_completed_at').eq('id',user.id).maybeSingle());
    if(!profile?.onboarding_completed_at) {
+    const addInquiry=()=>{
+     if(import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry) {
+      const start=authLink('inquiry',labels.newInquiry);
+      start.href+='?from=account';
+      start.className='button secondary';
+      body.append(start);
+     }
+    };
     const renderType=()=>{
      body.replaceChildren(el('h2',labels.chooseAccountType));
      form(body,[{name:'account_type',label:labels.accountType,value:profile?.account_type,options:[
@@ -469,6 +483,7 @@ export async function mountPortal(root:HTMLElement) {
       ensure(await client.rpc('choose_customer_account_type',{p_type:value(values,'account_type')}));
       move('customer');
      });
+     addInquiry();
     };
     if(!profile?.account_type) {
      renderType();
@@ -489,6 +504,7 @@ export async function mountPortal(root:HTMLElement) {
     back.type='button';
     back.addEventListener('click',renderType);
     body.append(back);
+    addInquiry();
     return;
    }
   }
@@ -510,16 +526,40 @@ export async function mountPortal(root:HTMLElement) {
     const {data}=await approvedRole(client,user.id,'admin');
     if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
    }
-   const profile=unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle());
+   const contact=await client.from('profiles').select('display_name,account_type,business_name,contact_phone').eq('id',user.id).maybeSingle();
+   // Keep the existing name editor usable while the directory migration is being deployed.
+   const profile=contact.error
+    ? unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle())
+    : contact.data;
    const privateInfo=el('section');
-   privateInfo.append(el('h2',labels.profilePrivateSettings),el('p',user.email));
+   privateInfo.id='my-profile';
+   const identity=el('dl');
+   identity.append(el('dt',labels.accountEmail),el('dd',user.email ?? labels.customerMissing));
+   privateInfo.append(el('h2',labels.myContactProfile),identity,el('p',labels.accountContactHelp),authLink('customer',labels.dashboardCustomerTrips));
    body.append(privateInfo);
-   form(privateInfo,[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name}],labels.save,async values=>{
+   const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];
+   if(!contact.error) {
+    fields.push({name:'contact_phone',label:labels.accountPhone,max:32,type:'tel',optional:true,
+     value:contact.data?.contact_phone ?? user.phone ?? '',autocomplete:'tel'});
+    if(contact.data?.account_type==='business_customer') fields.push({
+     name:'business_name',label:labels.registeredBusinessName,max:160,value:contact.data.business_name,autocomplete:'organization'
+    });
+   }
+   const saved=el('p');
+   saved.setAttribute('role','status');
+   form(privateInfo,fields,labels.save,async values=>{
+    saved.textContent='';
     const name=value(values,'display_name');
-    if(profile) ensure(await client.from('profiles').update({display_name:name}).eq('id',user.id));
+    const phone=value(values,'contact_phone').trim();
+    if(phone && !phoneValid(phone)) throw new Error(labels.error);
+    if(!contact.error) ensure(await client.rpc('save_customer_contact',{
+     p_name:name,p_phone:phone,p_business_name:value(values,'business_name').trim() || null
+    }));
+    else if(profile) ensure(await client.from('profiles').update({display_name:name}).eq('id',user.id));
     else ensure(await client.from('profiles').insert({id:user.id,display_name:name}));
-    move('account');
+    saved.textContent=labels.accountContactSaved;
    });
+   privateInfo.append(saved);
    if(configuration.partner) {
     const preferred=preferredCarrierPlan(user.user_metadata?.dz_preferred_plan);
     if(user.user_metadata?.dz_signup_intent==='carrier' && preferred) {
@@ -646,7 +686,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,accountUrl:links.account,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(configuration.operator && ['customer','carrier'].includes(page)) {
     const supported=await client.rpc('operator_support_threads',{p_self:true});
     const thread=Array.isArray(supported.data) ? supported.data[0] : null;

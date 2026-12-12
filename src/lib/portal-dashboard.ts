@@ -1,3 +1,4 @@
+import {mountCustomerDirectory} from './customer-directory';
 import {mountNotificationHistory,notificationFeedAvailable} from './portal-notifications';
 import {elapsedLabel} from './workspace-time';
 import {recordUuid,requestPageHref} from './request-reference.mjs';
@@ -37,6 +38,7 @@ type Context = {
  findTransportUrl?:string;
  operatorUrl?:string;
  inquiryUrl?:string;
+ accountUrl?:string;
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
@@ -58,13 +60,14 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
  let syncChatView: ((target:HTMLDetailsElement|null)=>void) | undefined;
  let reloadNotifications: (()=>Promise<void>) | undefined;
  let workspaceItems:WorkItem[]=[];
+ let loadDirectory:(()=>void)|undefined;
  const requestReferences=new Map<Row[string],string>();
  const carrierInquiryLinks=new Map<Row[string],string>();
  const noticeBase='id,event,read_at,created_at,conversation_id';
@@ -601,7 +604,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ...payableOffers.filter(offerCurrent)
   ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
-  link(overview,'#newInquiry','newInquiry').className='button primary';
+  link(overview,inquiryUrl ?? '#newInquiry','newInquiry').className='button primary';
   countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
    ['openOffers',pendingOffers],['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
@@ -1335,7 +1338,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    agenda.append(list);
   }
-  overview.after(agenda);
+  overview.querySelector('.dashboard-counts')?.before(agenda);
   if(findTransportUrl) {
    const marketplacePanel=section('marketplaceLoads');
    agenda.after(marketplacePanel);
@@ -1451,6 +1454,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(data) applications.unshift(data);
   }
   const overview=section('overview');
+  loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form});
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
    results.setAttribute('aria-live','polite');
@@ -1739,7 +1743,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     details.append(el('p',String(row.contact_email)),el('p',types.find(type=>type[0]===row.description)?.[language+1] ?? String(row.description)));
     questionPanel(details,String(row.id),true,false);
     const guest=el('div');
-    form(guest,[],labels.details,async ()=>{
+    form(guest,[],labels.shipmentContact,async ()=>{
      const receipt=await rpc('manager_guest_details',{p_inquiry:row.id}) as {reference:string;details:Record<string,unknown>}|null;
      guest.replaceChildren();
      if(!receipt) {guest.append(el('p',labels.empty));return;}
@@ -3461,7 +3465,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(anchor.dataset.dashboardTarget==='marketplaceOffers' && !document.getElementById('marketplaceOffers')) anchor.href='#offers';
    }
    body.classList.add('dashboard-sections-ready');
-   updateNavigation=mountDashboardNavigation(body,labels,page,body.querySelector('#overview') ? findTransportUrl : undefined,operatorUrl);
+   const selectNavigation=mountDashboardNavigation(body,labels,page,body.querySelector('#overview') ? findTransportUrl : undefined,operatorUrl,
+    page==='customer' && accountUrl ? accountUrl+'#my-profile' : undefined);
+   updateNavigation=()=>{
+    selectNavigation();
+    if(!body.querySelector('#customerDirectory')?.hasAttribute('hidden')) loadDirectory?.();
+   };
    updateNavigation();
    const target=window.location.hash.slice(1);
    show(isWorkspaceRecord(target) && !document.getElementById(target)?labels.workMissing:'');

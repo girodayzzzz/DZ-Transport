@@ -377,3 +377,19 @@
  .workspace-navigation .dashboard-more[open] {flex-basis: 100%}
  .workspace-navigation .dashboard-more > div {border-top: 1px solid var(--workspace-line)}
 }
+
+#customerDirectory .dashboard-pager button[aria-pressed=true],
+#customerDirectory > button[aria-pressed=true] {
+ background: var(--navy);
+ color: var(--paper);
+}
+.customer-directory-drawer > .workspace-panel-content > dl {
+ display: grid;
+ grid-template-columns: minmax(0,1fr) minmax(0,1.4fr);
+ gap: .35rem 1rem;
+}
+.customer-directory-drawer dl dt {font-weight: 650; color: var(--quiet)}
+.customer-directory-drawer dl dd {margin: 0 0 .65rem; overflow-wrap: anywhere}
+@media (max-width: 760px) {
+ .customer-directory-drawer > .workspace-panel-content > dl {display: block}
+}

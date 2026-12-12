@@ -43,38 +43,47 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
   if (request.method!=='POST') return reply(405,{ok:false});
   if (request.headers.get('Origin')!==origin || request.headers.get('Sec-Fetch-Site')==='cross-site') return reply(403,{ok:false});
   if(request.headers.get('content-type')?.split(';')[0]!=='application/json') return reply(415,{ok:false});
+  const requestId=crypto.randomUUID();
+  const fail=(status,code)=>{
+   if(status>=500) console.error(JSON.stringify({operation:action,code,requestId}));
+   return reply(status,{ok:false,code,requestId});
+  };
   const ip=request.headers.get('CF-Connecting-IP');
   if (!ip || !env.TURNSTILE_SECRET || !env.DZ_IP_HASH_KEY || env.DZ_IP_HASH_KEY.length<32 ||
       !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL || '') || !env.SUPABASE_SECRET_KEY) {
-   return reply(503,{ok:false});
+   return fail(503,'intake_configuration');
   }
+  let stage='challenge_unavailable';
   let payload,token;
   try {
    const input=await readJson(request);
    token=input.turnstileToken;
-   if (typeof token!=='string' || !token || token.length>2048) return reply(400,{ok:false});
+   if (typeof token!=='string' || !token || token.length>2048) return fail(400,'invalid_input');
    payload=validate(input);
   } catch {
-   return reply(400,{ok:false});
+   return fail(400,'invalid_input');
   }
   try {
-   if(!await verifyGuestChallenge(env,origin,ip,token,action)) return reply(403,{ok:false});
+   if(!await verifyGuestChallenge(env,origin,ip,token,action)) return fail(403,'turnstile');
+   stage='auth_unavailable';
    let customer;
    const authorization=accountRpc && request.headers.get('Authorization');
+   if(accountRpc && request.headers.get('X-DZT-Account')==='1' && !authorization) return fail(401,'session');
    if(authorization) {
-    if(authorization.length>8192 || !/^Bearer [\w.-]+$/.test(authorization)) return reply(401,{ok:false});
-    if(!env.SUPABASE_PUBLISHABLE_KEY) return reply(503,{ok:false});
+    if(authorization.length>8192 || !/^Bearer [\w.-]+$/.test(authorization)) return fail(401,'session');
+    if(!env.SUPABASE_PUBLISHABLE_KEY) return fail(503,'auth_configuration');
     const auth=await fetch(env.SUPABASE_URL+'/auth/v1/user',{
      headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:authorization},
      redirect:'error',signal:AbortSignal.timeout(5000)
     });
-    if(auth.status>=500) return reply(503,{ok:false});
-    if(!auth.ok) return reply(401,{ok:false});
+    if(auth.status>=500) return fail(503,'auth_unavailable');
+    if(!auth.ok) return fail(401,'session');
     const account=await auth.json();
     if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(account.id || '') || !account.email_confirmed_at)
-     return reply(401,{ok:false});
+     return fail(401,'session');
     customer=account.id;
    }
+   stage='storage_unavailable';
    const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+(customer?accountRpc:rpc),{
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json',apikey:env.SUPABASE_SECRET_KEY},
@@ -82,14 +91,18 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
      p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,...args?.(payload),...(customer?{p_customer:customer}:{})
     })
    });
-   if(database.status>=300 && database.status<400) return reply(503,{ok:false});
+   if(database.status>=300 && database.status<400) return fail(503,stage);
    const result=await database.json();
-   if (!database.ok) return reply(result?.code==='P0002' ? 429 : 503,{ok:false});
-   if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return reply(503,{ok:false});
+   if (!database.ok) {
+    if(result?.code==='P0002') return fail(429,'rate_limit');
+    if(result?.code==='PGRST202' || result?.code==='42883') return fail(503,'intake_rpc_missing');
+    return fail(503,stage);
+   }
+   if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return fail(503,stage);
    return reply(200,{ok:true,reference:payload.reference,
     ...(action==='guest-inquiry'?{requestReference:result}:{}),...(customer?{accountSubmission:true}:afterSave?.(context,payload))});
   } catch {
-   return reply(503,{ok:false});
+   return fail(503,stage);
   }
  };
 }
