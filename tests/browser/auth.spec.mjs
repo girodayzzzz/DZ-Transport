@@ -35,7 +35,8 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null}={}) {
+ const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
@@ -54,7 +55,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let chatFailures=0;
  let threadLength=130;
  const threadMessage=n=>({id:'77000000-0000-0000-0000-'+String(n).padStart(12,'0'),
-  body:'Thread message '+n,sender_id:user.id,created_at:new Date(Date.UTC(2026,10,26,12,0,n)).toISOString()});
+  body:'Thread message '+n,sender_id:viewer.id,created_at:new Date(Date.UTC(2026,10,26,12,0,n)).toISOString()});
  let proof=false;
  let deliveryRating=null;
  let deliveryConfirmed=false;
@@ -85,11 +86,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    claimed=true;
    return route.fulfill({json:{ok:true,inquiry:loadId}});
   }
+  if(checkoutRedirect && url.pathname==='/fixture-checkout/') return route.fulfill({
+   contentType:'text/html',body:'<a href="'+paths.customer+'">Cancel fixture checkout</a>'
+  });
   if(v8 && url.pathname==='/api/transport-payments') {
    const data=route.request().postDataJSON();
    calls.push({path:url.pathname,data});
    checkoutStarted=true;
-   return route.fulfill({status:202,json:{payment:orderId}});
+   return route.fulfill({status:202,json:{payment:orderId,...(checkoutRedirect?{url:origin+'/fixture-checkout/'}:{})}});
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
   const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
@@ -125,16 +129,18 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   calls.push({path:url.pathname,search:url.search,data});
   const respond=(json,status=200)=>route.fulfill({status,headers,json});
   const encoded=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token=v7 ? encoded({alg:'HS256'})+'.'+encoded({aal:assurance,sub:user.id})+'.fixture' : 'fixture-access-token';
+  const token=v7 ? encoded({alg:'HS256'})+'.'+encoded({aal:assurance,sub:viewer.id})+'.fixture' : 'fixture-access-token';
   const session={access_token:token,refresh_token:'fixture-refresh-token',
-   token_type:'bearer',expires_in:3600,user:{...user,user_metadata:signupMetadata}};
+   token_type:'bearer',expires_in:3600,user:{...viewer,user_metadata:signupMetadata}};
   if(url.pathname==='/auth/v1/authorize') return route.fulfill({
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
+  if(carrierApplication && url.pathname==='/rest/v1/partner_applications') return respond({id:'pending-application',state:carrierApplication});
   if(url.pathname==='/rest/v1/user_roles') {
    const role=url.searchParams.get('role');
-   if(operatorFixture) return respond(role==='eq.operator' && operatorFixture.approved ? {id:'approved-operator'} : null);
+   if(role==='eq.operator' && operatorFixture) return respond(operatorFixture.approved ? {id:'approved-operator'} : null);
+   if(operatorFixture && !workspaceFixture) return respond(null);
    const approved=workspaceFixture ? (manager && role==='eq.admin') || (partner && role==='eq.partner')
     : v7 || (quickDeal && role==='eq.partner');
    return respond(approved ? {id:'approved-role'} : null);
@@ -185,7 +191,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
      published,
-     state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier',
+     state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
+     ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
     marketplace_request_access:requestRole==='owner'?{
      owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
@@ -223,8 +230,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     portal_conversation_context:workspaceFixture && !manager?[{id:chatId,order_id:orderId,reference:loadReference,
      origin:'Murska Sobota',destination:'Maribor',participant:partner?'Synthetic Customer':'Synthetic Carrier'}]:[],
     transport_inbox_latest:[{conversation_id:chatId,body:'Synthetic private message',created_at:'2026-11-26T12:00:00Z'}],
-    transport_messages:[{id:workspaceFixture?loadId:undefined,body:'Synthetic private message',sender_id:user.id,created_at:'2026-11-26T12:00:00Z'},
-     ...(committedReply?[{id:orderId,body:committedReply,sender_id:user.id,created_at:'2026-11-26T12:01:00Z'}]:[])],
+    transport_messages:[{id:workspaceFixture?loadId:undefined,body:'Synthetic private message',sender_id:viewer.id,created_at:'2026-11-26T12:00:00Z'},
+     ...(committedReply?[{id:orderId,body:committedReply,sender_id:viewer.id,created_at:'2026-11-26T12:01:00Z'}]:[])],
     notifications:[{id:'notification',event:'transport_message',conversation_id:chatId,created_at:'2026-11-26T12:00:00Z',
      read_at:noticeState.read?'2026-11-26T12:02:00Z':null}],
     carrier_fees:[{id:'fee',order_id:orderId,reference:loadReference,plan:'basic',rate:7,base_minor:100000,
@@ -361,12 +368,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   }
   if(url.pathname==='/auth/v1/signup') {
    signupMetadata=data.data ?? {};
-   return respond({user:{...user,user_metadata:signupMetadata},session:null});
+   return respond({user:{...viewer,user_metadata:signupMetadata},session:null});
   }
   if(url.pathname==='/auth/v1/recover') return respond({});
   if(url.pathname==='/auth/v1/resend') {
    if(data.email==='limited@example.invalid') return respond({code:'over_email_send_rate_limit'},429);
-   return data.email===user.email ? respond({}) : respond({code:'user_not_found',message:'Provider-specific error'},400);
+   return data.email===viewer.email ? respond({}) : respond({code:'user_not_found',message:'Provider-specific error'},400);
   }
   if(url.pathname==='/auth/v1/verify') {
    if(data.token_hash==='fixture-expired' || (data.type==='email' && confirmed))
@@ -378,7 +385,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return !allowRefresh && url.searchParams.get('grant_type')==='refresh_token'
     ? respond({message:'Refresh token invalid',error_code:'refresh_token_not_found'},400) : respond(session);
   }
-  if(url.pathname==='/auth/v1/user') return respond({...user,factors:[]});
+  if(url.pathname==='/auth/v1/user') return respond({...viewer,factors:[]});
   if(url.pathname==='/auth/v1/logout') return route.fulfill({status:204,headers});
   if(url.pathname.endsWith('/marketplace_loads') || url.pathname.endsWith('/marketplace_customer_offers')) return respond([]);
   if(url.pathname.startsWith('/rest/v1/')) return respond([]);
@@ -693,7 +700,7 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Live billing portal 
 });
 
 test('V8 customer can select a payable bid and resume its Stripe Checkout',async({page})=>{
- const {calls,open,dictionary:copy}=await setup(page,{v7:true,v8:true,quickDeal:true});
+ const {calls,open,dictionary:copy}=await setup(page,{v7:true,v8:true,quickDeal:true,checkoutRedirect:true});
  const paymentLabels=paymentCopy(1);
  await page.setViewportSize({width:390,height:844});
  await open('login');
@@ -711,6 +718,9 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  expect(calls.find(call=>call.path==='/api/transport-payments').data).toMatchObject({
   action:'checkout',kind:'quote',target:loadId
  });
+ await page.getByRole('link',{name:'Cancel fixture checkout'}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await showDashboard(page,'view-workAll');
  const paymentAction=page.locator('#inProgress').getByRole('link',{name:copy.inquiryPayment});
  await expect(paymentAction).toHaveClass(/primary/);
  await paymentAction.click();
@@ -726,6 +736,8 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  expect(calls.filter(call=>call.path==='/api/transport-payments').at(-1).data).toMatchObject({
   action:'checkout',kind:'quote',target:loadId,request:orderId
  });
+ await page.getByRole('link',{name:'Cancel fixture checkout'}).click();
+ await expect(page.locator('#overview')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -819,10 +831,10 @@ for(const assurance of ['aal1','aal2']) {
    await expect(page.locator('#overview')).toBeVisible();
    await open('carrier','#assignments');
    await expect(page.locator('#assignments')).toBeVisible();
-   const account=page.locator('.dashboard-account');
+   const account=page.locator('header .header-account');
    await expect(account).toBeVisible();
    await account.locator('summary').click();
-   await expect(account.getByRole('link',{name:labels.customer,exact:true})).toHaveCount(0);
+   await expect(account.getByRole('link',{name:labels.customer,exact:true})).toBeVisible();
    await expect(account.getByRole('button',{name:labels.logout,exact:true})).toBeVisible();
    await page.goto(origin+base+'/en/partners/');
    await expect(page.getByRole('link',{name:labels.findTransport,exact:true}).first()).toHaveAttribute('href',links.findTransport);
@@ -1021,6 +1033,15 @@ test('mobile finder starts with results and clears filters without removing a sa
  await board.getByRole('button',{name:labels.marketplaceList,exact:true}).click();
  await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ const result=board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'});
+ await result.scrollIntoViewIfNeeded();
+ const before=await page.evaluate(()=>window.scrollY);
+ await result.press('Enter');
+ await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ await page.goBack();
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');
+ await expect(toggle).toHaveText(labels.marketplaceFilters+' (1)');
+ await expect.poll(()=>page.evaluate(value=>Math.abs(window.scrollY-value),before)).toBeLessThan(4);
 });
 
 test('a marketplace title is a keyboard link and the listing shows only the schematic route',async({page})=>{
@@ -1451,7 +1472,11 @@ test('retry after a lost response keeps the original message request key',async(
 for(const role of ['customer','carrier','manager']) for(const viewport of ['desktop','mobile']) {
  test('workspace screenshot · '+role+' · '+viewport,async({page},testInfo)=>{
   const {open,dictionary}=await setup(page,{lang:'sl',v7:true,manager:role==='manager',partner:role==='carrier',
-   marketplace:role==='customer',workspaceFixture:true,booking:true});
+   marketplace:role==='customer',workspaceFixture:true,booking:true,authNavigation:true,
+   noticeState:{read:false,...(role==='customer'?{feed:[{
+    id:chatId,quote_id:loadId,event:'portal_offer',reference:loadId,read_at:null,
+    pickup:'Murska Sobota',delivery:'Maribor',created_at:'2026-12-12T13:00:00Z'
+   }]}:{})}});
   await page.setViewportSize(viewport==='desktop'?{width:1366,height:960}:{width:390,height:844});
   await open('login');
   await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
@@ -1460,7 +1485,11 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
   await expect(page).toHaveURL(new RegExp(v7Routes.sl[role]+'/$'));
   await expect(page.locator('#overview')).toBeVisible();
   await expect(page.locator('#overview').getByRole('heading',{name:dictionary.workAttention})).toBeVisible();
-  if(role==='manager') await expect(page.locator('#managerWork')).toContainText(loadReference);
+  if(role==='manager') {
+   await expect(page.locator('#managerWork')).toContainText(loadReference);
+   await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
+  }
+  if(role==='customer') await expect(page.locator('[data-notice-badge]')).toHaveText('1');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport==='desktop'?1366:390);
   if(pilotBuild) {
    const audit=await new AxeBuilder({page}).include('#overview').withRules(['color-contrast']).analyze();
@@ -1640,9 +1669,9 @@ for(const [lang,device] of [['sl','desktop'],['en','desktop'],['de','mobile']]) 
   await page.getByRole('button',{name:dictionary.opInvite,exact:true}).click();
   await expect(page.getByText(dictionary.opInviteSent)).toBeVisible();
 
-  await nav.getByRole('link',{name:dictionary.opInvitations,exact:true}).click();
+  await nav.getByRole('link',{name:dictionary.workspaceOperatorReferrals,exact:true}).click();
   await expect(page.getByRole('textbox',{name:dictionary.opCarrier,exact:true})).toHaveValue(new RegExp('role=carrier#ref='+orderId+'$'));
-  await nav.getByRole('link',{name:dictionary.opSupport,exact:true}).click();
+  await nav.getByRole('link',{name:dictionary.workspaceOperatorActivity,exact:true}).click();
   await page.getByRole('button',{name:/Fixture customer/}).click();
   await expect(page.getByRole('log')).toContainText('Fixture support question');
   await page.getByLabel(dictionary.message,{exact:true}).fill('Fixture operator reply');
@@ -1715,4 +1744,82 @@ test('a transport request opens and sends messages in its own conversation',asyn
  await chat.getByRole('button',{name:labels.sendMessage,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/send_transport_message'))?.data)
   .toMatchObject({p_conversation:chatId,p_body:'Message on the request'});
+});
+
+test('workspace account menu switches between approved roles with the keyboard',async({page})=>{
+ const {open,dictionary}=await setup(page,{lang:'de',v7:true,manager:true,partner:true,workspaceFixture:true,authNavigation:true});
+ await page.setViewportSize({width:320,height:760});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page.locator('#managerWork')).toBeVisible();
+ const account=page.locator('header .header-account');
+ const summary=account.locator('summary');
+ await summary.focus();
+ await expect(summary).toBeFocused();
+ await summary.press('Enter');
+ await expect(account.getByRole('link',{name:dictionary.carrier,exact:true})).toBeVisible();
+ await expect(account.getByRole('link',{name:dictionary.customer,exact:true})).toBeVisible();
+ if(!pilotBuild) await expect(account.locator('[data-auth-destination="operator"]')).toBeHidden();
+ await page.keyboard.press('Escape');
+ await expect(summary).toBeFocused();
+ await expect(account).not.toHaveAttribute('open','');
+ await summary.press('Enter');
+ await account.getByRole('link',{name:dictionary.carrier,exact:true}).press('Enter');
+ const nav=page.getByRole('navigation',{name:dictionary.dashboardNavigation});
+ await expect(nav.getByRole('link',{name:dictionary.findTransport,exact:true})).toBeVisible();
+ const more=nav.locator('summary');
+ await more.press('Enter');
+ await expect(nav.getByRole('link',{name:dictionary.workFinances,exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(more).toBeFocused();
+ await expect(nav.locator('details')).not.toHaveAttribute('open','');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('pending carrier sees the application state and no marketplace actions',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,authNavigation:true,carrierApplication:'pending'});
+ await page.setViewportSize({width:390,height:844});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('carrier');
+ await expect(page.getByText(dictionary.carrierReviewPending)).toBeVisible();
+ await expect(page.getByRole('link',{name:dictionary.support,exact:true}).first()).toBeVisible();
+ await expect(page.locator('header .header-account [data-auth-destination="carrier"]')).toBeHidden();
+ await expect(page.locator('.dashboard-sections')).toHaveCount(0);
+ expect(calls.some(call=>call.path.endsWith('/marketplace_card_listings'))).toBe(false);
+});
+
+test('two approved carrier accounts opening a closed listing only see their own quote',async({browser})=>{
+ const offers=[
+  {id:loadId,status:'accepted',amount_minor:50000,conditions:'Only the first carrier sees these terms'},
+  {id:chatId,status:'other_bid_accepted',amount_minor:40000,conditions:'Only the second carrier sees these terms'}
+ ];
+ for(const [index,bid] of offers.entries()) {
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  try {
+   const page=await context.newPage();
+   const actor={...user,id:bid.id,email:'carrier-'+index+'@example.invalid'};
+   const {open,calls}=await setup(page,{actor,v7:true,partner:true,workspaceFixture:true,
+    requestRole:'carrier',ownBid:{...bid,currency:'EUR',schedule:'Monday',valid_until:'2032-01-03'}});
+   await open('login');
+   await page.getByLabel(labels.email,{exact:true}).fill(actor.email);
+   await page.getByLabel(labels.password,{exact:true}).fill(secret);
+   await page.getByRole('button',{name:labels.login,exact:true}).click();
+   await expect(page).toHaveURL(origin+links.carrier);
+   await open('load','?id='+loadId+'#offer-'+bid.id);
+   const offer=page.locator('#offer-'+bid.id);
+   await expect(offer).toBeFocused();
+   await expect(offer).toContainText(labels[bid.status]);
+   await expect(offer.locator('.offer-price strong')).toHaveText(index===0?'€500.00':'€400.00');
+   await expect(offer.locator('.offer-facts').getByText(bid.conditions)).toBeVisible();
+   await expect(page.getByText(offers[1-index].conditions)).toHaveCount(0);
+   await expect(page.locator('#submitMarketplaceOffer')).toHaveCount(0);
+   expect(calls.some(call=>call.path.endsWith('/marketplace_customer_offers'))).toBe(false);
+  } finally {await context.close();}
+ }
 });

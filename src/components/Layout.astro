@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css';
+import PortalAccountMenu from './PortalAccountMenu.astro';
 import company from '../../config/site.json';
 import {interactive,isPilot,isProduction,legalPages} from '../lib/site-config.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
@@ -41,6 +42,7 @@ if (page!=='home' && page!=='confirmation' && page!=='missing') {
 const preview=!isProduction;
 const authConfiguration=portalConfiguration(import.meta.env,interactive,isPilot);
 const carrierEnabled=authConfiguration?.partner;
+const workspace=['customer','carrier','manager','operator'].includes(page);
 const authEntry=page==='login' || page==='register';
 const carrierLinks=[
  ...(carrierEnabled ? [{href:url(lang,'findTransport'),label:t(lang,portalTitles.findTransport),current:page==='findTransport'}] : []),
@@ -69,6 +71,12 @@ const enabledPortal={customer:Boolean(authConfiguration),carrier:carrierEnabled,
 const portalLinks=(['customer','carrier','manager','operator'] as const).filter(key=>!authConfiguration || enabledPortal[key]).map(key=>({
  key,href:url(lang,key),label:t(lang,key==='manager'?['Upravljanje','Management','Verwaltung']:portalTitles[key])
 }));
+const accountMenu={
+ label:accountLabel,
+ links:portalLinks.map(link=>({...link,current:page===link.key})),
+ account:{href:url(lang,'account'),label:t(lang,portalTitles.account),current:page==='account'},
+ logout:{href:url(lang,'login'),label:t(lang,portalTitles.logout)}
+};
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)
  && !isPortal(page) && !['inquiry','partners','confirmation','missing'].includes(page) ? company.analytics.cloudflareToken : '';
 const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPages].includes(page);
@@ -114,20 +122,14 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
 <body>
  <a class="skip" href="#main">{t(lang,['Preskoči na vsebino','Skip to content','Zum Inhalt springen'])}</a>
  {isPilot ? <p class="preview-status">{t(lang,['Zaprt pilot · samo testni podatki','Closed pilot · synthetic data only','Geschlossener Pilot · nur Testdaten'])}</p> : preview && <p class="preview-status">{t(lang,['Predogled · oddaja obrazcev je izključena','Preview · form submission is disabled','Vorschau · Formularversand ist deaktiviert'])}</p>}
- <header class="header" data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
-  <div class="topline"><div class="wrap"><span>{t(lang,['Slovenija in Evropa','Slovenia and Europe','Slowenien und Europa'])}</span>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div></div>
+ <header class:list={['header', workspace && 'workspace-header']} data-workspace-page={workspace ? page : undefined} data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
+  {!workspace && <div class="topline"><div class="wrap"><span>{t(lang,['Slovenija in Evropa','Slovenia and Europe','Slowenien und Europa'])}</span>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div></div>}
   <div class="wrap header-row">
    <a class="brand" href={url(lang,'home')} aria-label={company.name}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><strong>TRANSPORT</strong></a>
-   <nav id="mobile-nav" class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
+   {workspace && <div class="workspace-context"><span>{t(lang,portalTitles[page as keyof typeof portalTitles])}</span><strong data-workspace-title></strong></div>}
+   <nav id="mobile-nav" hidden={workspace} class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
     {portalLinks.map(link=><a class="mobile-portal-link" hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
-    <details class="header-account" hidden data-auth-show="account">
-     <summary>{accountLabel}</summary>
-     <div class="dropdown">
-      {portalLinks.map(link=><a hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
-      <a href={url(lang,'account')} aria-current={page==='account'?'page':undefined}>{t(lang,portalTitles.account)}</a>
-      <button type="button" class="sign-out-link" data-sign-out={url(lang,'login')}>{t(lang,portalTitles.logout)}</button>
-     </div>
-    </details>
+    {!workspace && <PortalAccountMenu {...accountMenu}/>}
     <a href={url(lang,'home')} aria-current={page==='home'?'page':undefined}>{home}</a>
     {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.links.map(link=><a href={link.href} aria-current={link.current?'page':undefined}>{link.label}</a>)}</div></details>)}
     <a href={url(lang,'business')} aria-current={page==='business'?'page':undefined}>{t(lang,titles.business)}</a>
@@ -149,13 +151,14 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
     <details class="languages"><summary aria-label={t(lang,['Jezik','Language','Sprache'])}>{lang.toUpperCase()}</summary><div class="dropdown">
      {enabledLanguages.map(language=><a data-language={language} lang={language} hreflang={language} href={url(language,page)} aria-current={lang===language?'page':undefined}>{({sl:'Slovenščina',en:'English',de:'Deutsch'})[language]}</a>)}
     </div></details>
-    <a class="button primary header-quote" href={url(lang,'inquiry')}>{quote}</a>
-    <button class="menu-toggle" data-menu aria-controls="mobile-nav" aria-expanded="false" aria-label={t(lang,['Meni','Menu','Menü'])}><span></span><span></span><span></span></button>
+    {workspace && <PortalAccountMenu {...accountMenu}/>}
+    {!workspace && <a class="button primary header-quote" href={url(lang,'inquiry')}>{quote}</a>}
+    <button hidden={workspace} class="menu-toggle" data-menu aria-controls="mobile-nav" aria-expanded="false" aria-label={t(lang,['Meni','Menu','Menü'])}><span></span><span></span><span></span></button>
    </div>
   </div>
  </header>
  <main id="main" tabindex="-1">
-  {page!=='home' && <div class="crumbs"><nav class="wrap" aria-label={t(lang,['Drobtinice','Breadcrumb','Brotkrümelnavigation'])}>
+  {page!=='home' && !workspace && <div class="crumbs"><nav class="wrap" aria-label={t(lang,['Drobtinice','Breadcrumb','Brotkrümelnavigation'])}>
    <a href={url(lang,'home')}>{home}</a><span aria-hidden="true">/</span>
    {(services as readonly string[]).includes(page) && <><a href={url(lang,'services')}>{t(lang,titles.services)}</a><span aria-hidden="true">/</span></>}
    <span aria-current="page">{t(lang,titles[page])}</span>

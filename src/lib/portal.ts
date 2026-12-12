@@ -646,12 +646,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
-   if(page==='manager' && configuration.operator) {
-    const entry=authLink('operator',labels.operator);
-    entry.className='button secondary';
-    body.querySelector('#overview')?.append(entry);
-   }
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(configuration.operator && ['customer','carrier'].includes(page)) {
     const supported=await client.rpc('operator_support_threads',{p_self:true});
     const thread=Array.isArray(supported.data) ? supported.data[0] : null;
