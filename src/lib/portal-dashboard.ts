@@ -34,6 +34,7 @@ type Context = {
  customerUrl?:string;
  carrierUrl?:string;
  findTransportUrl?:string;
+ inquiryUrl?:string;
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
@@ -55,7 +56,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
@@ -107,6 +108,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  let pendingQueueRecord:{id:string;title:string}|undefined;
  let openQueueRecord: (()=>void) | undefined;
  let pendingManagerInquiry='';
+ const profileReturnKey='dz-profile-return:'+window.location.pathname+window.location.search;
+ function restoreOfferPosition() {
+  try {
+   const navigation=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined;
+   const stored=sessionStorage.getItem(profileReturnKey);
+   sessionStorage.removeItem(profileReturnKey);
+   if(navigation?.type==='back_forward' && stored!==null && Number.isFinite(Number(stored))) {
+    requestAnimationFrame(()=>window.scrollTo(0,Number(stored)));
+   }
+  } catch {}
+ }
  const rpc=async (name:string,args:Record<string,unknown>)=>unwrap(await client.rpc(name,args));
  async function marketplaceRows(name:string,fallback?:string):Promise<Row[]> {
   const results:Row[]=[];
@@ -406,6 +418,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     offerSummary(parent,row);
     if(profileUrl && row.profile) {
      const profile=link(parent,profileUrl+'?id='+row.profile,'publicProfile');
+     profile.addEventListener('click',()=>{try {sessionStorage.setItem(profileReturnKey,String(window.scrollY));} catch {}});
      const rating=el('span');
      rating.className='offer-rating';
      rating.dataset.offerProfile=String(row.profile);
@@ -599,7 +612,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    else if(request) link(result,'#'+requests.get(request.id),'inquiryViewRequest').className='button primary';
    start.append(result);
   }
-  form(start,[field('p_name','name',{max:120,optional:true,value:String(profiles[0]?.display_name ?? '')}),field('p_origin','origin'),field('p_destination','destination'),field('p_description','description',{type:'textarea',max:4000})],labels.submit,async data=>{
+  if(inquiryUrl) link(start,inquiryUrl,'newInquiry').className='button primary';
+  else form(start,[field('p_name','name',{max:120,optional:true,value:String(profiles[0]?.display_name ?? '')}),field('p_origin','origin'),field('p_destination','destination'),field('p_description','description',{type:'textarea',max:4000})],labels.submit,async data=>{
    const args={p_name:read(data,'p_name'),p_origin:read(data,'p_origin'),p_destination:read(data,'p_destination'),p_description:read(data,'p_description')};
    const fingerprint=JSON.stringify(args);
    if(inquiryRequest?.fingerprint!==fingerprint) inquiryRequest={fingerprint,key:crypto.randomUUID()};
@@ -1490,6 +1504,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   previous.addEventListener('click',()=>switchPage(-1));
   nextPage.addEventListener('click',()=>switchPage(1));
   filter.after(records,pager);
+  const target=window.location.hash.slice(1);
+  if(isWorkspaceRecord(target) && target.startsWith('manager-inquiry-')) pendingManagerInquiry ||=target.slice(16);
+  if(isWorkspaceRecord(target) && target.startsWith('registration-')) {
+   const {data}=await client.rpc('manager_confirmed_registration',{p_id:target.slice(13)});
+   if(data?.id) {
+    const registration=section('journeyRegistration');
+    const record=el('dl');
+    record.id=target;
+    record.append(el('dt',labels.email),el('dd',String(data.email)),
+     el('dt',labels.journeyRegistration),el('dd',cell('created_at',data.confirmed_at)));
+    registration.append(record);
+   }
+  }
   if(pendingManagerInquiry) {
    const {data}=await client.from('transport_inquiries').select('reference').eq('id',pendingManagerInquiry).maybeSingle();
    pendingManagerInquiry='';
@@ -1497,6 +1524,33 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   await loadWork(managerQueue.kind,managerQueue.reference,marketplaceApproval?workResponse:undefined);
+  const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
+  if(!metrics.error && metrics.data) {
+   const panel=section('journeyMetrics');
+   overview.after(panel);
+   const results=el('dl');
+   results.className='dashboard-counts';
+   const number=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1});
+   const percent=new Intl.NumberFormat(document.documentElement.lang,{style:'percent',maximumFractionDigits:1});
+   const render=(data:Row)=>{
+    results.replaceChildren();
+    for(const [key,value] of [
+     ['journeySubmissions',number.format(Number(data.submitted))],
+     ['journeyToPublication',data.publish_hours==null?labels.journeyNoData:number.format(Number(data.publish_hours))+' h · '+data.published_sample+'/'+data.submitted],
+     ['journeyToOffer',data.offer_hours==null?labels.journeyNoData:number.format(Number(data.offer_hours))+' h · '+data.offer_sample+'/'+data.submitted],
+     ['journeyAcceptanceRate',data.accepted_share==null?labels.journeyNoData:percent.format(Number(data.accepted_share))]
+    ]) {
+     const item=el('div');
+     item.append(el('dt',labels[key]),el('dd',value));
+     results.append(item);
+    }
+   };
+   form(panel,[field('days','journeyPeriod',{value:'30',options:[7,30,90].map(days=>
+    [String(days),new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(days)])})],
+    labels.search,async data=>render(await rpc('manager_inquiry_metrics',{p_days:Number(read(data,'days'))}) as Row));
+   panel.append(results);
+   render(metrics.data as Row);
+  }
   async function loadWork(kind:string,reference:string,initial?:typeof workResponse) {
    const response=initial ?? await client.rpc(workRpc,{p_kind:kind,p_reference:reference.trim()});
    if(response.error) {
@@ -1505,16 +1559,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    Object.assign(managerQueue,{kind,reference});
    const data=Array.isArray(response.data) ? response.data as Row[] : [];
+   const publications=data.filter(row=>row.kind==='publishedWithoutOffers').map(row=>row.id);
+   const publicationTimes=publications.length ? await client.rpc('manager_publication_times',{p_inquiries:publications}) : null;
+   const published=new Map((Array.isArray(publicationTimes?.data) ? publicationTimes.data as Row[] : []).map(row=>[row.inquiry_id,row.published_at]));
    workResults.replaceChildren();
    cards(workResults,data.filter(row=>paymentsEnabled || row.kind!=='paymentIssues')
     .map(row=>{
      const publicationQueue=['awaitingPublication','publishedWithoutOffers'].includes(String(row.kind));
      const shortWait=Date.now()-Date.parse(String(row.submitted_at))<3600000;
      const wait=publicationQueue && shortWait ? labels.marketplaceUnderHour
-      : elapsedLabel(row.submitted_at,document.documentElement.lang,!publicationQueue) || '—';
-     return {...row,wait};
+      : elapsedLabel(row.submitted_at,document.documentElement.lang,true) || '—';
+     const publishedWait=row.kind==='publishedWithoutOffers'
+      ? elapsedLabel(published.get(row.id),document.documentElement.lang,true) || labels.journeyNoData : null;
+     const responsible=publicationQueue ? labels[row.kind==='awaitingPublication'?'manager':'carrier'] : null;
+     return {...row,wait,publishedWait,responsible};
     }),
-    row=>text(String(row.kind))+' · '+row.reference,[['updated_at','workUpdated'],['wait','workWaitingSince']],(parent,row)=>{
+    row=>text(String(row.kind))+' · '+row.reference,[['updated_at','workUpdated'],['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['responsible','journeyNextActor']],(parent,row)=>{
     const key=row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
     const open=el('button',labels[key]);
     open.type='button';
@@ -1548,6 +1608,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      finally {open.disabled=false;}
     });
     parent.append(open);
+    if(row.kind==='publishedWithoutOffers' && published.has(row.id)) {
+     const delivery=el('div');
+     const countText=(key:string,count:number)=>labels[key].replace('{count}',String(count));
+     form(parent,[],labels.journeyNudge,async()=>{
+      const count=Number(await rpc('manager_route_nudge',{p_inquiry:row.id,p_send:false}));
+      delivery.replaceChildren(el('p',countText('journeyNudgePreview',count)));
+      if(!count) return;
+      form(delivery,[field('confirm','journeyNudgeConfirm',{type:'checkbox'})],labels.journeyNudgeQueue,async()=>{
+       const queued=Number(await rpc('manager_route_nudge',{p_inquiry:row.id,p_send:true}));
+       const result=el('p',countText('journeyNudgeResult',queued));
+       result.setAttribute('role','status');
+       delivery.replaceChildren(result);
+      });
+     });
+     parent.append(delivery);
+    }
    });
   }
   async function display(term:string,status:string,pageNumber:number) {
@@ -2968,6 +3044,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(!userId && loginUrl) {
     const url=new URL(loginUrl,window.location.origin);
     url.searchParams.set('request',reference);
+    if(window.location.hash==='#request-offers') url.searchParams.set('section','offers');
     link(body,url.href,'login');
    }
    if(claimUrl) link(body,claimUrl+'?resend=1','claimResend');
@@ -2976,8 +3053,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(!request.role && request.load_id) {await requestDetails(String(request.load_id));return;}
   const panel=section('requestDetails');
   panel.classList.add('transport-workspace');
-  panel.append(el('p',labels.reference+' · '+request.reference),el('p',text(String(request.state))),
+  panel.append(el('p',labels.reference+' · '+(request.receipt_reference ?? request.reference)),el('p',text(String(request.state))),
    el('h3',[request.origin,request.destination].join(' → ')));
+  for(const [value,key] of [[request.agreed_schedule,'schedule'],[request.pickup_date,'requestPickupDate'],[request.delivery_date,'requestDeliveryDate']]) {
+   if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
+  }
   if(request.description) panel.append(el('p',String(request.description)));
   const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
   const actions=el('div');
@@ -3059,9 +3139,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  async function requestDetails(id:string,privateWorkspace=false) {
-  const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:{id:string;status:string}})|null;
+  const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:Row})|null;
   if(!load?.category) {if(!privateWorkspace) show(labels.loadUnavailable);return [];}
   const access=userId ? await rpc('marketplace_request_access',{p_load:id}) as Row|null : null;
+  if(!privateWorkspace && access?.order_id && recordUuid(access.reference)) {
+   await requestByReference(String(access.reference));
+   return [];
+  }
   const countries=new Intl.DisplayNames([document.documentElement.lang],{type:'region'});
   const renderPlace=(id:Row[string],city:Row[string],postal:Row[string],country:Row[string])=>
    [placeName(id ? String(id) : undefined) ?? city,postal,countries.of(String(country))].filter(Boolean).join(', ');
@@ -3071,6 +3155,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   detail.className='transport-card request-detail';
   const route=el('h2',pickup+' → '+delivery);
   detail.append(route,el('p',[text(String(load.category)),text(String(load.state)),load.test_data?labels.testListing:''].filter(Boolean).join(' · ')));
+  if(load.public_reference) detail.append(el('p',labels.reference+' · '+load.public_reference));
+  if(access?.owner) link(detail,'#request-offers','workOfferCompare').className='button primary';
+  else if(load.can_bid) link(detail,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
+  else if(load.my_bid) link(detail,'#offers','journeyYourOffer').className='button primary';
+  if(!userId && loginUrl) {
+   const destination=new URL(loginUrl,window.location.origin);
+   if(loadReference) destination.searchParams.set('request',loadReference);
+   else destination.searchParams.set('listing',id);
+   if(window.location.hash==='#request-offers') destination.searchParams.set('section','offers');
+   link(detail,destination.href,'login').className='button primary';
+  }
   if(load.description) detail.append(el('p',String(load.description)));
   const facts=el('dl');
   for(const [key,label] of [['length_cm','requestLength'],['width_cm','requestWidth'],['height_cm','requestHeight'],
@@ -3128,7 +3223,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(next.length<100) break;
     }
     const panel=section('marketplaceOffers');
-    if(privateWorkspace) {
+    {
      const heading=panel.querySelector('h2')!;
      heading.id='request-offers';
      heading.tabIndex=-1;
@@ -3145,7 +3240,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    bidForm(section('submitMarketplaceOffer'),id,true);
   } else if(load.my_bid) {
    const bid=section('offers');
-   bid.append(el('p',text(load.my_bid.status)));
+   bid.append(el('p',labels.journeyYourOffer+' · '+text(String(load.my_bid.status))));
+   if(load.my_bid.amount_minor && load.my_bid.currency) {
+    offerSummary(bid,load.my_bid);
+    offerTerms(bid,load.my_bid,false);
+   }
    if(load.my_bid.status==='sent' && load.state==='awaiting_carrier_offer') {
     action(bid,'withdrawBooking',[],async()=>{await rpc('withdraw_booking_offer',{p_bid:load.my_bid!.id});});
    }
@@ -3185,7 +3284,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
    questions.append(confirmation);
   }
-  if(!privateWorkspace && window.location.hash==='#questions') questions.scrollIntoView({block:'start'});
+  if(!privateWorkspace && ['#questions','#request-offers'].includes(window.location.hash))
+   document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:'start'});
   show('');
   return offers;
  }
@@ -3202,8 +3302,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   try {
    const availability=await client.rpc('v8_available');
    paymentsEnabled=!availability.error && availability.data===true;
-   if(loadReference) {await requestByReference(loadReference);return;}
-   if(loadId) {await requestDetails(loadId);return;}
+   if(loadReference) {await requestByReference(loadReference);restoreOfferPosition();return;}
+   if(loadId) {await requestDetails(loadId);restoreOfferPosition();return;}
    if(page==='findTransport') {
     carrierPlan=String(await rpc('my_carrier_plan',{}));
     await marketplaceBoard(await marketplaceRows('marketplace_active_listings','marketplace_loads_with_dates'));
@@ -3258,6 +3358,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    show(isWorkspaceRecord(target) && !document.getElementById(target)?labels.workMissing:'');
    focusChat();
    openQueueRecord?.();
+   restoreOfferPosition();
   } catch {
    show(labels.error);
   }

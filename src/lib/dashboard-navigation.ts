@@ -8,7 +8,7 @@ function replaceNavigation(body: HTMLElement) {
 }
 
 const groups: Record<string, string[]> = {
- overview: ['overview', 'managerWork', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
+ overview: ['overview', 'managerWork', 'journeyMetrics', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
  workMessages: ['chat', 'notifications'],

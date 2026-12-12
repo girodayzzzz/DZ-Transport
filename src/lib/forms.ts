@@ -28,6 +28,7 @@ function initialize(form:HTMLFormElement) {
  let meta = {};
  const endpoint = form.dataset.endpoint!;
  const siteKey=form.dataset.turnstile;
+ const authConfiguration=form.dataset.formAuth;
  const challenge=form.querySelector<HTMLElement>('[data-human-check]');
  let token='';
  let resetChallenge:(()=>void)|undefined;
@@ -157,7 +158,7 @@ function initialize(form:HTMLFormElement) {
   }
  }
 
- function valid(step:number) {
+ function valid(step:number,showErrors=true) {
   const entries=controls(steps[step]);
   const current=values();
   const dateIssue=step===3 ? scheduleError(current.pickupDate,current.deliveryDate,localDate(),current.flexible === true) : '';
@@ -171,7 +172,7 @@ function initialize(form:HTMLFormElement) {
    else if (input.name==='phone' && !phoneValid(String(current.phone))) message=strings.phone;
    else if (input.name==='running' && current.transportCategory==='nonRunning' && input.value==='yes') message=strings.nonRunning;
    else if (!input.validity.valid) message=strings.invalid;
-   setError(input,message);
+   if(showErrors) setError(input,message);
    if (message && !first) first=input;
   }
   return first;
@@ -295,7 +296,7 @@ function initialize(form:HTMLFormElement) {
   }
   form.addEventListener('change',updateOverview);
   updateOverview();
-  show(1);
+  show(valid(0,false) ? 0 : valid(1,false) ? 1 : 2);
  }
  if(kind==='partner') void startChallenge();
  form.addEventListener('change',refresh);
@@ -351,12 +352,19 @@ function initialize(form:HTMLFormElement) {
   const label=send.textContent;
   send.textContent=strings.sending;
   try {
-   const accepted=await submitReceipt(endpoint,outbound);
+   let accessToken:string|undefined;
+   if(authConfiguration && new URL(endpoint,location.origin).origin===location.origin) {
+    const {sharedAuth}=await import('./auth-session');
+    const {data,error}=await sharedAuth(JSON.parse(authConfiguration)).client.auth.getSession();
+    if(error) throw error;
+    if(data.session?.user.email_confirmed_at) accessToken=data.session.access_token;
+   }
+   const accepted=await submitReceipt(endpoint,outbound,fetch,24000,accessToken);
    if (!accepted) throw new Error('Rejected');
    finished=true;
    const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
    try {
-    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true,requestReference:accepted.requestReference}));
+    sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true,accountSubmission:accepted.accountSubmission===true,requestReference:accepted.requestReference}));
     location.assign(form.dataset.confirmation!);
    } catch {
     const confirmation=document.createElement('div');
@@ -369,7 +377,7 @@ function initialize(form:HTMLFormElement) {
      relation.textContent=strings.confirmationRoute+' · '+route;
      confirmation.append(relation);
     }
-    nextStep.textContent=kind==='partner' ? strings.partnerNext : strings.inquiryNext;
+    nextStep.textContent=kind==='partner' ? strings.partnerNext : accepted.accountSubmission ? strings.accountInquiryNext : strings.inquiryNext;
     const support=document.createElement('a');
     support.href=form.dataset.support!;
     support.textContent=strings.confirmationSupport;

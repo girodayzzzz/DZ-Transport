@@ -25,6 +25,23 @@ export const portalTitles = {
 };
 
 export const portalCopy = {
+ journeyMetrics:['Odzivnost na povpraševanja','Request response metrics','Kennzahlen zur Anfragebearbeitung'],
+ journeyPeriod:['Zadnje obdobje','Recent period','Letzter Zeitraum'],
+ journeySubmissions:['Oddana povpraševanja','Requests submitted','Eingegangene Anfragen'],
+ journeyToPublication:['Povprečni čas od oddaje do objave','Average time from submission to publication','Ø Zeit von Eingang bis Veröffentlichung'],
+ journeyToOffer:['Povprečni čas od oddaje do prve ponudbe','Average time from submission to first offer','Ø Zeit von Eingang bis zum ersten Angebot'],
+ journeyAcceptanceRate:['Delež s sprejeto ponudbo','Share with an accepted offer','Anteil mit angenommenem Angebot'],
+ journeyNoData:['Ni meritev','No measurements','Keine Messdaten'],
+ journeySincePublication:['Od objave','Since publication','Seit Veröffentlichung'],
+ journeyNextActor:['Naslednji je na vrsti','Next action by','Nächster Schritt durch'],
+ journeyNudge:['Obvesti primerne prevoznike','Notify matching carriers','Passende Transportunternehmen benachrichtigen'],
+ journeyNudgePreview:['Predvideno število prejemnikov je {count}.','Estimated recipients · {count}.','Voraussichtliche Empfängerzahl · {count}.'],
+ journeyNudgeConfirm:['Potrjujem pošiljanje obvestil','I confirm sending the notifications','Ich bestätige den Versand der Benachrichtigungen'],
+ journeyNudgeQueue:['Uvrsti v čakalno vrsto','Queue notifications','Benachrichtigungen einreihen'],
+ journeyNudgeResult:['V čakalno vrsto je uvrščenih {count} obvestil.','{count} notifications queued.','{count} Benachrichtigungen eingereiht.'],
+ journeyRegistration:['Potrjena registracija','Confirmed registration','Bestätigte Registrierung'],
+ journeyYourOffer:['Vaša ponudba','Your offer','Ihr Angebot'],
+
  workCustomerNext:['Na potezi: stranka','Next: customer','Als Nächstes: Kunde'],
  workCarrierNext:['Na potezi: prevoznik','Next: carrier','Als Nächstes: Transportunternehmen'],
  workManagerNext:['Na potezi: administrator','Next: administrator','Als Nächstes: Administration'],

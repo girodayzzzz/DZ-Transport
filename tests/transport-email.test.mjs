@@ -40,6 +40,7 @@ for(const accepted of [true,false]) test('email dispatch uses the queue lease an
    claimed=true;
    return Response.json([{id:'job',lease_id:'lease',event:'message',email:'fixture@example.invalid',portal:'carrier'}]);
   }
+  if(url.endsWith('/claim_transport_journey_email')) return Response.json([]);
   if(url.endsWith('/portal_email_target')) return Response.json('chat-77100000-0000-0000-0000-000000000002');
   if(url==='https://api.resend.com/emails') return Response.json({}, {status:accepted?200:503});
   return Response.json(null);
@@ -61,6 +62,7 @@ test('optional route digests reuse the email dispatch and lease',async t=>{
   const body=JSON.parse(options.body);
   calls.push({url,headers:options.headers,body});
   if(url.endsWith('/claim_transport_email')) return Response.json([]);
+  if(url.endsWith('/claim_transport_journey_email')) return Response.json([]);
   if(url.endsWith('/claim_carrier_route_digest')) {
    if(claimed) return Response.json([]);
    claimed=true;
@@ -77,4 +79,44 @@ test('optional route digests reuse the email dispatch and lease',async t=>{
  assert.match(mail.body.text,/\/najdi-prevoz\/#saved-route$/);
  assert.deepEqual(calls.find(call=>call.url.endsWith('/finish_carrier_route_digest')).body,
   {p_id:'route-job',p_lease:'route-lease',p_sent:true});
+});
+
+test('lifecycle mails use localized record links and reuse provider keys on retry',async t=>{
+ const reference='27100000-0000-0000-0000-000000000001';
+ const jobs=[
+  {id:'new',event:'inquiry_received',inquiry_id:reference,language:'sl'},
+  {id:'registration',event:'registration_confirmed',registration_id:reference,language:'en'},
+  {id:'first',event:'first_marketplace_offer',reference,language:'de'},
+  {id:'matching',event:'route_nudge',load_id:reference,language:'sl'}
+ ];
+ const mail=[];
+ const finished=[];
+ let fail=true;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(url.endsWith('/claim_transport_email')) return Response.json([]);
+  if(url.endsWith('/claim_transport_journey_email')) return Response.json(jobs.length?[{
+   ...jobs[0],email:'fixture@example.invalid',lease_id:fail?'first-lease':'retry-lease'
+  }]:[]);
+  if(url.endsWith('/finish_transport_email')) {
+   const result=JSON.parse(options.body);
+   finished.push(result);
+   if(result.p_sent) jobs.shift();
+   return Response.json(null);
+  }
+  assert.equal(url,'https://api.resend.com/emails');
+  mail.push({key:options.headers['Idempotency-Key'],text:JSON.parse(options.body).text});
+  return Response.json({}, {status:fail?503:200});
+ });
+ assert.equal((await onRequestPost({request:request(),env})).status,503);
+ fail=false;
+ assert.equal((await onRequestPost({request:request(),env})).status,204);
+ assert.equal(mail[0].key,mail[1].key);
+ assert.match(mail[1].text,new RegExp('/upravljanje/#manager-inquiry-'+reference+'$'));
+ assert.match(mail[2].text,new RegExp('/en/transport-manager/#registration-'+reference+'$'));
+ assert.match(mail[3].text,new RegExp('/de/fracht/\\?ref='+reference+'#request-offers$'));
+ assert.match(mail[4].text,new RegExp('/tovor/\\?id='+reference+'$'));
+ assert.deepEqual(finished.slice(0,2),[
+  {p_id:'new',p_lease:'first-lease',p_sent:false},
+  {p_id:'new',p_lease:'retry-lease',p_sent:true}
+ ]);
 });

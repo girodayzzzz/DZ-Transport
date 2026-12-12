@@ -82,10 +82,11 @@ set local role service_role;
 do $$
 declare work record;
 begin
- select * into strict work from public.claim_transport_email();
- if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'offer'
-  or work.portal is distinct from 'customer' or public.portal_email_target(work.id,work.lease_id) not like 'request-%'
+ select * into strict work from public.claim_transport_journey_email() where event='first_marketplace_offer';
+ if work.email is distinct from 'owner@example.invalid' or work.event is distinct from 'first_marketplace_offer'
+  or work.load_id is null or work.reference is null
  then raise exception 'Incorrect offer email recipient or destination'; end if;
+ perform public.finish_transport_email(work.id,gen_random_uuid(),true);
  if public.portal_email_target(work.id,gen_random_uuid()) is not null then raise exception 'Stale email lease has a destination'; end if;
  perform public.finish_transport_email(work.id,work.lease_id,true);
  if has_function_privilege('authenticated','public.claim_transport_email()','execute') then

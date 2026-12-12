@@ -184,3 +184,38 @@ test('a guest receipt survives provider failure and email is independent of the 
  await onRequest(context({DZ_TRANSPORT_EMAIL_ENABLED:'false'}));
  assert.equal(background.length,1);
 });
+
+test('structured intake attaches a confirmed account from authorization, never from the form',async t=>{
+ const origin='https://transport.example';
+ const env={DZ_SITE_MODE:'pilot',DZ_GUEST_INTAKE:'true',DZ_SITE_ORIGIN:origin,TURNSTILE_SECRET:'fixture',
+  DZ_IP_HASH_KEY:'x'.repeat(32),SUPABASE_URL:'https://test-ref.supabase.co',SUPABASE_SECRET_KEY:'service',
+  SUPABASE_PUBLISHABLE_KEY:'public'};
+ const account='27000000-0000-0000-0000-000000000001';
+ let confirmed=false;
+ let saved=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(url.includes('siteverify')) return Response.json({success:true,hostname:new URL(origin).hostname,action:'guest-inquiry'});
+  if(url.endsWith('/auth/v1/user')) {
+   assert.deepEqual(options.headers,{apikey:'public',Authorization:'Bearer confirmed.fixture'});
+   return Response.json({id:account,email_confirmed_at:confirmed?'2026-11-26T12:00:00Z':null});
+  }
+  assert.match(url,/\/ingest_account_inquiry$/);
+  assert.equal(options.headers.apikey,'service');
+  const args=JSON.parse(options.body);
+  assert.equal(args.p_customer,account);
+  assert.equal(args.p_payload.customer_id,undefined);
+  saved++;
+  return Response.json('12345678-1234-1234-1234-123456789abc');
+ });
+ const request=()=>new Request(origin+'/api/inquiry',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',
+  'CF-Connecting-IP':'192.0.2.12',Authorization:'Bearer confirmed.fixture'},
+  body:JSON.stringify({...fixture(),turnstileToken:'fixture',customer_id:'27000000-0000-0000-0000-000000000002'})});
+ assert.equal((await onRequest({request:request(),env})).status,401);
+ assert.equal(saved,0);
+ confirmed=true;
+ const response=await onRequest({request:request(),env});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,reference:'DZT-20261126-ABC123',
+  requestReference:'12345678-1234-1234-1234-123456789abc',accountSubmission:true});
+ assert.equal(saved,1);
+});

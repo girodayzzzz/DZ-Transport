@@ -26,7 +26,7 @@ const sections=editorial[page as keyof typeof editorial] || [];
 const portalEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true';
 const requestPageEnabled=portalEnabled && import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true';
 const claimEnabled=portalEnabled && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true';
-const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','partnerNext','confirmationRoute'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
+const confirmation=Object.fromEntries(['received','partnerReceived','reference','referenceNote','inquiryNext','accountInquiryNext','partnerNext','confirmationRoute'].map(key=>[key,t(lang,copy[key as keyof typeof copy])]));
 ---
 <Layout {lang} {page}>
  {page==='home' ? <Home {lang}/> : <>
@@ -166,13 +166,13 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     const copy=JSON.parse(panel.dataset.confirmationCopy!);
     panel.querySelector('h2')!.textContent=entry.kind==='partner'?copy.partnerReceived:copy.received;
     panel.querySelector('[data-reference]')!.textContent=copy.reference+' · '+entry.reference;
-    panel.querySelector('[data-next-step]')!.textContent=entry.kind==='partner' ? copy.partnerNext : copy.inquiryNext;
+    panel.querySelector('[data-next-step]')!.textContent=entry.kind==='partner' ? copy.partnerNext : entry.accountSubmission ? copy.accountInquiryNext : copy.inquiryNext;
     const route=panel.querySelector<HTMLElement>('[data-confirmed-route]')!;
     if(entry.route) {
      route.textContent=copy.confirmationRoute+' · '+entry.route;
      route.hidden=false;
     }
-    if(entry.kind==='inquiry') for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
+    if(entry.kind==='inquiry' && !entry.accountSubmission) for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
     const request=panel.querySelector<HTMLAnchorElement>('[data-request-page]');
     if(request && entry.kind==='inquiry') {
      request.href=requestPageHref(request.href,entry.requestReference ?? entry.reference);
