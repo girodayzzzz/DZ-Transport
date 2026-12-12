@@ -650,7 +650,7 @@ for(const lang of ['sl','en','de']) test('V7 mobile portal flows · '+lang,async
  await expect(page.locator('#assignments .transport-card').getByText(copy.scheduled,{exact:false})).toBeVisible();
  await expect(page.locator('#assignments').getByText(orderId,{exact:true})).toHaveCount(0);
  await expect(page.locator('.mobile-quote')).toHaveCount(0);
- await expect(page.getByRole('heading',{name:copy.fees,exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:paymentCopy(['sl','en','de'].indexOf(lang)).carrierFees,exact:true})).toBeVisible();
  await expect(page.locator('#fees article').getByText(copy.feeAmount,{exact:false})).toBeVisible();
  await expect(page.locator('#fees').getByText('7 %',{exact:false})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -1811,7 +1811,8 @@ test('workspace account menu switches between approved roles with the keyboard',
  await expect(nav.getByRole('link',{name:dictionary.findTransport,exact:true})).toBeVisible();
  const more=nav.locator('summary');
  await more.press('Enter');
- await expect(nav.getByRole('link',{name:dictionary.workFinances,exact:true})).toBeVisible();
+ await expect(nav.getByRole('link',{name:dictionary.carrierFinance,exact:true})).toBeVisible();
+ await expect(nav.locator('details').getByRole('link',{name:dictionary.workAll,exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(more).toBeFocused();
  await expect(nav.locator('details')).not.toHaveAttribute('open','');
