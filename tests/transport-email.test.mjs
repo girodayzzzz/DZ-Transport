@@ -53,3 +53,28 @@ for(const accepted of [true,false]) test('email dispatch uses the queue lease an
  assert.match(mail.body.text,/#chat-77100000-0000-0000-0000-000000000002$/);
  assert.deepEqual(calls.find(call=>call.url.endsWith('/finish_transport_email')).body,{p_id:'job',p_lease:'lease',p_sent:accepted});
 });
+
+test('optional route digests reuse the email dispatch and lease',async t=>{
+ let claimed=false;
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const body=JSON.parse(options.body);
+  calls.push({url,headers:options.headers,body});
+  if(url.endsWith('/claim_transport_email')) return Response.json([]);
+  if(url.endsWith('/claim_carrier_route_digest')) {
+   if(claimed) return Response.json([]);
+   claimed=true;
+   return Response.json([{id:'route-job',lease_id:'route-lease',email:'fixture@example.invalid',
+    origin_country:'SI',destination_country:'DE'}]);
+  }
+  return Response.json({});
+ });
+ const response=await onRequestPost({request:request(),env:{...env,DZ_ROUTE_DIGEST_ENABLED:'true'}});
+ assert.equal(response.status,204);
+ const mail=calls.find(call=>call.url==='https://api.resend.com/emails');
+ assert.equal(mail.headers['Idempotency-Key'],'dz-route/route-job');
+ assert.match(mail.body.subject,/SI → DE$/);
+ assert.match(mail.body.text,/\/najdi-prevoz\/#saved-route$/);
+ assert.deepEqual(calls.find(call=>call.url.endsWith('/finish_carrier_route_digest')).body,
+  {p_id:'route-job',p_lease:'route-lease',p_sent:true});
+});

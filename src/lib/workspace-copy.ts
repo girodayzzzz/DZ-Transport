@@ -27,7 +27,7 @@ export const workspaceCopy={
  applications:['Prijave prevoznikov','Carrier applications','Bewerbungen von Transportunternehmen'],
  paymentIssues:['Plačilne težave','Payment issues','Zahlungsprobleme'],
  workUpdated:['Zadnja sprememba','Last updated','Zuletzt geändert'],
- workWaitingSince:['Čaka od zadnje spremembe','Time since last update','Zeit seit letzter Änderung'],
+ workWaitingSince:['Čas od oddaje','Time since submission','Zeit seit Einreichung'],
  workPayoutPaid:['Izplačano (prikazana izplačila)','Paid out (shown payouts)','Ausgezahlt (angezeigte Auszahlungen)'],
  workPayoutPending:['Izplačila v obdelavi (prikazana)','Payouts in progress (shown payouts)','Auszahlungen in Bearbeitung (angezeigt)'],
  workActiveTrips:['Aktivni prevozi','Active transports','Aktive Transporte'],

@@ -20,6 +20,21 @@ async function authorized(header,token) {
  return difference===0;
 }
 
+async function dispatchRouteDigests(env) {
+ let failed=false;
+ for(let index=0;index<10;index++) {
+  const [job]=await rpc({env},'claim_carrier_route_digest');
+  if(!job) break;
+  const route=job.origin_country+' → '+job.destination_country;
+  const sent=await sendTransportEmail(env,{to:job.email,subject:'DZ Transport · '+route,
+   text:'Na shranjeni relaciji je na voljo nov tovor.\nNew loads match your saved search.\nNeue Frachten passen zu Ihrer gespeicherten Suche.\n\n'+origin+'/najdi-prevoz/#saved-route',
+   key:'dz-route/'+job.id}).catch(()=>false);
+  await rpc({env},'finish_carrier_route_digest',{p_id:job.id,p_lease:job.lease_id,p_sent:sent});
+  failed||=!sent;
+ }
+ return failed;
+}
+
 export async function onRequestPost({request,env}) {
  const headers={'Cache-Control':'no-store'};
  const result=status=>new Response(null,{status,headers});
@@ -59,6 +74,7 @@ export async function onRequestPost({request,env}) {
    failed||=!sent;
    if(!sent) break;
   }
+  if(env.DZ_ROUTE_DIGEST_ENABLED==='true') failed=(await dispatchRouteDigests(env)) || failed;
  } catch {
   return result(503);
  }

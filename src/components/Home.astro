@@ -6,6 +6,7 @@ import {interactive} from '../lib/site-config.mjs';
 import {transport,location} from '../lib/form-schema.mjs';
 import Field from './Field.astro';
 import Cards from './Cards.astro';
+import TransportCases from './TransportCases.astro';
 const {lang} = Astro.props;
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const finder=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
@@ -52,6 +53,7 @@ const quoteSteps=[
  <div class="market-grid"><article><h3>{t(lang,['Domači prevozi','Domestic transport','Inlandstransporte'])}</h3><p>{t(lang,['Za prevoz po Sloveniji navedite kraj prevzema in dostave ter dostop za nakladanje.','For shipments within Slovenia, include pickup and delivery towns and loading access.','Für Transporte innerhalb Sloweniens nennen Sie Abhol- und Zielort sowie den Ladezugang.'])}</p></article><article><h3>{t(lang,['Mednarodni prevozi','International transport','Internationale Transporte'])}</h3><p>{t(lang,['Za prevoz čez mejo navedite obe državi, rok dostave in morebitne zahteve za predajo.','For cross-border shipments, give both countries, the delivery window and any handover requirements.','Bei grenzüberschreitenden Sendungen nennen Sie beide Länder, das Lieferzeitfenster und die Übergabeanforderungen.'])}</p></article></div>
  <Cards {lang}/>
 </section>
+<TransportCases {lang} {quote}/>
 <section class="coverage">
  <div class="wrap split">
   <div><p class="eyebrow"><span></span>{t(lang,['OBMOČJE PREVOZOV','TRANSPORT COVERAGE','TRANSPORTGEBIET'])}</p><h2>{t(lang,['Iz Slovenije po Evropi','From Slovenia across Europe','Von Slowenien durch Europa'])}</h2><p>{t(lang,coverage)}</p><ul class="corridor-links">{Object.entries(corridors).map(([key,route])=><li><a href={url(lang,key as keyof typeof corridors)}>{t(lang,route.title)}</a></li>)}</ul><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div>

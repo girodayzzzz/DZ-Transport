@@ -275,6 +275,28 @@ function initialize(form:HTMLFormElement) {
  }
 
  refresh();
+ if(kind==='inquiry' && query.has('quick') && values().transportCategory) {
+  const overview=document.createElement('aside');
+  overview.className='notice';
+  const route=document.createElement('p');
+  const edit=document.createElement('button');
+  edit.type='button';
+  edit.className='text-button';
+  edit.textContent=strings.edit+' · '+markers[0].textContent;
+  edit.addEventListener('click',()=>show(0));
+  overview.append(route,edit);
+  steps[1].prepend(overview);
+  function updateOverview() {
+   const current=values();
+   const category=(form.elements.namedItem('transportCategory') as HTMLSelectElement).selectedOptions[0]?.textContent;
+   const locationLabel=(prefix:string)=>String(current[prefix+'City'] || current[prefix+'Postal'] ||
+    (form.elements.namedItem(prefix+'Country') as HTMLSelectElement).selectedOptions[0]?.textContent || '');
+   route.textContent=[category,[locationLabel('pickup'),locationLabel('delivery')].join(' → ')].filter(Boolean).join(' · ');
+  }
+  form.addEventListener('change',updateOverview);
+  updateOverview();
+  show(1);
+ }
  if(kind==='partner') void startChallenge();
  form.addEventListener('change',refresh);
  form.addEventListener('input',event=>{

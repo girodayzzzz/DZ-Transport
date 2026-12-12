@@ -245,6 +245,11 @@ begin
  then raise exception 'Administrator can see private messages or their notifications'; end if;
  if not exists(select from public.portal_admin_work('paymentIssues') where id='15300000-0000-0000-0000-000000000001')
  then raise exception 'Failed Stripe payment absent from the administrative queue'; end if;
+ if not exists(select from public.portal_admin_work('paymentIssues') w
+  join public.transport_payments p on p.id=w.id
+  join public.transport_inquiries i on i.id=p.inquiry_id
+  where w.id='15300000-0000-0000-0000-000000000001' and w.submitted_at=i.created_at)
+ then raise exception 'Queue age must use the inquiry submission time'; end if;
  if (select count(*) from public.notifications where event='portal_payment' and target_state='payment_failed'
    and payment_id='15300000-0000-0000-0000-000000000001')<>1
  then raise exception 'Wrong number of failed payment notices: %',(select count(*) from public.notifications where event='portal_payment' and target_state='payment_failed'

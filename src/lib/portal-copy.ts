@@ -25,6 +25,21 @@ export const portalTitles = {
 };
 
 export const portalCopy = {
+ workCustomerNext:['Na potezi: stranka','Next: customer','Als Nächstes: Kunde'],
+ workCarrierNext:['Na potezi: prevoznik','Next: carrier','Als Nächstes: Transportunternehmen'],
+ workManagerNext:['Na potezi: administrator','Next: administrator','Als Nächstes: Administration'],
+ workWaitingForOffer:['Čaka na prvo ponudbo','Waiting for the first quote','Wartet auf das erste Angebot'],
+ workOfferExpiring:['Ponudba se izteka','Quote expires soon','Angebot läuft bald ab'],
+ workOfferCount:['Število veljavnih ponudb','Valid quotes','Gültige Angebote'],
+ workOfferCompare:['Primerjaj ponudbe','Compare quotes','Angebote vergleichen'],
+ workViewProgress:['Poglej potek prevoza','View transport progress','Transportverlauf ansehen'],
+ workManageAssignment:['Odpri dodelitev','Open assignment','Zuweisung öffnen'],
+ workOwnRecord:['Odpri v portalu','Open in your portal','Im Portal öffnen'],
+ routeAlert:['E-poštni povzetek za to iskanje','Email digest for this search','E-Mail-Übersicht für diese Suche'],
+ routeAlertHelp:['Ob novih ujemanjih prejmete največ eno e-pošto na dan. Povzetek lahko izklopite tukaj.','Get up to one email per day when new loads match. You can turn it off here.','Bei neuen Treffern erhalten Sie höchstens eine E-Mail pro Tag. Hier können Sie sie abbestellen.'],
+ routeAlertRegion:['Za e-poštni povzetek izberite državi prevzema in dostave. Pri iskanju po radiju uporabite prepoznan kraj.','Choose pickup and delivery countries for email alerts. Use a recognised place for a radius filter.','Wählen Sie Abhol- und Zielland. Für die Umkreissuche ist ein bekannter Ort erforderlich.'],
+ routeAlertSaved:['Iskanje in nastavitev obvestil sta shranjena.','Search and alert preference saved.','Suche und Benachrichtigungseinstellung gespeichert.'],
+
  ...workspaceCopy,
  ...operatorCopy,
  profileSignupNotice:['Po potrditvi e-pošte bo vaš javni profil prikazal samodejno ustvarjeno prikazno ime. Ime in vidnost lahko uredite v nastavitvah računa.','After email verification, your public profile will show an automatically generated display name. You can edit the name and visibility in your account settings.','Nach Bestätigung Ihrer E-Mail-Adresse zeigt Ihr öffentliches Profil einen automatisch vergebenen Anzeigenamen. Name und Sichtbarkeit lassen sich in den Kontoeinstellungen ändern.'],

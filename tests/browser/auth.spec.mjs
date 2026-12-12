@@ -138,10 +138,11 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return respond(approved ? {id:'approved-role'} : null);
   }
   if(canonicalRequest && url.pathname.endsWith('/transport_request_page')) {
-   const authenticated=request.headers()['authorization']==='Bearer fixture-access-token';
+   const authenticated=request.headers()['authorization']==='Bearer '+token;
    return respond(authenticated && data.p_reference===loadId ? {
     id:orderId,reference:loadId,state:'under_review',role:'customer',
-    origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details'
+    origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details',
+    ...(canonicalRequest==='chat'?{id:loadId,order_id:orderId,chat_id:chatId,state:'scheduled'}:{})
    } : null);
   }
   if(operatorFixture && url.pathname.includes('/rpc/operator_')) {
@@ -190,7 +191,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
      origin:'Murska Sobota',destination:'Maribor',schedule:'Monday 10:00',conditions:'Vehicle rolls and steers',valid_until:'2026-12-31'} : null,
-    booking_order_cases:booking?[{order_id:orderId,inquiry_id:loadId,reference:loadReference,
+    booking_order_cases:booking?[{order_id:orderId,inquiry_id:loadId,reference:canonicalRequest==='chat'?loadId:loadReference,
      origin:'Murska Sobota',destination:'Maribor',status:deliveryRole==='carrier'||deliveredPayment?'delivered':deliveryRole?'completed':'scheduled',
      party:deliveryRole || 'customer',cases:cancellation?[cancellation]:[]}]:[],
     v8_customer_bids:[{id:loadId,inquiry_id:loadReference,amount_minor:50000,currency:'EUR',vat_treatment:'Fixture',
@@ -201,7 +202,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     payment_activity:[{payment_id:orderId,event:'checkout_pending',created_at:'2026-11-26T12:00:00Z'}],
     manager_counts:workspaceFixture?[{new_inquiries:1,pending_partners:1,open_offers:1,active_transports:1,completed_transports:0}]:[],
     manager_financials:[],
-    portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:'2026-11-26T12:00:00Z',status:'under_review'}]:[],
+    portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:new Date().toISOString(),submitted_at:new Date(Date.now()-2.5*86400000).toISOString(),status:'under_review'}]:[],
     portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
     transport_inquiries:[{id:loadId,reference:loadReference,origin:'SI',destination:'DE',status:'scheduled'}],
@@ -220,6 +221,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      fee_minor:7000,currency:'EUR',created_at:'2026-11-26T12:00:00Z',voided_at:'2026-11-26T13:00:00Z'}]
    };
    const key=url.pathname.split('/').at(-1);
+   if(key==='transport_conversations' && canonicalRequest==='chat' && url.searchParams.has('id'))
+    return respond(fixtures.transport_conversations);
    if(key==='transport_inquiries' && url.searchParams.has('id') && manager && workspaceFixture) return respond(fixtures.transport_inquiries[0]);
    if(longChat && key==='transport_messages') {
     const filter=url.searchParams.get('or') ?? '';
@@ -1399,6 +1402,7 @@ test('admin queue keeps its search when a record is opened and closed',async({pa
  await search.click();
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/portal_admin_work')).at(-1)?.data.p_reference).toBe(loadReference);
  await expect(search).toBeEnabled();
+ await expect(queue.getByText('2 Tage',{exact:true})).toBeVisible();
  const action=queue.getByRole('button',{name:copy.workReviewInquiry});
  await action.focus();
  await page.keyboard.press('Enter');
@@ -1467,7 +1471,7 @@ for(const [lang,device] of [['sl','desktop'],['en','desktop'],['de','mobile']]) 
 
   const nav=page.getByRole('navigation',{name:dictionary.operator,exact:true});
   await nav.getByRole('link',{name:dictionary.opContacts,exact:true}).click();
-  await expect(page.getByText('Synthetic lead')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Synthetic lead',exact:true})).toBeVisible();
   await page.getByRole('button',{name:dictionary.opInvite,exact:true}).click();
   await expect(page.getByText(dictionary.opInviteSent)).toBeVisible();
 
@@ -1525,4 +1529,25 @@ test('unpublished request reference survives sign-in and keeps the private detai
  await expect(page.getByRole('link',{name:dictionary.customer,exact:true}).last()).toHaveAttribute('href',new RegExp('#request-'+orderId+'$'));
  expect(calls.filter(call=>call.path.endsWith('/transport_request_page')).map(call=>call.data.p_reference)).toEqual([loadId,loadId]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+
+test('a transport request opens and sends messages in its own conversation',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,workspaceFixture:true,booking:true,canonicalRequest:'chat'});
+ await page.setViewportSize({width:320,height:780});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await showDashboard(page,'notifications');
+ await page.locator('#notifications').getByRole('link',{name:loadReference}).click();
+ await expect(page).toHaveURL(origin+links.load+'?ref='+loadId+'#chat-'+chatId);
+ const chat=page.locator('#chat');
+ await expect(chat.getByRole('dialog')).toBeVisible();
+ await expect(chat.getByRole('log')).toContainText('Synthetic private message');
+ await chat.getByLabel(labels.message,{exact:true}).fill('Message on the request');
+ await chat.getByRole('button',{name:labels.sendMessage,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/send_transport_message'))?.data)
+  .toMatchObject({p_conversation:chatId,p_body:'Message on the request'});
 });

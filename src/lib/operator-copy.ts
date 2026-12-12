@@ -4,6 +4,7 @@ export const operatorCopy={
  opInvitations:['Povabila','Invitations','Einladungen'],
  opSupport:['Podpora uporabnikom','Account support','Kontobetreuung'],
  opCommission:['Partnerske provizije','Affiliate commissions','Partnerprovisionen'],
+ opOverdue:['Zamujen stik','Overdue follow-up','Überfälliger Kontakt'],
  opToday:['Stiki do danes','Follow-ups due','Fällige Kontakte'],
  opUnfinished:['Čakajo na potrditev e-pošte','Awaiting email confirmation','E-Mail-Bestätigung ausstehend'],
  opOpen:['Odprti pogovori','Open support conversations','Offene Supportgespräche'],

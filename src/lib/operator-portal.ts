@@ -315,6 +315,7 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
  const contactStage:Record<string,string>={lead:'opLead',invited:'opInvited',awaiting_confirmation:'opUnfinished',registered:'opRegistered'};
  function contactRow(contact:Contact) {
   const card=listItem(directory,contact.name);
+  card.id='operator-contact-'+contact.id;
   const account=workspace.accounts.find(account=>account.account_id===contact.account_id);
   facts(card,[
    ['email',contact.email],['opKind',label(contact.kind==='carrier'?'opCarrier':'opCustomer')],
@@ -413,10 +414,33 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
   anchor.append(el('strong',String(metric)),el('span',label(key)));
   indicators.append(anchor);
  }
+ const followUps=el('ul');
+ overview.append(followUps);
  async function renderOverview() {
-  const [{totals:counts},money]=await Promise.all([rpc<Workspace>('operator_workspace'),commissions(dateMonth())]);
+  const [{totals:counts,contacts:followUpContacts},money]=await Promise.all([rpc<Workspace>('operator_workspace'),commissions(dateMonth())]);
   indicators.replaceChildren();
   indicator('opToday','opContacts',counts.due);
+  followUps.replaceChildren();
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
+  for(const entry of followUpContacts.filter(contact=>contact.next_contact && contact.next_contact<=today)
+   .sort((a,b)=>String(a.next_contact).localeCompare(String(b.next_contact))).slice(0,5)) {
+   const item=el('li');
+   const target=el('a',entry.name);
+   target.href='#operator-contact-'+entry.id;
+   target.addEventListener('click',event=>{
+    event.preventDefault();
+    void (async()=>{
+     if(!document.getElementById(target.hash.slice(1))) {
+      contactForm.reset();
+      await loadDirectory();
+     }
+     location.hash=target.hash;
+     document.getElementById(target.hash.slice(1))?.scrollIntoView({block:'start'});
+    })().catch(()=>show(labels.error));
+   });
+   item.append(target,' · '+label(entry.next_contact === today?'opNextContact':'opOverdue')+' · '+entry.next_contact);
+   followUps.append(item);
+  }
   indicator('opUnfinished','opContacts',counts.unverified);
   indicator('opOpen','opSupport',counts.open);
   indicator('workUnread','opSupport',counts.unread);
