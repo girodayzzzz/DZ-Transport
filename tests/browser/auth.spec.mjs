@@ -765,6 +765,7 @@ test('confirmation works in a new browser context and invalid links offer generi
   const {calls,open}=await setup(other);
   await open('verify','#token_hash=fixture-email&type=email');
   await expect(other).toHaveURL(origin+links.customer);
+  await other.locator('#overview').getByRole('link',{name:labels.newInquiry,exact:true}).click();
   await expect(other.getByText(labels.inquiryAvailable)).toBeVisible();
   await showDashboard(other,'offers');
   await expect(other.getByText(labels.paymentsUnavailable)).toBeVisible();
