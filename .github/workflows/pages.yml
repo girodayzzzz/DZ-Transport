@@ -33,6 +33,7 @@ jobs:
       - run: npm run test:browser
       - name: Capture the portal previews
         env:
+          PORTAL_BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_PATH: /
           CF_PAGES: '1'
           CF_PAGES_BRANCH: codex/portal-fixture
@@ -54,6 +55,14 @@ jobs:
           PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
         run: |
           export DZ_PILOT_TEST_DIR="$RUNNER_TEMP/portal-fixture"
+          if [ -n "$PORTAL_BASELINE_SHA" ]; then
+            git fetch --depth=1 origin "$PORTAL_BASELINE_SHA"
+            baseline="$RUNNER_TEMP/portal-baseline-src"
+            git worktree add --detach "$baseline" FETCH_HEAD
+            ln -s "$PWD/node_modules" "$baseline/node_modules"
+            export DZ_ACCOUNT_BASELINE="$baseline/.astro/rendered"
+            (cd "$baseline" && npm run build -- --outDir "$DZ_ACCOUNT_BASELINE")
+          fi
           npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
           npm run test:browser -- --grep 'workspace screenshot' --output="$RUNNER_TEMP/portal-screenshots"
           npm run test:browser -- --grep 'pilot build submits structured forms' --output="$RUNNER_TEMP/intake-tests"
@@ -158,6 +167,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/marketplace-publication.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-journey.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/customer-directory.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/workspace-directories.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh

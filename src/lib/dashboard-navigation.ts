@@ -46,14 +46,17 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   groups.workTransports=['orders','history','bookingCases'];
   delete groups.bookingCases;
  }
- if(page==='manager') groups.customerDirectory=['customerDirectory'];
+ if(page==='manager') {
+  groups.customerDirectory=['customerDirectory'];
+  groups.userDirectory=['userDirectory'];
+ }
  if(body.querySelector('[data-legacy-notices]')) {
   groups.workMessages=['chat','notifications'];
   delete groups.notificationHistory;
  }
  const sections=Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available=Object.entries(groups).filter(([,ids])=>sections.some(section=>ids.includes(section.id)));
- const primary=page==='manager' ? ['overview','customerDirectory','workTransports','workPartners','bookingCases','workFinances','operator']
+ const primary=page==='manager' ? ['overview','customerDirectory','userDirectory','workTransports','workPartners','bookingCases','workFinances','operator']
   : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages','workPartners','workFinances']
   : ['overview','myContactProfile','myInquiries','workOffers','workTransports','workMessages'];
  const titles:Record<string,string>=page==='manager'

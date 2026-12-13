@@ -35,14 +35,14 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
  paths.home=base+'/'+(lang==='sl'?'':lang+'/');
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
- let profile=null;
+ let profile=profileFixture;
  let requestedDeal=false;
  let published=false;
  let confirmed=false;
@@ -100,12 +100,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
   if(asset) {
    const mime={svg:'image/svg+xml',webp:'image/webp',png:'image/png',jpg:'image/jpeg'};
-   const body=await readFile((pilotBuild || 'dist')+'/'+relative);
+   const body=await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative);
    return route.fulfill({body,contentType:mime[asset[1]]});
   }
   const html=!relative || relative.endsWith('/');
   if(relative && !/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]*\/)$/.test(relative)) return route.fulfill({status:404});
-  const file=await readFile((pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
+  const file=await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
   if(pilotBuild && html) return route.fulfill({body:file,contentType:'text/html'});
   if(html) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
@@ -138,6 +138,24 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
   if(carrierApplication && url.pathname==='/rest/v1/partner_applications') return respond({id:'pending-application',state:carrierApplication});
+  if(finance && url.pathname.endsWith('/rpc/carrier_transaction_page')) {
+   const items=finance.rows.filter(row=>(!data.p_reference || (row.transport_reference ?? '').includes(data.p_reference))
+    && (!data.p_from || row.created_at.slice(0,10)>=data.p_from)
+    && (!data.p_to || row.created_at.slice(0,10)<=data.p_to)
+    && (data.p_state==='all' || row.state===data.p_state));
+   return respond(items.slice(data.p_offset,data.p_offset+data.p_limit).map(row=>({payment:row,
+    transport_reference:row.transport_reference,transport_state:row.transport_state})));
+  }
+  if(profileFixture && url.pathname.endsWith('/rpc/save_customer_contact')) {
+   profile={...profile,display_name:data.p_name,contact_phone:data.p_phone,business_name:data.p_business_name};
+   return route.fulfill({status:204,headers});
+  }
+  if(url.pathname.endsWith('/rpc/manager_user_directory') && workspaceFixture) {
+   if(!manager || assurance!=='aal2') return respond({code:'42501'},403);
+   return respond([{id:loadId,display_name:'Fixture multi-role user',email:'multi@example.invalid',
+    email_confirmed:true,registered_at:'2026-12-12T10:00:00Z',roles:['customer','partner','operator'],
+    application_state:'pending',contact_phone:null}]);
+  }
   if(finance && url.pathname==='/rest/v1/transport_payments') {
    const own=url.searchParams.get('partner_id')==='eq.'+viewer.id;
    const target=url.searchParams.get('id');
@@ -146,7 +164,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(finance && url.pathname==='/rest/v1/payment_activity') return respond(
    url.searchParams.get('event')==='eq.transport_invoice' && finance.invoiceId ?
     [{payment_id:finance.invoiceId,created_at:'2026-12-12T10:00:00Z'}]:[]);
-  if(finance && url.pathname.endsWith('/rpc/v8_transport_invoice')) return data.p_payment===finance.invoiceId
+  if(finance && /\/rpc\/(v8_transport_invoice|carrier_workspace_invoice)$/.test(url.pathname)) return data.p_payment===finance.invoiceId
    ? respond(Buffer.from('%PDF-fixture').toString('base64')) : respond({code:'42501'},403);
   if(finance && url.pathname.endsWith('/rpc/booking_order_cases')) return respond(finance.orders ?? []);
   if(url.pathname.endsWith('/rpc/manager_customer_directory') && workspaceFixture) {
@@ -1919,7 +1937,7 @@ for(const width of [320,1366]) test('workspace screenshot · carrier finance · 
  await expect(page.locator('[data-portal-status]')).toHaveText(dictionary.workMissing);
  expect(calls.filter(call=>call.path.endsWith('/transport_payments'))
   .every(call=>new URLSearchParams(call.search).get('partner_id')==='eq.'+user.id)).toBe(true);
- expect(calls.filter(call=>call.path.endsWith('/v8_transport_invoice')).map(call=>call.data.p_payment)).toEqual([loadId]);
+ expect(calls.filter(call=>call.path.endsWith('/carrier_workspace_invoice')).map(call=>call.data.p_payment)).toEqual([loadId]);
 });
 
 test('carrier finance handles a disconnected account with no transactions or issued documents',async({page})=>{
@@ -1935,4 +1953,87 @@ test('carrier finance handles a disconnected account with no transactions or iss
  await expect(page.getByText(copy.carrierBalanceDisconnected)).toBeVisible();
  await expect(page.getByText(copy.carrierTransactionsEmpty)).toBeVisible();
  await expect(page.getByText(copy.carrierDocumentsEmpty)).toBeVisible();
+});
+
+for(const width of [320,1366]) test('workspace screenshot · all users directory · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,manager:true});
+ await page.setViewportSize({width,height:850});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await page.getByRole('link',{name:dictionary.userDirectory,exact:true}).press('Enter');
+ const directory=page.locator('#userDirectory');
+ await directory.getByLabel(dictionary.directoryRole).selectOption('partner');
+ await directory.getByRole('button',{name:dictionary.search,exact:true}).click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_user_directory')).at(-1)?.data.p_role).toBe('partner');
+ await expect(directory.getByText('multi@example.invalid')).toHaveCount(1);
+ await expect(directory.getByText(dictionary.operator,{exact:false}).last()).toBeVisible();
+ await expect(directory.getByText(dictionary.directoryCarrierState+' · '+dictionary.pending,{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-users-'+width+'.png'),fullPage:true});
+});
+
+for(const width of [320,390,1366]) for(const before of [false,true]) test('workspace screenshot · personal profile · '+(before?'before':'after')+' · '+width,async({page},info)=>{
+ const baseline=process.env.DZ_ACCOUNT_BASELINE;
+ test.skip(before && !baseline,'Requires a baseline build from the target branch');
+ const {open,dictionary}=await setup(page,{v7:true,workspaceFixture:true,lang:'de',buildOverride:before?baseline:null,
+  profileFixture:{display_name:'Beispiel Transportkunde',account_type:'business_customer',business_name:'Beispiel Logistik',contact_phone:'+38640123456'}});
+ await page.setViewportSize({width,height:850});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(/kundenportal\/$/);
+ await expect(page.locator('#overview')).toBeVisible();
+ await page.screenshot({path:info.outputPath('portal-account-'+(before?'before':'after')+'-'+width+'.png'),fullPage:true});
+ await open('account','#my-profile');
+ const details=page.locator('#my-profile');
+ const phone=details.getByLabel(dictionary.accountPhone);
+ await expect(phone).toHaveValue('+38640123456');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-profile-'+(before?'before':'after')+'-'+width+'.png'),fullPage:true});
+ if(!before) {
+  await phone.fill('incorrect');
+  await details.getByRole('button',{name:dictionary.save,exact:true}).click();
+  expect(await phone.evaluate(input=>input.validity.valid)).toBe(false);
+  await phone.fill('+38640123457');
+  await details.getByRole('button',{name:dictionary.save,exact:true}).click();
+  await expect(details.getByText(dictionary.accountContactSaved)).toBeVisible();
+  await page.reload();
+  await expect(phone).toHaveValue('+38640123457');
+ }
+});
+
+test('carrier queries earlier transactions with date and state filters and retains a page after reload',async({page})=>{
+ const payment=paymentCopy(1);
+ const rows=Array.from({length:21},(_,i)=>({
+  id:'77100000-0000-0000-0000-'+String(100+i).padStart(12,'0'),inquiry_id:loadId,kind:'quote',currency:'EUR',
+  gross_minor:50000,commission_minor:3500,refunded_minor:0,state:'paid',created_at:'2026-12-12T10:00:00Z',transport_reference:'Current-'+i
+ }));
+ rows.push({...rows[0],id:'77100000-0000-0000-0000-000000000091',created_at:'2025-06-10T10:00:00Z',state:'refunded',refunded_minor:50000,transport_reference:'Earlier-car'});
+ const {open,dictionary,calls}=await setup(page,{v7:true,v8:true,partner:true,workspaceFixture:true,finance:{rows,balance:{connected:false}}});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await page.getByRole('link',{name:dictionary.carrierFinance,exact:true}).click();
+ const panel=page.locator('#payments');
+ await panel.getByRole('button',{name:dictionary.dashboardNextPage,exact:true}).click();
+ const table=panel.locator('table');
+ await expect(table).toContainText('Earlier-car');
+ await page.reload();
+ await expect(table).toContainText('Earlier-car');
+ const filter=panel.locator('form.carrier-finance-filters');
+ await filter.locator('[name=reference]').fill('Earlier-car');
+ await filter.getByLabel(payment.financeFrom).fill('2025-06-10');
+ await filter.getByLabel(payment.financeTo).fill('2025-06-10');
+ await filter.getByLabel(dictionary.status).selectOption('refunded');
+ await filter.getByRole('button',{name:dictionary.search,exact:true}).click();
+ await expect(table.locator('tbody tr')).toHaveCount(1);
+ await expect(table).toContainText('Earlier-car');
+ expect(calls.filter(call=>call.path.endsWith('/carrier_transaction_page')).at(-1)?.data)
+  .toMatchObject({p_reference:'Earlier-car',p_from:'2025-06-10',p_to:'2025-06-10',p_state:'refunded',p_offset:0});
+ await filter.getByRole('button',{name:payment.financeReset}).click();
+ await expect(table.locator('tbody tr')).toHaveCount(20);
 });

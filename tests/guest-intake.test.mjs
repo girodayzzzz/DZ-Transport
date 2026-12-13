@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validateGuestInquiry} from '../src/lib/guest-intake.mjs';
+import {guestIntake} from '../functions/lib/guest-intake.mjs';
 import {onRequest} from '../functions/api/inquiry.js';
 import {portalConfiguration} from '../src/lib/portal-config.mjs';
 
@@ -77,6 +78,35 @@ test('guest endpoint requires approved origin, Turnstile and a confirmed databas
  assert.equal((await onRequest({request:request(),env})).status,503);
  outcome='success';
  assert.deepEqual(await (await onRequest({request:request(),env})).json(),{ok:true,reference:'DZT-20261126-ABC123',requestReference:'12345678-1234-1234-1234-123456789abc'});
+});
+
+test('an inquiry keeps its database receipt when post-save notification fails',async t=>{
+ const origin='https://transport.example';
+ const reference=fixture().reference;
+ const requestReference='12345678-1234-1234-1234-123456789abc';
+ const env={
+  DZ_SITE_MODE:'production',DZ_GUEST_INTAKE:'true',DZ_SITE_ORIGIN:origin,TURNSTILE_SECRET:'fixture',DZ_IP_HASH_KEY:'x'.repeat(32),
+  SUPABASE_URL:'https://test-ref.supabase.co',SUPABASE_SECRET_KEY:'fixture'
+ };
+ t.mock.method(globalThis,'fetch',async url=>url.includes('siteverify')
+  ? Response.json({success:true,hostname:new URL(origin).hostname,action:'guest-inquiry'})
+  : Response.json(requestReference));
+ const log=t.mock.method(console,'error',()=>{});
+ const handle=guestIntake({
+  flag:'DZ_GUEST_INTAKE',action:'guest-inquiry',validate:input=>validateGuestInquiry(input,now),rpc:'ingest_guest_inquiry',
+  afterSave:()=>{throw new Error('private notification content');}
+ });
+ const request=new Request(origin+'/api/inquiry',{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},
+  body:JSON.stringify({...fixture(),turnstileToken:'fixture'})
+ });
+ const response=await handle({request,env});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,reference,requestReference});
+ assert.equal(log.mock.callCount(),1);
+ const {requestId,...event}=JSON.parse(log.mock.calls[0].arguments[0]);
+ assert.match(requestId,/^[\da-f-]{36}$/);
+ assert.deepEqual(event,{operation:'guest-inquiry',code:'post_save_unavailable'});
 });
 
 test('portal stays disabled in preview and rejects secret or placeholder keys',()=>{

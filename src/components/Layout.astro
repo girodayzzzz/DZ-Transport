@@ -42,7 +42,7 @@ if (page!=='home' && page!=='confirmation' && page!=='missing') {
 const preview=!isProduction;
 const authConfiguration=portalConfiguration(import.meta.env,interactive,isPilot);
 const carrierEnabled=authConfiguration?.partner;
-const workspace=['customer','carrier','manager','operator'].includes(page);
+const workspace=['customer','carrier','manager','operator','account'].includes(page);
 const authEntry=page==='login' || page==='register';
 const carrierLinks=[
  ...(carrierEnabled ? [{href:url(lang,'findTransport'),label:t(lang,portalTitles.findTransport),current:page==='findTransport'}] : []),

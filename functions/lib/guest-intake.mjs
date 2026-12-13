@@ -99,8 +99,12 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
     return fail(503,stage);
    }
    if(typeof result!=='string' || !/^[0-9a-f-]{36}$/.test(result)) return fail(503,stage);
+   let receipt={};
+   if(customer) receipt={accountSubmission:true};
+   else if(afterSave) try {receipt=afterSave(context,payload) ?? {};}
+   catch {console.error(JSON.stringify({operation:action,code:'post_save_unavailable',requestId}));}
    return reply(200,{ok:true,reference:payload.reference,
-    ...(action==='guest-inquiry'?{requestReference:result}:{}),...(customer?{accountSubmission:true}:afterSave?.(context,payload))});
+    ...(action==='guest-inquiry'?{requestReference:result}:{}),...receipt});
   } catch {
    return fail(503,stage);
   }
