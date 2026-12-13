@@ -134,6 +134,7 @@ export const portalCopy = {
  showPassword: ['Prikaži geslo','Show password','Passwort anzeigen'],
  hidePassword: ['Skrij geslo','Hide password','Passwort ausblenden'],
  registrationRole: ['Vrsta računa','Account type','Kontoart'],
+ directoryCustomer: ['Stranka','Customer','Kunde'],
  registerCustomer: ['Naročam prevoz','I need transport','Ich suche einen Transport'],
  registerCarrier: ['Nudim prevoz','I provide transport','Ich biete Transporte an'],
  confirmPassword: ['Potrdi geslo','Confirm password','Passwort bestätigen'],

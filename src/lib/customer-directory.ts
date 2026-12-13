@@ -31,7 +31,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
  const guests=button(labels.customerGuestInquiries);
  guests.setAttribute('aria-pressed','false');
  controls.append(previous,next);
- const roleLabels:Record<string,string>={customer:'registerCustomer',partner:'registerCarrier',admin:'manager',operator:'operator'};
+ const roleLabels:Record<string,string>={customer:'directoryCustomer',partner:'partner',admin:'manager',operator:'operator'};
  const roles=(entry:Customer)=>entry.roles?.map(role=>labels[roleLabels[role]]).filter(Boolean).join(' · ') || labels.customerMissing;
  const application=(entry:Customer)=>entry.application_state ? labels[entry.application_state] ?? labels.customerMissing : labels.customerMissing;
  const filters=form(panel,[

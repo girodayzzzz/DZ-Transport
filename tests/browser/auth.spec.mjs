@@ -106,7 +106,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   const html=!relative || relative.endsWith('/');
   if(relative && !/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]*\/)$/.test(relative)) return route.fulfill({status:404});
   const file=await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
-  if(pilotBuild && !buildOverride && html) return route.fulfill({body:file,contentType:'text/html'});
+  if(pilotBuild && html) return route.fulfill({body:file,contentType:'text/html'});
   if(html) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
    const nav=JSON.stringify(JSON.parse(init).configuration).replaceAll('&','&amp;').replaceAll('"','&quot;');
