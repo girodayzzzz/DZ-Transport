@@ -68,6 +68,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  let reloadNotifications: (()=>Promise<void>) | undefined;
  let workspaceItems:WorkItem[]=[];
  let loadDirectory:(()=>void)|undefined;
+ let loadUserDirectory:(()=>void)|undefined;
  const requestReferences=new Map<Row[string],string>();
  const carrierInquiryLinks=new Map<Row[string],string>();
  const noticeBase='id,event,read_at,created_at,conversation_id';
@@ -101,6 +102,25 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(['status','state','event'].includes(key)) return text(String(value));
   return String(value);
  };
+ const financeStates=['all','checkout_pending','payment_failed','expired','paid','refund_pending','partially_refunded','refunded','cancelled'];
+ const financeStorage='dz-carrier-finance:'+userId;
+ const financePageSize=20;
+ const financeDefaults={reference:'',from:'',to:'',state:'all',page:0};
+ let finance={...financeDefaults};
+ if(page==='carrier') try {
+  const stored=JSON.parse(sessionStorage.getItem(financeStorage) ?? 'null');
+  const date=(value:unknown)=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value)?value:'';
+  if(stored) finance={
+   reference:typeof stored.reference==='string'?stored.reference.slice(0,120):'',
+   from:date(stored.from),to:date(stored.to),state:financeStates.includes(stored.state)?stored.state:'all',
+   page:Number.isSafeInteger(stored.page) && stored.page>=0?stored.page:0
+  };
+ } catch {}
+ let financeMore=false;
+ let financeError=false;
+ let financeLegacy=false;
+ let financePageIds=new Set<Row[string]>();
+ const filtersActive=()=>Boolean(finance.reference || finance.from || finance.to || finance.state!=='all');
  const paymentColumns='id,inquiry_id,quote_id,kind,state,gross_minor,currency,plan,rate,commission_minor,vat_minor,processor_fee_minor,terms,refunded_minor,delivered_at,confirmed_at,review_reason,settled_at,delivery_dispute,card_dispute,superseded,created_at';
  const rows=async (table:string,columns:string)=>{
   return unwrap(await client.from(table).select(columns).order('created_at',{ascending:false}).limit(100)) as unknown as Row[];
@@ -606,7 +626,35 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ...payableOffers.filter(offerCurrent)
   ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
+  overview.classList.add('customer-overview');
   link(overview,inquiryUrl ?? '#newInquiry','newInquiry').className='button primary';
+  const recent=el('section');
+  recent.className='account-recent';
+  recent.append(el('h3',labels.accountRecent));
+  const latest=new Map<Row[string],Row>();
+  for(const event of history) if(!latest.has(event.inquiry_id)) latest.set(event.inquiry_id,event);
+  const recentInquiries=[...inquiries].sort((a,b)=>String(latest.get(b.id)?.created_at ?? b.created_at ?? '').localeCompare(String(latest.get(a.id)?.created_at ?? a.created_at ?? ''))).slice(0,3);
+  if(!recentInquiries.length) recent.append(el('p',labels.empty));
+  else {
+   const list=el('ul');
+   for(const record of recentInquiries) {
+    const item=el('li');
+    const event=latest.get(record.id);
+    item.append(el('strong',[record.origin,record.destination].filter(Boolean).join(' → ') || labels.reference),
+     el('span',text(String(record.status))));
+    const date=event?.created_at ?? record.created_at;
+    if(date) {
+     const time=el('time',cell('created_at',date));
+     time.dateTime=String(date);
+     item.append(time);
+    }
+    const href=typeof record.reference==='string' && recordUuid(record.reference) ? requestPageHref(loadUrl,record.reference) : '#'+requests.get(record.id);
+    link(item,href,'details');
+    list.append(item);
+   }
+   recent.append(list);
+  }
+  overview.append(recent);
   countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
    ['openOffers',pendingOffers],['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
@@ -1463,6 +1511,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   const overview=section('overview');
   loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form});
+  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl});
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
    results.setAttribute('aria-live','polite');
@@ -2455,7 +2504,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   attention.append(el('h3',labels.workAttention));
   const tasks=el('ul');
   attention.append(tasks);
-  overview?.insertBefore(attention,overview.children[1] ?? null);
+  const primary=page==='customer' && overview?.querySelector(':scope > .button.primary');
+ if(primary) primary.after(attention);
+ else overview?.insertBefore(attention,overview.children[1] ?? null);
   const panel=section('notifications');
   panel.hidden=conversationOnly;
   const separate=noticeHub && !conversationOnly;
@@ -2648,6 +2699,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(id==='chat' && previous) previous.querySelector('summary')?.focus({preventScroll:true});
  }
  window.addEventListener('hashchange',()=>{
+  const target=window.location.hash.slice(1);
+  if(page==='manager' && /^(application|manager-inquiry)-[a-f0-9-]{36}$/i.test(target) && !document.getElementById(target)) {
+   void refresh();
+   return;
+  }
   updateNavigation?.();
   focusChat();
  });
@@ -2757,9 +2813,59 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
  }
 
+ function carrierFinanceFilters(panel:HTMLElement) {
+  const save=async(next:typeof finance)=>{
+   finance=next;
+   try {sessionStorage.setItem(financeStorage,JSON.stringify(finance));} catch {}
+   window.history.replaceState(null,'','#payments');
+   await refresh();
+  };
+  const filter=form(panel,[
+   field('reference','reference',{optional:true,max:120,value:finance.reference}),
+   field('from','financeFrom',{type:'date',optional:true,value:finance.from}),
+   field('to','financeTo',{type:'date',optional:true,value:finance.to}),
+   field('state','status',{options:options(financeStates),value:finance.state})
+  ],labels.search,async data=>{
+   await save({reference:read(data,'reference').trim(),from:read(data,'from'),to:read(data,'to'),state:read(data,'state'),page:0});
+  });
+  filter.className='carrier-finance-filters';
+  const from=filter.querySelector<HTMLInputElement>('[name=from]')!;
+  const to=filter.querySelector<HTMLInputElement>('[name=to]')!;
+  const dates=()=>to.min=from.value;
+  from.addEventListener('input',dates);
+  dates();
+  const reset=el('button',labels.financeReset);
+  reset.type='button';
+  reset.className='button secondary';
+  reset.disabled=!filtersActive() && finance.page===0;
+  reset.addEventListener('click',()=>void save({...financeDefaults}));
+  filter.append(reset);
+  if(filtersActive()) panel.append(el('p',labels.financeActive+' · '+[
+   finance.reference && labels.reference+' '+finance.reference,
+   finance.from && labels.financeFrom+' '+finance.from,
+   finance.to && labels.financeTo+' '+finance.to,
+   finance.state!=='all' && text(finance.state)
+  ].filter(Boolean).join(' · ')));
+  return (target:HTMLElement)=>{
+   if(!financeMore && !finance.page) return;
+   const pager=el('div');
+   pager.className='dashboard-pager';
+   for(const [key,delta,disabled] of [['dashboardPreviousPage',-1,!finance.page],['dashboardNextPage',1,!financeMore]] as const) {
+    const button=el('button',labels[key]);
+    button.type='button';
+    button.className='button secondary';
+    button.disabled=disabled || financeError;
+    button.onclick=()=>void save({...finance,page:finance.page+delta});
+    pager.append(button);
+   }
+   pager.append(el('p',labels.dashboardPage+' '+String(finance.page+1)));
+   target.append(pager);
+  };
+ }
+
  function downloadTransportInvoice(parent:HTMLElement,payment:Row[string]) {
   form(parent,[],labels.invoiceDownload,async()=>{
-   const encoded=await rpc('v8_transport_invoice',{p_payment:payment,p_content:null}) as string|null;
+   const encoded=await rpc(page==='carrier' && !financeLegacy?'carrier_workspace_invoice':'v8_transport_invoice',{p_payment:payment,p_content:null}) as string|null;
    if(!encoded) {show(labels.empty);return;}
    download('transport-invoice-'+payment+'.pdf',Uint8Array.from(atob(encoded),value=>value.charCodeAt(0)),'application/pdf');
   });
@@ -2767,14 +2873,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  async function carrierTransactionTable(panel:HTMLElement,references:Map<Row[string],Row[string]>,inquiryStates:Map<Row[string],Row[string]>) {
   panel.querySelector('h2')!.textContent=labels.carrierTransactions;
+  const pager=carrierFinanceFilters(panel);
   panel.append(el('p',labels.carrierAmountNote));
   const payments=paymentRows.map(row=>{
    const inquiry=bookingOrders.find(order=>order.inquiry_id===row.inquiry_id && order.party==='carrier');
-   const reference=references.get(row.inquiry_id);
+   const reference=row.transport_reference ?? references.get(row.inquiry_id);
    const route=inquiry?.origin && inquiry.destination ? inquiry.origin+' → '+inquiry.destination : null;
    const title=[route,reference].filter(Boolean).join(' · ') || labels.paymentEntry;
    const status=[text(String(row.state))];
-   if((inquiry?.status ?? inquiryStates.get(row.inquiry_id))==='cancelled') status.push(labels.cancelled);
+   if((inquiry?.status ?? row.transport_state ?? inquiryStates.get(row.inquiry_id))==='cancelled') status.push(labels.cancelled);
    if(row.settled_at && row.state==='paid') status.push(labels.carrierTransferRecorded);
    if(typeof row.refunded_minor==='number' && row.refunded_minor>0)
     status.push(labels.refund+' '+bookingMoney(row.refunded_minor,row.currency));
@@ -2784,8 +2891,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     commission:typeof row.commission_minor==='number' ? bookingMoney(row.commission_minor,row.currency) : labels.carrierBalanceMissing,
     availableForPayout:labels.carrierBalanceMissing} as Row;
   });
-  if(!payments.length) panel.append(el('p',labels.carrierTransactionsEmpty));
-  else table(panel,payments,[['title','carrierTransport'],['created_at','carrierTransactionDate'],
+  const visible=payments.filter(row=>financePageIds.has(row.id));
+  if(financeError) panel.append(el('p',labels.financeLoadError));
+  else if(!visible.length) panel.append(el('p',labels[filtersActive()?'financeNoMatches':'carrierTransactionsEmpty']));
+  else table(panel,visible,[['title','carrierTransport'],['created_at','carrierTransactionDate'],
    ['transactionAmount','carrierAmount'],['commission','feeAmount'],['availableForPayout','carrierAvailable'],['statusLabel','status']],
    (target,row)=>link(target,'#payment-'+row.id,'details'),true,{
     title:(value,row)=>{
@@ -2795,6 +2904,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      return anchor;
     }
    });
+  pager(panel);
   let issued:Row[]|null=[];
   const delivered=paymentRows.filter(row=>row.delivered_at).map(row=>String(row.id));
   if(delivered.length) {
@@ -2822,6 +2932,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(page==='carrier') body.querySelector('#payoutActivity')?.after(panel);
   if(page!=='carrier') panel.append(el('p',labels.testPayments));
   const references=new Map<Row[string],Row[string]>(bookingOrders.map(order=>[order.inquiry_id,order.reference]));
+  for(const row of paymentRows) if(row.transport_reference) references.set(row.inquiry_id,row.transport_reference);
   const missingIds=[...new Set(paymentRows.filter(row=>!references.get(row.inquiry_id)).map(row=>String(row.inquiry_id)))];
   const inquiries=await relatedRows('transport_inquiries','id,reference,status','id',missingIds).catch(()=>[]);
   for(const {id,reference} of inquiries) references.set(id,reference);
@@ -2923,7 +3034,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const upload=form(documents,[],labels.invoiceUpload,async data=>{
       const file=data.get('invoice');
       if(!(file instanceof File)) throw new Error(labels.error);
-      await rpc('v8_transport_invoice',{p_payment:row.id,p_content:await encodePdf(file)});
+      await rpc(financeLegacy?'v8_transport_invoice':'carrier_workspace_invoice',{p_payment:row.id,p_content:await encodePdf(file)});
       upload.reset();
      });
      const attachment=el('input');
@@ -3515,7 +3626,28 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const query=client.from('transport_payments').select(paymentColumns);
     return page==='carrier' ? query.eq('partner_id',userId) : query;
    };
-   paymentRows=paymentsEnabled ? unwrap(await paymentQuery().order('created_at',{ascending:false}).limit(100)) as unknown as Row[] : [];
+   paymentRows=[];
+   if(paymentsEnabled && page==='carrier') {
+    const result=await client.rpc('carrier_transaction_page',{
+     p_reference:finance.reference,p_from:finance.from || null,p_to:finance.to || null,
+     p_state:finance.state,p_offset:finance.page*financePageSize,p_limit:financePageSize+1
+    });
+    financeLegacy=result.error?.code==='PGRST202';
+    financeError=Boolean(result.error);
+    financeMore=false;
+    if(!result.error && Array.isArray(result.data)) {
+     const batch=result.data as {payment:Row;transport_reference:string;transport_state:string}[];
+     financeMore=batch.length>financePageSize;
+     paymentRows=batch.slice(0,financePageSize).map(({payment,transport_reference,transport_state})=>({...payment,transport_reference,transport_state}));
+    } else if(financeLegacy && !filtersActive() && finance.page===0) {
+     const fallback=await paymentQuery().order('created_at',{ascending:false}).order('id',{ascending:false}).limit(financePageSize);
+     financeError=Boolean(fallback.error);
+     paymentRows=(fallback.data ?? []) as unknown as Row[];
+    }
+    financePageIds=new Set(paymentRows.map(row=>row.id));
+   } else if(paymentsEnabled) {
+    paymentRows=unwrap(await paymentQuery().order('created_at',{ascending:false}).limit(100)) as unknown as Row[];
+   }
    bookingOrders=await rpc('booking_order_cases',{}) as BookingOrder[];
    const destination=pendingQueueRecord?.id ?? window.location.hash.slice(1);
    if(isWorkspaceRecord(destination) && destination.startsWith('payment-') && paymentsEnabled) {
@@ -3564,7 +3696,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     page==='customer' && accountUrl ? accountUrl+'#my-profile' : undefined);
    updateNavigation=()=>{
     selectNavigation();
-    if(!body.querySelector('#customerDirectory')?.hasAttribute('hidden')) loadDirectory?.();
+    if(body.querySelector('#customerDirectory:not([hidden])')) loadDirectory?.();
+    if(body.querySelector('#userDirectory:not([hidden])')) loadUserDirectory?.();
    };
    updateNavigation();
    const target=window.location.hash.slice(1);

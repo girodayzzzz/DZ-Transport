@@ -3,6 +3,7 @@ import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referr
 import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import {phoneValid} from './form-core.mjs';
+import {copy as formCopy} from './form-copy';
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
 import {accountPortal,approvedRole} from './portal-role';
@@ -522,6 +523,28 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    });
   } else if(page==='account') {
+   const navigation=root.querySelector<HTMLElement>('[data-account-navigation]');
+   const profileNavigation=el('div');
+   profileNavigation.className='account-section-links';
+   navigation?.prepend(profileNavigation);
+   function profileSection(id:string,heading:string) {
+    const section=el('section');
+    section.id=id;
+    section.className='account-card';
+    section.append(el('h2',heading));
+    const anchor=el('a',heading);
+    anchor.href='#'+id;
+    profileNavigation.append(anchor);
+    return section;
+   }
+   const sections=()=>{
+    const id=window.location.hash || '#my-profile';
+    for(const anchor of profileNavigation.querySelectorAll('a')) {
+     if(anchor.hash===id) anchor.setAttribute('aria-current','location');
+     else anchor.removeAttribute('aria-current');
+    }
+   };
+   window.addEventListener('hashchange',sections);
    if(configuration.manager) {
     const {data}=await approvedRole(client,user.id,'admin');
     if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
@@ -531,11 +554,11 @@ export async function mountPortal(root:HTMLElement) {
    const profile=contact.error
     ? unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle())
     : contact.data;
-   const privateInfo=el('section');
-   privateInfo.id='my-profile';
+   const privateInfo=profileSection('my-profile',labels.accountPersonal);
    const identity=el('dl');
+   identity.className='account-identity';
    identity.append(el('dt',labels.accountEmail),el('dd',user.email ?? labels.customerMissing));
-   privateInfo.append(el('h2',labels.myContactProfile),identity,el('p',labels.accountContactHelp),authLink('customer',labels.dashboardCustomerTrips));
+   privateInfo.append(identity,el('p',labels.accountEmailHelp),el('p',labels.accountContactHelp));
    body.append(privateInfo);
    const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];
    if(!contact.error) {
@@ -547,7 +570,7 @@ export async function mountPortal(root:HTMLElement) {
    }
    const saved=el('p');
    saved.setAttribute('role','status');
-   form(privateInfo,fields,labels.save,async values=>{
+   const edit=form(privateInfo,fields,labels.save,async values=>{
     saved.textContent='';
     const name=value(values,'display_name');
     const phone=value(values,'contact_phone').trim();
@@ -559,6 +582,22 @@ export async function mountPortal(root:HTMLElement) {
     else ensure(await client.from('profiles').insert({id:user.id,display_name:name}));
     saved.textContent=labels.accountContactSaved;
    });
+   const phoneInput=edit.querySelector<HTMLInputElement>('[name=contact_phone]');
+   phoneInput?.addEventListener('input',()=>{
+    const phone=phoneInput.value.trim();
+    phoneInput.setCustomValidity(phone && !phoneValid(phone)?formCopy.phone[['sl','en','de'].indexOf(document.documentElement.lang)] || formCopy.phone[0]:'');
+   });
+   edit.addEventListener('input',()=>{saved.textContent='';});
+   const business=edit.querySelector<HTMLInputElement>('[name=business_name]')?.closest('label');
+   if(business) {
+    const group=el('fieldset');
+    group.id='my-business';
+    group.append(el('legend',labels.accountBusiness),business);
+    edit.querySelector('button')?.before(group);
+    const anchor=el('a',labels.accountBusiness);
+    anchor.href='#my-business';
+    profileNavigation.append(anchor);
+   }
    privateInfo.append(saved);
    if(configuration.partner) {
     const preferred=preferredCarrierPlan(user.user_metadata?.dz_preferred_plan);
@@ -567,8 +606,7 @@ export async function mountPortal(root:HTMLElement) {
     }
     const application=unwrap(await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle());
     if(!application?.state) {
-     const section=el('section');
-     section.append(el('h2',labels.apply));
+     const section=profileSection('my-carrier-application',labels.apply);
      form(section,[
       {name:'name',label:labels.company,max:160},
       {name:'coverage',label:labels.coverage,max:500},
@@ -580,18 +618,17 @@ export async function mountPortal(root:HTMLElement) {
      body.append(section);
     } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
     else {
-     const applicationStatus=el('section');
-     applicationStatus.className='transport-card';
-     applicationStatus.append(el('h2',labels.application),el('p',labels[application.state] ?? application.state));
+     const applicationStatus=profileSection('my-carrier-application',labels.application);
+     applicationStatus.append(el('p',labels[application.state] ?? application.state));
      if(application.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
-     body.prepend(applicationStatus);
+     body.append(applicationStatus);
     }
    }
    const publicProfile=await client.rpc('my_marketplace_profile');
    if(!publicProfile.error && links.publicProfile) {
     const record=publicProfile.data;
-    const section=el('section');
-    section.append(el('h2',labels.publicProfile),el('p',labels.publicProfileHelp));
+    const section=profileSection('my-public-profile',labels.accountPublicIdentity);
+    section.append(el('p',labels.publicProfileHelp));
     const formProfile=form(section,[
      {name:'publicName',label:labels.publicProfileName,max:60,optional:true,value:record?.name},
      {name:'publicVisible',label:labels.publicProfileEnable,type:'checkbox',optional:true}
@@ -614,11 +651,11 @@ export async function mountPortal(root:HTMLElement) {
    }
    if(configuration.operator && ((configuration.manager && (await approvedRole(client,user.id,'admin')).data?.id) ||
      (await approvedRole(client,user.id,'operator')).data?.id)) body.append(authLink('operator',labels.operator));
-   const preferences=el('section');
-   preferences.append(el('h2',labels.profilePreferences),el('p',labels.profileLanguageHelp));
+   const preferences=profileSection('my-preferences',labels.profilePreferences);
+   preferences.append(el('p',labels.profileLanguageHelp));
    body.append(preferences);
-   const security=el('section');
-   security.append(el('h2',labels.profileSecurity),authLink('forgot',labels.forgot));
+   const security=profileSection('my-security',labels.profileSecurity);
+   security.append(authLink('forgot',labels.forgot));
    body.append(security);
    const factors=unwrap(await auth.mfa.listFactors());
    if(factors && !factors.totp.length) {
@@ -638,6 +675,7 @@ export async function mountPortal(root:HTMLElement) {
      enrollment.remove();
     });
    }
+   sections();
   } else if(page==='deletion') {
    const request=unwrap(await client.from('account_deletion_requests').select('id').eq('user_id',user.id).maybeSingle());
    if(request) show(labels.saved);

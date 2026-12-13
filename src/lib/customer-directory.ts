@@ -4,15 +4,15 @@ import {workspacePanel} from './workspace-panel';
 
 type Customer={
  id:string; display_name:string|null; email:string|null; email_confirmed:boolean; registered_at:string|null;
- contact_phone:string|null; business_name:string|null; account_type:string|null; has_inquiries:boolean;
+ contact_phone:string|null; business_name:string|null; account_type:string|null; has_inquiries:boolean; roles?:string[]; application_state?:string; application_id?:string; has_support?:boolean;
 };
 type Entry={id:string;reference:string;origin:string;destination:string;status:string;created_at:string};
 type Directory={
- client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>;
+ client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string;
  form:(parent:HTMLElement,fields:Field[],label:string,submit:(data:FormData)=>Promise<void>)=>HTMLFormElement;
 };
 
-export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
+export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl}:Directory) {
  const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
   const node=document.createElement(tag);
   if(text!==undefined) node.textContent=text;
@@ -23,7 +23,7 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
  status.setAttribute('role','status');
  const results=el('ul');
  results.className='transport-cards';
- const drawer=workspacePanel(panel,labels.workClose,'workspace-drawer customer-directory-drawer');
+ const drawer=workspacePanel(panel,labels.workClose,'workspace-drawer '+(users?'user-directory-drawer':'customer-directory-drawer'));
  const controls=el('div');
  controls.className='dashboard-pager';
  const previous=button(labels.dashboardPreviousPage);
@@ -31,21 +31,29 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
  const guests=button(labels.customerGuestInquiries);
  guests.setAttribute('aria-pressed','false');
  controls.append(previous,next);
+ const roleLabels:Record<string,string>={customer:'registerCustomer',partner:'registerCarrier',admin:'manager',operator:'operator'};
+ const roles=(entry:Customer)=>entry.roles?.map(role=>labels[roleLabels[role]]).filter(Boolean).join(' · ') || labels.customerMissing;
+ const application=(entry:Customer)=>entry.application_state ? labels[entry.application_state] ?? labels.customerMissing : labels.customerMissing;
  const filters=form(panel,[
   {name:'search',label:labels.customerSearch,type:'search',max:120,optional:true},
   {name:'state',label:labels.accountState,options:[['all',labels.all],['confirmed',labels.customerConfirmed],['unconfirmed',labels.customerUnconfirmed]]},
-  {name:'activity',label:labels.customerActivity,options:[['all',labels.all],['active',labels.customerActive],['past',labels.customerPast],['no_inquiries',labels.customerNoInquiries]]}
+  ...(users ? [
+   {name:'role',label:labels.directoryRole,options:[['all',labels.all],...Object.entries(roleLabels).map(([role,key])=>[role,labels[key]] as [string,string])] as [string,string][]},
+   {name:'application',label:labels.directoryCarrierState,options:[['all',labels.all],...['pending','approved','rejected','suspended'].map(state=>[state,labels[state]] as [string,string]),['none',labels.customerMissing]] as [string,string][]}
+  ] : [{name:'activity',label:labels.customerActivity,options:[['all',labels.all],['active',labels.customerActive],['past',labels.customerPast],['no_inquiries',labels.customerNoInquiries]] as [string,string][] }])
  ],labels.search,async data=>{
   selection={
    p_search:String(data.get('search') ?? '').trim(),
    p_state:String(data.get('state') ?? 'all'),
-   p_activity:String(data.get('activity') ?? 'all')
+   ...(users ? {p_role:String(data.get('role') ?? 'all'),p_application:String(data.get('application') ?? 'all')}
+    : {p_activity:String(data.get('activity') ?? 'all')})
   };
   guests.setAttribute('aria-pressed','false');
   await render(0);
  });
- panel.append(guests,status,results,controls);
- let selection={p_search:'',p_state:'all',p_activity:'all'};
+ if(!users) panel.append(guests);
+ panel.append(status,results,controls);
+ let selection:Record<string,string>={p_search:'',p_state:'all'};
  let page=0;
  let started=false;
  let revision=0;
@@ -60,12 +68,16 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
   return a;
  };
  function open(customer:Customer,trigger:HTMLElement) {
-  drawer.open(customer.display_name || customer.email || labels.customerDirectory,undefined,trigger);
+  drawer.open(customer.display_name || customer.email || labels[users?'userDirectory':'customerDirectory'],undefined,trigger);
   const info=el('dl');
   fact(info,'accountEmail',customer.email);
   fact(info,'accountState',labels[customer.email_confirmed?'customerConfirmed':'customerUnconfirmed']);
   fact(info,'accountPhone',customer.contact_phone);
   fact(info,'registeredBusinessName',customer.business_name);
+  if(users) {
+   fact(info,'directoryRole',roles(customer));
+   fact(info,'directoryCarrierState',application(customer));
+  }
   fact(info,'customerRegistered',customer.registered_at ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'}).format(new Date(customer.registered_at)) : null);
   const sections=el('div');
   const requests=button(labels.myInquiries);
@@ -74,7 +86,19 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
   sections.append(requests,transports);
   const related=el('div');
   related.setAttribute('aria-live','polite');
-  drawer.content.append(info,sections,related);
+  drawer.content.append(info);
+  if(users && customer.application_id) {
+   const carrierApplication=el('a',labels.openCarrierApplication);
+   carrierApplication.href='#application-'+customer.application_id;
+   carrierApplication.addEventListener('click',()=>drawer.content.closest('dialog')?.close());
+   drawer.content.append(carrierApplication);
+  }
+  if(users && customer.has_support && supportUrl) {
+   const support=el('a',labels.opSupport);
+   support.href=supportUrl+'#opSupport';
+   drawer.content.append(support);
+  }
+  drawer.content.append(sections,related);
   let recordRevision=0;
   async function showRecords(orders:boolean,offset=0) {
    const request=++recordRevision;
@@ -120,11 +144,11 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
   const response=guest
    ? await client.from('transport_inquiries').select('id,reference,origin,destination,status,created_at').is('customer_id',null)
     .order('created_at',{ascending:false}).order('id',{ascending:false}).range(position*pageSize,position*pageSize+pageSize)
-   : await client.rpc('manager_customer_directory',{...selection,p_offset:position*pageSize,p_limit:pageSize+1});
+   : await client.rpc(users?'manager_user_directory':'manager_customer_directory',{...selection,p_offset:position*pageSize,p_limit:pageSize+1});
   if(version!==revision || !panel.isConnected) return;
   results.replaceChildren();
   if(response.error || !Array.isArray(response.data)) {
-   status.textContent=labels.customerDirectoryUnavailable;
+   status.textContent=labels[users?'userDirectoryUnavailable':'customerDirectoryUnavailable'];
    started=false;
    return;
   }
@@ -143,7 +167,12 @@ export function mountCustomerDirectory({client,panel,labels,form}:Directory) {
     const view=button(labels.customerOpen);
     view.addEventListener('click',()=>open(customer,view));
     row.append(el('h3',customer.display_name || customer.email || labels.customerMissing),el('p',customer.email ?? labels.customerMissing),
-     el('p',labels[customer.email_confirmed?'customerConfirmed':'customerUnconfirmed']),view);
+     el('p',labels[customer.email_confirmed?'customerConfirmed':'customerUnconfirmed']));
+    if(users) row.append(el('p',roles(customer)),el('p',labels.directoryCarrierState+' · '+application(customer)));
+    if(users && customer.contact_phone) row.append(el('p',customer.contact_phone));
+    if(users && customer.registered_at)
+     row.append(el('p',new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'}).format(new Date(customer.registered_at))));
+    row.append(view);
    }
    results.append(row);
   }

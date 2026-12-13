@@ -397,3 +397,74 @@
 .carrier-balance dd {overflow-wrap: anywhere}
 .carrier-document-entry {padding-block: .75rem; border-top: 1px solid var(--line)}
 .carrier-document-entry h3 {overflow-wrap: anywhere}
+
+.portal .carrier-finance-filters {
+ max-width: none;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr));
+ align-items: end;
+}
+.portal .carrier-finance-filters p {grid-column: 1 / -1}
+.portal .carrier-finance-filters p:empty {display:none}
+:is(.customer-directory-drawer,.user-directory-drawer) .workspace-panel-content > a {display:block;margin-block:.6rem}
+.user-directory-drawer dl dd {margin:0 0 .75rem;overflow-wrap:anywhere}
+
+.account-workspace .portal-grid {align-items:start}
+.account-workspace .portal-links {
+ background: var(--paper);
+ border: 1px solid var(--workspace-line);
+ border-radius: .75rem;
+ padding: .65rem;
+}
+.account-workspace .portal-links a,.account-workspace .portal-links button {
+ display: inline-flex;
+ align-items: center;
+ min-height: 44px;
+ padding: .45rem .65rem;
+ border-radius: .45rem;
+ color: var(--workspace-ink);
+ font-weight: 650;
+ text-decoration: none;
+}
+.account-workspace .portal-links a[aria-current] {
+ background: var(--workspace-ink);
+ color: var(--paper);
+ box-shadow: inset .2rem 0 var(--orange);
+}
+.account-section-links {display:flex;flex-wrap:wrap;gap:.25rem;width:100%}
+.account-card {
+ border: 1px solid var(--workspace-line);
+ border-radius: .8rem;
+ background: var(--paper);
+ padding: clamp(.85rem,3vw,1.45rem);
+ overflow-wrap: anywhere;
+ scroll-margin-top: 1rem;
+}
+.account-card h2 {font-size:clamp(1.25rem,3vw,1.8rem);line-height:1.15}
+.account-card form {margin-block:.85rem 0}
+.account-card label {font-weight:650}
+.account-card :is(input:not([type=checkbox]),select) {min-height:44px}
+.account-card fieldset {min-width:0;border:1px solid var(--workspace-line);border-radius:.55rem}
+.account-card legend {padding-inline:.3rem;font-weight:700}
+.account-identity {padding:.65rem .85rem;background:var(--workspace-tint);border-radius:.5rem}
+.account-identity dt {font-size:.87rem;color:var(--quiet);font-weight:650}
+.account-identity dd {margin:0;font-weight:700}
+.account-recent {margin-block:1rem}
+.account-recent ul {padding:0;list-style:none;display:grid;gap:.55rem;margin:0}
+.account-recent li {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+ align-items:center;
+ gap:.4rem .75rem;
+ padding:.55rem .75rem;
+ border:1px solid var(--workspace-line);
+ border-radius:.5rem;
+}
+.account-recent time {color:var(--quiet);font-size:.87rem}
+.account-recent a {width:fit-content;min-height:44px;display:inline-flex;align-items:center}
+@media (min-width:850px) {
+ .account-section-links {display:grid;grid-template-columns:minmax(0,1fr)}
+ .account-workspace .portal-links {position:sticky;top:1rem}
+}
+@media (max-width:760px) {
+ .account-card form > .primary {width:100%;min-height:44px}
+}

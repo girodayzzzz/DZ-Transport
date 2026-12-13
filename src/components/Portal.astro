@@ -13,11 +13,12 @@ const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,..
 const links:Record<string,string>={...Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)])),inquiry:url(lang,'inquiry'),partnerApplication:url(lang,'partners')+'#partner-application',support:url(lang,'contact')};
 const authPage=page==='login' || page==='register';
 const dashboard=['customer','carrier','manager','operator'].includes(page);
+const profile=page==='account';
 const navigation=page==='account' ? ['customer','deletion'] : page==='findTransport' ? ['carrier','account'] : ['account'];
 ---
 <Layout {lang} {page}>
- {!authPage && <section class:list={['page-hero',dashboard && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap', dashboard && 'dashboard-portal']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ {!authPage && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
+ <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authPage ? <div class="auth-shell">
    <div class="auth-card">
     <nav class="auth-switch" aria-label={labels.account}>

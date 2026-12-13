@@ -56,10 +56,11 @@ async function fillRequired(page) {
  }
 }
 
-async function routeAndCargo(page,category) {
+async function routeAndCargo(page,category,cities) {
  await byName(page,'transportCategory').selectOption(category);
  await btn(page,'Next').click();
  await fillRequired(page);
+ if(cities) {await byName(page,'pickupCity').fill(cities[0]);await byName(page,'deliveryCity').fill(cities[1]);}
  await btn(page,'Next').click();
  await expect(page.locator('[data-cargo]:visible')).toHaveAttribute('data-cargo',grouping[category]);
 }
@@ -494,14 +495,18 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
  }
 });
 
-for(const mode of ['guest','account','reauth']) test('pilot build submits structured forms · '+mode,async({page})=>{
+for(const mode of ['guest','account','reauth','retry']) test('pilot build submits structured forms · '+mode,async({page})=>{
  const account=mode!=='guest';
+ const saved=new Map();
+ let manager=false;
+ const owner='78100000-0000-0000-0000-000000000002';
+ const inquiryId='78100000-0000-0000-0000-000000000003';
  test.skip(!pilotBuild,'Requires a local pilot build');
  await useFiles(page);
  const project=process.env.PUBLIC_SUPABASE_URL || 'https://dz-fixture.supabase.co';
  const token='eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmaXh0dXJlIn0.fixture';
  if(account) {
-  const user={id:'78100000-0000-0000-0000-000000000002',email:'owner@example.invalid',
+  const user={id:owner,email:'owner@example.invalid',
    email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{}};
   await page.addInitScript(({project,token,user})=>{
    if(sessionStorage.getItem('fixtureInitialized')) return;
@@ -511,10 +516,20 @@ for(const mode of ['guest','account','reauth']) test('pilot build submits struct
    localStorage.setItem('dz-sb-'+new URL(project).hostname.split('.')[0]+'-auth-token',JSON.stringify({value,expiresAt}));
   },{project,token,user});
   await page.route(project+'/**',route=>{
-   const url=route.request().url();
-   return route.fulfill({json:url.endsWith('/auth/v1/user')?user:
-    url.includes('/auth/v1/token')?{access_token:token,refresh_token:'fixture',expires_in:3600,user}:
-    url.includes('/rest/v1/profiles')?{display_name:'Signed-in customer'}:[]});
+   const url=new URL(route.request().url());
+   const key=url.pathname.split('/').at(-1);
+   if(key==='user_roles') return route.fulfill({json:manager && url.searchParams.get('role')==='eq.admin'?{id:owner}:null});
+   if(key==='transport_inquiries') {
+    const row=[...saved.values()][0];
+    const match=url.searchParams.get('reference');
+    const filtered=row && (!match || match==='eq.'+row.reference) ? [row] : [];
+    return route.fulfill({json:url.searchParams.has('id')?filtered[0] ?? null:filtered});
+   }
+   if(key==='v8_available') return route.fulfill({json:false});
+   if(key==='manager_financials' || key==='manager_counts') return route.fulfill({json:[]});
+   return route.fulfill({json:key==='user'?user:
+    key==='token'?{access_token:token,refresh_token:'fixture',expires_in:3600,user}:
+    key==='profiles'?{display_name:'Signed-in customer'}:[]});
   });
  }
 
@@ -540,16 +555,22 @@ for(const mode of ['guest','account','reauth']) test('pilot build submits struct
    if(kind==='inquiry' && mode==='reauth' && receipts.length===1) {
     return route.fulfill({status:401,json:{ok:false,code:'session',requestId:requestReference}});
    }
+   if(kind==='inquiry' && !saved.has(data.reference)) {
+    saved.set(data.reference,{id:inquiryId,reference:requestReference,customer_id:account?owner:null,
+     origin:data.pickup.pickupCity,destination:data.delivery.deliveryCity,status:'new_inquiry',
+     contact_email:data.contact.email,created_at:new Date().toISOString()});
+   }
+   if(kind==='inquiry' && mode==='retry' && receipts.length===1) return route.abort('failed');
    await route.fulfill({status:200,json:{ok:true,reference:data.reference,
     ...(kind==='inquiry'?{claimAvailable:!account,accountSubmission:account,requestReference}:{})}});
   });
  }
- if(mode==='reauth') {
+ if(mode==='reauth' || mode==='retry') {
   await page.goto(path('/en/customer-portal/'));
   await page.locator('#overview').getByRole('link',{name:'New inquiry'}).click();
   await expect(page).toHaveURL(path('/en/inquiry/?from=account'));
  } else await page.goto(path('/en/inquiry/'));
- await routeAndCargo(page,'car');
+ await routeAndCargo(page,'car',mode==='retry'?['Murska Sobota','Maribor']:undefined);
  await fillRequired(page);
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
@@ -579,6 +600,14 @@ for(const mode of ['guest','account','reauth']) test('pilot build submits struct
   expect(receipts[1].data.reference).toBe(receipts[0].data.reference);
   expect(receipts[1].authorization).toBe('Bearer '+token);
  }
+ if(mode==='retry') {
+  await expect(page.getByRole('alert').filter({hasText:/Submission could not be confirmed/})).toBeVisible();
+  await btn(page,'Fixture verification').click();
+  await btn(page,'Submit inquiry').evaluate(button=>{button.click();button.click();});
+  await expect.poll(()=>receipts.length).toBe(2);
+  expect(receipts[1].data.reference).toBe(receipts[0].data.reference);
+  expect(saved.size).toBe(1);
+ }
  await expect(page.getByText('Your request has been received.')).toBeVisible();
  await expect(page.getByRole('link',{name:'Open request page'})).toHaveAttribute('href',origin+'/en/load/?ref='+requestReference);
  const claim=page.getByRole('link',{name:'Request a new link'});
@@ -592,12 +621,34 @@ for(const mode of ['guest','account','reauth']) test('pilot build submits struct
   await btn(page,'Request a new link').click();
   await expect(page.getByText(/If the details match/)).toBeVisible();
  }
+ if(mode==='retry') {
+  await page.goto(path('/en/customer-portal/#inProgress'));
+  await expect(page.locator('#inProgress').getByText(/Murska Sobota.*Maribor/)).toBeVisible();
+  await expect(page.locator('#inProgress')).toContainText(requestReference);
+  manager=true;
+  // The portal reads an AAL2 JWT from this isolated storage fixture. No hosted auth requests are made.
+  await page.evaluate(()=>{
+   const key='dz-sb-dz-fixture-auth-token';
+   const entry=JSON.parse(localStorage.getItem(key));
+   const session=JSON.parse(entry.value);
+   session.access_token=session.access_token.split('.')[0]+'.'+btoa(JSON.stringify({aal:'aal2'})).replaceAll('=','')+'.fixture';
+   entry.value=JSON.stringify(session);
+   localStorage.setItem(key,JSON.stringify(entry));
+  });
+  await page.goto(path('/en/transport-manager/#inquiries'));
+  const inquiries=page.locator('#inquiries');
+  await expect(inquiries).toContainText(requestReference);
+  await inquiries.locator('form [name=search]').first().fill(requestReference);
+  await inquiries.locator('form button').first().click();
+  await expect(inquiries).toContainText('Murska Sobota');
+  expect([...saved.values()][0].customer_id).toBe(owner);
+ }
  await page.goto(path('/en/partners/'));
  await fillRequired(page);
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit application').click();
  await expect(page.getByText('Your application was submitted for review.')).toBeVisible();
- expect(receipts).toHaveLength(mode==='reauth'?3:2);
+ expect(receipts).toHaveLength(['reauth','retry'].includes(mode)?3:2);
  const partnerReceipt=receipts.at(-1);
  expect(receipts[0].authorization).toBe(account?'Bearer '+token:undefined);
  expect(partnerReceipt.authorization).toBeUndefined();
