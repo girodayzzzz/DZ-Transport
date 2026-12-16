@@ -963,9 +963,15 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(board.getByRole('button',{name:labels.mapOverview,exact:true})).toBeVisible();
  await board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'}).click();
  await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ await page.setViewportSize({width:360,height:800});
  const offer=page.locator('#submitMarketplaceOffer');
- await offer.locator('summary').filter({hasText:labels.offerTransport}).click();
- await offer.locator('[name="p_amount"]').fill('50000');
+ await page.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
+ const amount=offer.locator('[name="p_amount"]');
+ await expect(amount).toBeFocused();
+ await amount.fill('500,505');
+ expect(await amount.evaluate(input=>input.validity.valid)).toBe(false);
+ await amount.fill('500,50');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await expect(offer.getByText(/EUR|€/).filter({hasText:'500'})).toBeVisible();
  await offer.locator('[name="p_vat"]').fill('VAT included');
  await offer.locator('[name="p_valid"]').fill('2027-12-31');
@@ -977,7 +983,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await offer.locator('input[type=checkbox]').check();
  await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
-  .toMatchObject({p_load:loadId,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+  .toMatchObject({p_load:loadId,p_amount:50050,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
 });
 
 test('Manager reviews and publishes a guest inquiry from the queue in one action',async({page})=>{
@@ -1101,9 +1107,13 @@ test('a marketplace title is a keyboard link and the listing shows only the sche
  await title.focus();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
- await expect(page.getByRole('heading',{name:'Ljubljana, 1000, Slovenia → Germany'})).toBeVisible();
+ const detail=page.locator('.request-detail');
+ await expect(detail.locator('.load-detail-route')).toContainText('Ljubljana');
+ await expect(detail.locator('.load-detail-route')).toContainText('Germany');
  await expect(page.getByText('Synthetic pallets')).toBeVisible();
- await expect(page.getByText(labels.requestScheme)).toBeVisible();
+ await expect(detail.getByRole('img')).toBeHidden();
+ await detail.getByText(labels.loadRouteMap,{exact:true}).click();
+ await expect(detail.getByText(labels.loadRouteNote,{exact:true})).toBeVisible();
  await expect(page.getByText('Secret Lane 42')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

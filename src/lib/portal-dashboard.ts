@@ -992,24 +992,46 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const details=el('details');
   const caption=published ? labels.offerTransport : labels.submit;
   details.append(el('summary',caption));
+  if(published) {
+   parent.classList.add('load-quote-panel');
+   details.className='load-quote-editor';
+  }
   details.append(el('p',labels.bindingBid),el('p',labels.billingOfferRate));
-  let previewedAmount=0;
-  const priceFields=paymentsEnabled ? [field('p_amount','amount',{type:'number',min:50,max:99999999}),
+  let previewedPrice='';
+  const basePriceFields=paymentsEnabled ? [field('p_amount','amount',{type:'number',min:50,max:99999999}),
    field('p_currency','currency',{options:options(['EUR'])}),...amountFields.slice(2)] : amountFields;
+  const priceFields=published ? [field('p_amount','loadQuoteAmount',{max:14}),...basePriceFields.slice(1)] : basePriceFields;
+  const quoteAmount=(data:FormData)=>{
+   const value=read(data,'p_amount');
+   if(!published) return Number(value);
+   const match=/^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
+   return match ? Number(match[1])*100+Number((match[2] ?? '').padEnd(2,'0')) : NaN;
+  };
+  const min=basePriceFields[0].min ?? 1;
+  const max=basePriceFields[0].max ?? 1000000000;
+  const validAmount=(amount:number)=>Number.isSafeInteger(amount) && amount>=min && amount<=max;
   const insuranceType=field('insuranceType','insuranceType',{options:options(['carrier_liability','cargo_policy'])});
   const quote=form(details,[...priceFields,field('schedule','bookingSchedule',{max:500}),
    field('conditions','bookingTerms',{type:'textarea',max:1500}),...(published?[insuranceType]:[]),acceptTerms],caption,async data=>{
-   if(previewedAmount!==Number(read(data,'p_amount'))) throw Error(labels.error);
+   const amount=quoteAmount(data);
+   if(previewedPrice!==amount+':'+read(data,'p_currency')) throw Error(labels.error);
    const attachment=data.get('insurance');
    const insurance=published && attachment instanceof File && attachment.size
     ? {p_insurance_kind:read(data,'insuranceType'),p_insurance_pdf:await encodePdf(attachment)} : {};
    await rpc(published?'submit_marketplace_offer':'submit_booking_offer',
-    {...(published?{p_load:id}:{p_opportunity:id}),...insurance,...money(data),p_plan:carrierPlan,
+    {...(published?{p_load:id}:{p_opportunity:id}),...insurance,...money(data),p_amount:amount,p_plan:carrierPlan,
     p_schedule:read(data,'schedule'),p_conditions:read(data,'conditions')});
    await refresh();
   });
   const preview=el('div');
   preview.setAttribute('aria-live','polite');
+  const amountInput=quote.querySelector<HTMLInputElement>('[name="p_amount"]')!;
+  if(published) {
+   quote.className='load-quote-form';
+   preview.className='load-quote-preview';
+   amountInput.inputMode='decimal';
+   amountInput.placeholder=labels.loadQuoteExample;
+  }
   const terms=quote.querySelector('label.portal-checkbox');
   terms?.before(preview);
   if(published) {
@@ -1025,18 +1047,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const updatePreview=async()=>{
    const current=++revision;
    const data=new FormData(quote);
-   const amount=Number(read(data,'p_amount'));
+   const amount=quoteAmount(data);
+   const currency=read(data,'p_currency');
    preview.replaceChildren();
-   previewedAmount=0;
-   if(!Number.isSafeInteger(amount) || amount<=0 || amount>1000000000) return;
+   previewedPrice='';
+   const valid=validAmount(amount);
+   if(published) amountInput.setCustomValidity(!amountInput.value || valid?'':labels.loadQuoteInvalid);
+   if(!valid) return;
+   if(published) preview.append(el('p',labels.loadQuoteCalculating));
    try {
     const fee=Number(await rpc('booking_commission_preview',{p_amount:amount,p_plan:carrierPlan}));
     if(current===revision) {
-     showFee(preview,amount,read(data,'p_currency'),carrierPlan,fee);
-     previewedAmount=amount;
+     preview.replaceChildren();
+     if(published) preview.append(el('strong',labels.loadQuotePreviewTitle));
+     showFee(preview,amount,currency,carrierPlan,fee);
+     previewedPrice=amount+':'+currency;
     }
    } catch {
-    if(current===revision) preview.append(el('p',labels.error));
+    if(current===revision) preview.replaceChildren(el('p',labels.error));
    }
   };
   quote.addEventListener('input',event=>{
@@ -3443,38 +3471,60 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    return [];
   }
   const countries=new Intl.DisplayNames([document.documentElement.lang],{type:'region'});
-  const renderPlace=(id:Row[string],city:Row[string],postal:Row[string],country:Row[string])=>
-   [placeName(id ? String(id) : undefined) ?? city,postal,countries.of(String(country))].filter(Boolean).join(', ');
-  const pickup=renderPlace(load.pickup_place,load.pickup_city,load.pickup_postal,load.origin_country);
-  const delivery=renderPlace(load.delivery_place,load.delivery_city,load.delivery_postal,load.destination_country);
+  const countryName=(country:Row[string])=>typeof country==='string' && /^[A-Z]{2}$/.test(country)
+   ? countries.of(country) ?? country : String(country ?? '');
   const detail=el('article');
   detail.className='transport-card request-detail';
-  const route=el('h2',pickup+' → '+delivery);
+  const heading=el('h2',text(String(load.category)));
+  const header=el('div');
+  header.className='load-detail-heading';
+  header.append(heading);
+  appendRequestStatus(header,load.state);
+  if(load.test_data) header.append(el('p',labels.testListing));
+  detail.append(header);
+  const route=el('dl');
+  route.className='load-detail-route';
+  for(const [label,id,city,postal,country] of [
+   ['loadPickup',load.pickup_place,load.pickup_city,load.pickup_postal,load.origin_country],
+   ['loadDelivery',load.delivery_place,load.delivery_city,load.delivery_postal,load.destination_country]
+  ]) {
+   const stop=el('div');
+   const locality=placeName(id ? String(id) : undefined) ?? String(city ?? '');
+   const title=locality || countryName(country);
+   const subtitle=[postal,locality ? countryName(country) : ''].filter(Boolean).join(' · ');
+   const location=el('dd',title);
+   if(subtitle) location.append(el('small',subtitle));
+   stop.append(el('dt',labels[String(label)]),location);
+   route.append(stop);
+  }
   detail.append(route);
-  if(load.public_reference) detail.prepend(el('p',labels.reference+' · '+load.public_reference));
-  appendRequestStatus(detail,load.state);
-  detail.append(el('p',[text(String(load.category)),load.test_data?labels.testListing:''].filter(Boolean).join(' · ')));
-  if(access?.owner && !privateWorkspace) link(detail,'#request-offers','workOfferCompare').className='button primary';
-  else if(load.can_bid) link(detail,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
-  else if(load.my_bid && !privateWorkspace) link(detail,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
+  const actions=el('div');
+  actions.className='load-detail-actions';
+  if(access?.owner && !privateWorkspace) link(actions,'#request-offers','workOfferCompare').className='button primary';
+  else if(load.can_bid) link(actions,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
+  else if(load.my_bid && !privateWorkspace) link(actions,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
   if(!userId && loginUrl) {
    const destination=new URL(loginUrl,window.location.origin);
    if(loadReference) destination.searchParams.set('request',loadReference);
    else destination.searchParams.set('listing',id);
    carryOfferHash(destination);
    if(window.location.hash==='#request-offers') destination.searchParams.set('section','offers');
-   link(detail,destination.href,'login').className='button primary';
+   link(actions,destination.href,requestOpen(load.state)?'loadSignInOffer':'login').className='button primary';
   }
-  if(load.description) detail.append(el('p',String(load.description)));
+  if(actions.childElementCount) detail.append(actions);
   const facts=el('dl');
+  facts.className='load-detail-facts';
+  const factNumber=new Intl.NumberFormat(document.documentElement.lang);
   for(const [key,label] of [['length_cm','requestLength'],['width_cm','requestWidth'],['height_cm','requestHeight'],
    ['weight_kg','requestWeight'],['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]) {
    if(load[key]===null || load[key]===undefined) continue;
    const pair=el('div');
-   pair.append(el('dt',labels[label]),el('dd',String(load[key])));
+   const value=load[key];
+   pair.append(el('dt',labels[label]),el('dd',typeof value==='number'?factNumber.format(value):String(value)));
    facts.append(pair);
   }
   if(facts.childElementCount) detail.append(facts);
+  if(load.description) detail.append(el('p',String(load.description)));
   if(load.photos?.length) {
    const gallery=el('div');
    gallery.className='request-photos';
@@ -3492,12 +3542,23 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   map.height=500;
   map.className='marketplace-map';
   map.setAttribute('role','img');
-  const marker=(id:Row[string],country:Row[string])=>placeName(id ? String(id) : undefined) ?? countries.of(String(country));
+  const marker=(id:Row[string],country:Row[string])=>placeName(id ? String(id) : undefined) ?? countryName(country);
   map.setAttribute('aria-label',labels.pickupPoint+' '+marker(load.pickup_place,load.origin_country)+
    ' · '+labels.deliveryPoint+' '+marker(load.delivery_place,load.destination_country));
   drawTransportMap(map,[],{origin:String(load.origin_country),destination:String(load.destination_country),
    pickup:load.pickup_place?String(load.pickup_place):undefined,delivery:load.delivery_place?String(load.delivery_place):undefined});
-  detail.append(map,el('p',labels.requestScheme),el('p',labels.marketplaceMapHelp));
+  const mapPanel=el('details');
+  mapPanel.className='load-detail-map';
+  mapPanel.append(el('summary',labels.loadRouteMap),map,el('p',labels.loadRouteNote));
+  detail.append(mapPanel);
+  if(load.public_reference) {
+   const reference=el('details');
+   reference.className='load-detail-reference';
+   const value=String(load.public_reference);
+   const label=recordUuid(value)?labels.reference+' · '+value.slice(0,8):labels.reference;
+   reference.append(el('summary',label),el('p',value));
+   detail.append(reference);
+  }
   if(profileUrl && load.profile) link(detail,profileUrl+'?id='+load.profile,'publicProfile');
   body.append(detail);
 
@@ -3536,14 +3597,29 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   if(load.can_bid) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
-   bidForm(section('submitMarketplaceOffer'),id,true);
+   const offerPanel=section('submitMarketplaceOffer');
+   bidForm(offerPanel,id,true);
+   const editor=offerPanel.querySelector('details')!;
+   const startOffer=detail.querySelector<HTMLAnchorElement>('[href="#submitMarketplaceOffer"]');
+   startOffer?.addEventListener('click',event=>{
+    if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    editor.open=true;
+    const target='#'+offerPanel.id;
+    if(window.location.hash!==target) window.history.pushState(null,'',target);
+    offerPanel.scrollIntoView({block:'start'});
+    editor.querySelector('input')?.focus({preventScroll:true});
+   });
+   if(window.location.hash==='#submitMarketplaceOffer') editor.open=true;
   } else if(load.my_bid) {
    const bid=section('offers');
+   bid.classList.add('load-own-quote');
+   bid.querySelector('h2')!.textContent=labels.journeyYourOffer;
    const own=el('div');
    own.id='offer-'+load.my_bid.id;
    own.tabIndex=-1;
    bid.append(own);
-   own.append(el('p',labels.journeyYourOffer+' · '+text(String(load.my_bid.status))));
+   appendRequestStatus(own,load.my_bid.status);
    if(load.my_bid.amount_minor && load.my_bid.currency) {
     offerSummary(own,load.my_bid);
     offerTerms(own,load.my_bid,false);
