@@ -468,3 +468,65 @@
 @media (max-width:760px) {
  .account-card form > .primary {width:100%;min-height:44px}
 }
+
+/* Load details and quote entry */
+.portal .load-detail-heading {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ justify-content: space-between;
+ gap: .45rem 1rem;
+ margin-block-end: 1rem;
+}
+.portal .load-detail-heading > :is(h2,p) {margin: 0}
+.portal .load-detail-heading h2 {font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2}
+.portal .request-detail > .load-detail-route {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%, 15rem),1fr));
+ gap: .75rem;
+ margin: 0 0 1rem;
+}
+.load-detail-route > div {
+ min-width: 0;
+ padding: .7rem .85rem;
+ border-inline-start: 2px solid var(--line);
+ background: var(--muted);
+ border-radius: .45rem;
+}
+.load-detail-route dt {margin-bottom: .15rem}
+.load-detail-route dd {font-size: 1.05rem; line-height: 1.35}
+.load-detail-route small {display: block; color: var(--quiet); margin-top: .2rem; font-weight: 500}
+.portal .load-detail-actions {display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem}
+.portal .request-detail > .load-detail-facts {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%, 7.5rem),1fr));
+ gap: .5rem;
+ margin-block: .75rem;
+}
+.load-detail-facts > div {padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .45rem}
+.portal :is(.load-detail-map,.load-detail-reference) {border-block-start: 1px solid var(--line); margin-block: .5rem 0}
+.portal :is(.load-detail-map,.load-detail-reference) > summary {
+ min-height: 44px;
+ padding-block: .6rem;
+ font-weight: 650;
+}
+.load-detail-map > canvas {max-width: 38rem; margin-inline: auto}
+.portal :is(.load-detail-map,.load-detail-reference) > p {font-size: .88rem; color: var(--quiet); margin-block: 0 .45rem}
+.portal :is(.load-quote-panel,.load-quote-editor) {min-width: 0}
+.portal .load-quote-editor {border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); padding: .65rem 1rem}
+.portal .load-quote-editor > summary {min-height: 44px; padding-block: .5rem; font-weight: 750}
+.portal .load-quote-editor > p {max-width: 56ch; color: var(--quiet)}
+.portal .load-quote-form {max-width: 48rem; grid-template-columns: minmax(0,1fr)}
+.portal .load-quote-form > label {min-width: 0; font-weight: 600}
+.portal .load-quote-form :is(input,textarea,select) {font-size: max(1rem,16px)}
+.portal .load-quote-form > [role="status"]:empty {display: none}
+.load-quote-preview:not(:empty) {padding: .8rem 1rem; border-radius: .5rem; background: var(--muted)}
+.load-quote-preview p {margin: .25rem 0 0}
+@media (min-width:650px) {
+ .portal .load-quote-form {grid-template-columns: minmax(0,2fr) minmax(0,1fr)}
+ .load-quote-form > :nth-child(n+3) {grid-column: 1 / -1}
+}
+@media (max-width:540px) {
+ .load-detail-actions > .button,.load-quote-form > .button {width: 100%; justify-content: center}
+}
+.portal .load-own-quote {padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper)}
