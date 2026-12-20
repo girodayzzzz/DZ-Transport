@@ -259,21 +259,34 @@ end $$;
 create trigger notice_revised_publication after update of published on dz_private.published_loads
  for each row when(not old.published and new.published) execute function dz_private.notice_revised_publication();
 
-create function dz_private.carrier_offer_name() returns text
+create function dz_private.carrier_offer_name(p_user uuid) returns text
 language sql stable set search_path='' as $$
  select coalesce(nullif(btrim(c.name),''),nullif(btrim(p.business_name),''),nullif(btrim(p.display_name),''))
  from auth.users u left join public.profiles p on p.id=u.id left join public.companies c on c.owner_id=u.id
- where u.id=auth.uid()
+ where u.id=p_user
+$$;
+
+create function dz_private.carrier_offer_profile_complete(p_user uuid) returns boolean
+language sql stable set search_path='' as $$
+ select exists(
+  select from auth.users u left join public.profiles p on p.id=u.id
+  where u.id=p_user and u.email_confirmed_at is not null
+   and dz_private.carrier_offer_name(p_user) is not null
+   and regexp_replace(coalesce(nullif(btrim(p.contact_phone),''),u.phone,''),'[ ()-]','','g') ~ '^\+?[1-9][0-9]{6,14}$'
+ )
 $$;
 
 create function dz_private.carrier_offer_profile_ready() returns boolean
 language sql stable security definer set search_path='' as $$
- select dz_private.has_role('partner') and exists(
-  select from auth.users u left join public.profiles p on p.id=u.id
-  where u.id=auth.uid() and u.email_confirmed_at is not null
-   and dz_private.carrier_offer_name() is not null
-   and regexp_replace(coalesce(nullif(btrim(p.contact_phone),''),u.phone,''),'[ ()-]','','g') ~ '^\+?[1-9][0-9]{6,14}$'
- )
+ select dz_private.has_role('partner') and dz_private.carrier_offer_profile_complete(auth.uid())
+$$;
+
+create function public.manager_carrier_offer_profiles(p_users uuid[])
+returns table(partner_id uuid,profile_complete boolean)
+language sql stable security definer set search_path='' as $$
+ select distinct a.applicant_id,dz_private.carrier_offer_profile_complete(a.applicant_id)
+ from public.partner_applications a
+ where cardinality(p_users)<=100 and a.applicant_id=any(p_users) and dz_private.has_role('admin')
 $$;
 
 create function public.carrier_offer_profile_ready() returns boolean
@@ -298,7 +311,7 @@ declare carrier_name text;
 begin
  perform 1 from public.user_roles where user_id=auth.uid() and role='partner' and approved for share;
  if not found then raise exception 'Unavailable'; end if;
- carrier_name:=dz_private.carrier_offer_name();
+ carrier_name:=dz_private.carrier_offer_name(auth.uid());
  if carrier_name is null then raise exception 'Carrier profile required'; end if;
  if public.v8_available() and (p_currency is distinct from 'EUR' or p_amount not between 50 and 99999999) then
   raise exception 'Unsupported checkout amount or currency';
@@ -347,7 +360,7 @@ begin
   or (p_insurance_pdf is null)<>(p_insurance_kind is null) or length(p_insurance_pdf)>2834000
   or (public.v8_available() and (p_currency is distinct from 'EUR' or p_amount not between 50 and 99999999))
   then raise exception 'Unavailable' using errcode='42501'; end if;
- carrier_name:=dz_private.carrier_offer_name();
+ carrier_name:=dz_private.carrier_offer_name(auth.uid());
  if carrier_name is null then raise exception 'Carrier profile required' using errcode='42501'; end if;
  select exists(select from public.notifications where quote_id=bid and event='portal_offer') into had_notice;
  update public.transport_quotes q set amount_minor=p_amount,currency=p_currency,vat_treatment=p_vat,
@@ -391,14 +404,14 @@ $$;
 
 revoke execute on function dz_private.inquiry_revision_eligible(public.transport_inquiries),
  dz_private.notice_claimed_revision(),dz_private.notice_revised_publication(),dz_private.keep_submitted_inquiry_under_review(),
- dz_private.carrier_offer_profile_ready(),dz_private.carrier_offer_name() from public,anon,authenticated,service_role;
+ dz_private.carrier_offer_profile_ready(),dz_private.carrier_offer_name(uuid),dz_private.carrier_offer_profile_complete(uuid) from public,anon,authenticated,service_role;
 revoke execute on function public.transport_inquiry_revision(uuid),public.request_inquiry_revision(uuid,text[],text),
- public.decide_inquiry_revision(uuid,boolean,text),public.carrier_offer_profile_ready(),public.marketplace_revision_can_reoffer(uuid),
+ public.decide_inquiry_revision(uuid,boolean,text),public.manager_carrier_offer_profiles(uuid[]),public.carrier_offer_profile_ready(),public.marketplace_revision_can_reoffer(uuid),
  public.renew_marketplace_offer(uuid,uuid,integer,text,text,date,text,text,text,text,text),
  public.submit_carrier_quote(uuid,integer,text,text,date,text),public.submit_inquiry_revision(uuid,uuid,jsonb,uuid)
  from public,anon,authenticated,service_role;
 grant execute on function public.transport_inquiry_revision(uuid),public.request_inquiry_revision(uuid,text[],text),
- public.decide_inquiry_revision(uuid,boolean,text),public.carrier_offer_profile_ready(),public.marketplace_revision_can_reoffer(uuid),
+ public.decide_inquiry_revision(uuid,boolean,text),public.manager_carrier_offer_profiles(uuid[]),public.carrier_offer_profile_ready(),public.marketplace_revision_can_reoffer(uuid),
  public.renew_marketplace_offer(uuid,uuid,integer,text,text,date,text,text,text,text,text),
  public.submit_carrier_quote(uuid,integer,text,text,date,text) to authenticated;
 grant execute on function public.submit_inquiry_revision(uuid,uuid,jsonb,uuid) to service_role;

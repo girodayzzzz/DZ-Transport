@@ -11,6 +11,8 @@ insert into public.user_roles(user_id,role,approved) values
 insert into public.companies(owner_id,name,coverage,services) values
  ('31000000-0000-0000-0000-000000000003','Fixture carrier','SI','Pallets'),
  ('31000000-0000-0000-0000-000000000004','Other carrier','DE','Pallets');
+insert into public.partner_applications(applicant_id,state)
+ values('31000000-0000-0000-0000-000000000003','approved');
 select set_config('revision.original','{"transportCategory":"pallet","language":"sl","contact":{"email":"revision-owner@example.invalid"},
  "pickup":{"pickupCity":"Ljubljana","pickupPostal":"1000","pickupCountry":"SI","pickupAddress":"Private Lane 42"},
  "delivery":{"deliveryCity":"Berlin","deliveryPostal":"10115","deliveryCountry":"DE"},
@@ -39,6 +41,8 @@ select set_config('revision.id',public.request_inquiry_revision(current_setting(
  array['cargo'],'Confirm packaged weight')::text,true);
 do $$
 begin
+ if not exists(select from public.manager_carrier_offer_profiles(array['31000000-0000-0000-0000-000000000003'::uuid])
+  where not profile_complete) then raise exception 'Manager did not see incomplete approved profile'; end if;
  if public.request_inquiry_revision(current_setting('revision.inquiry')::uuid,array['cargo'],'Confirm packaged weight')::text
   <>current_setting('revision.id') then raise exception 'Manager retry duplicated request'; end if;
 end $$;

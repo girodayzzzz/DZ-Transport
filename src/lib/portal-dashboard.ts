@@ -1585,8 +1585,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
   const partnerOptions=applications.filter(row=>row.state==='approved' && row.applicant_id)
    .map(row=>[String(row.applicant_id),String(companies.find(company=>company.owner_id===row.applicant_id)?.name ?? row.applicant_id)] as [string,string]);
-  table(section('application'),applications.map(row=>({...row,...companies.find(company=>company.owner_id===row.applicant_id)})),
-   [['name','company'],['services','services'],['coverage','coverage'],['state','status'],['created_at','date']],(cell,row)=>{
+  const applicantIds=applications.map(row=>row.applicant_id).filter(recordUuid);
+  const profiles=applicantIds.length?await client.rpc('manager_carrier_offer_profiles',{p_users:applicantIds}):null;
+  const readiness=new Map((Array.isArray(profiles?.data)?profiles.data:[]).map(row=>[row.partner_id,row.profile_complete]));
+  table(section('application'),applications.map(row=>({
+   ...row,...companies.find(company=>company.owner_id===row.applicant_id),
+   offerProfile:readiness.has(row.applicant_id)?labels[readiness.get(row.applicant_id)?'offerProfileComplete':'offerProfileIncomplete']:null
+  })),
+   [['name','company'],['services','services'],['coverage','coverage'],['state','status'],['offerProfile','offerProfileState'],['created_at','date']],(cell,row)=>{
     const parent=el('div');
     parent.id='application-'+row.id;
     cell.append(parent);
