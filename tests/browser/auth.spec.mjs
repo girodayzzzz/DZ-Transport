@@ -37,7 +37,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,workflowLists=false}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -300,6 +300,28 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const key=url.pathname.split('/').at(-1);
    if(key==='transport_conversations' && canonicalRequest==='chat' && url.searchParams.has('id'))
     return respond(fixtures.transport_conversations);
+   if(workflowLists) {
+    if(!partner && key==='transport_inquiries') return respond([
+     {...fixtures.transport_inquiries[0],origin:'Črnomelj',destination:'Ljubljana'},
+     {id:chatId,reference:'Second reference',origin:'Maribor',destination:'Graz',status:'under_review'},
+     {id:orderId,reference:'Archived reference',origin:'Graz',destination:'Ptuj',status:'completed'}
+    ]);
+    if(partner && key==='portal_assignment_dates') return respond([
+     {order_id:orderId,pickup_date:'2020-12-02',delivery_date:'2032-01-04'},
+     {order_id:chatId,pickup_date:'2020-12-01',delivery_date:'2032-01-04'}
+    ]);
+    if(partner && key==='transport_assignments') return respond([...fixtures.transport_assignments,{order_id:chatId}]);
+    if(partner && key==='transport_orders') return respond([...fixtures.transport_orders,{id:chatId,inquiry_id:chatId}]);
+    if(partner && key==='transport_status_history') return respond([...fixtures.transport_status_history,{inquiry_id:chatId,status:'picked_up'}]);
+    if(partner && key==='transport_opportunities') return respond([
+     {id:loadId,inquiry_id:loadId,summary:'Kranj to Berlin',open:true,marketplace:true},
+     {id:chatId,inquiry_id:chatId,summary:'Gradec to Maribor',open:true,marketplace:true}
+    ]);
+    if(partner && key==='transport_quotes') return respond([
+     {id:loadId,opportunity_id:loadId,status:'sent',amount_minor:26000,currency:'EUR',valid_until:'2032-01-02'},
+     {id:chatId,opportunity_id:chatId,status:'withdrawn',amount_minor:46000,currency:'EUR',valid_until:'2032-01-02'}
+    ]);
+   }
    if(key==='transport_inquiries' && url.searchParams.get('id')?.startsWith('eq.') && manager && (workspaceFixture || publication)) return respond(fixtures.transport_inquiries[0]);
    if(longChat && key==='transport_messages') {
     const filter=url.searchParams.get('or') ?? '';
@@ -2202,10 +2224,25 @@ for(const width of [320,390,1366]) test('workspace screenshot · manager operati
  await expect(panel).toBeHidden();
  await expect(category).toHaveAttribute('aria-pressed','true');
  await expect(action).toBeFocused();
- await expect(overview.getByRole('heading',{name:'Confirm loading access'})).toBeVisible();
- await expect(overview.getByRole('heading',{name:dictionary.managerResponse})).toBeVisible();
- await overview.getByRole('button',{name:new RegExp(dictionary.managerResponseCases)}).click();
+ await overview.getByRole('link',{name:dictionary.managerTasks,exact:true}).click();
+ const tasks=page.locator('#managerTasks');
+ await expect(tasks.getByRole('heading',{name:'Confirm loading access'})).toBeVisible();
+ const taskOpen=tasks.getByRole('button',{name:dictionary.managerOpenInquiry});
+ await taskOpen.click();
+ await expect(panel).toBeVisible();
+ await expect(panel.getByLabel(dictionary.managerTaskDescription)).toHaveValue('Confirm loading access');
+ await page.keyboard.press('Escape');
+ await expect(taskOpen).toBeFocused();
+ await showDashboard(page,'view-managerReports');
+ const reports=page.locator('#managerResponse');
+ await expect(reports.getByRole('heading',{name:dictionary.managerResponse})).toBeVisible();
+ await reports.getByRole('button',{name:new RegExp(dictionary.managerResponseCases)}).click();
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_carrier_response')).at(-1)?.data).toMatchObject({p_origin:'SI',p_destination:'AT'});
+ const reportOpen=reports.getByRole('button',{name:dictionary.managerOpenInquiry});
+ await reportOpen.click();
+ await expect(panel).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(reportOpen).toBeFocused();
 });
 
 
@@ -2226,4 +2263,61 @@ test('operator only sees the assigned inquiry task and can complete it',async({p
  await panel.getByRole('button',{name:dictionary.managerTaskComplete}).click();
  await expect(panel.getByRole('heading',{name:task.description})).toHaveCount(0);
  expect(calls.find(call=>call.path.endsWith('/complete_inquiry_task')).data).toEqual({p_task:task.id,p_version:task.updated_at});
+});
+
+
+test('workspace screenshot · customer filters loaded inquiries and can open a filtered-out record link',async({page},info)=>{
+ const {open,dictionary}=await setup(page,{lang:'sl',v7:true,workspaceFixture:true,workflowLists:true});
+ await page.setViewportSize({width:320,height:820});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'view-myInquiries');
+ const panel=page.locator('#inProgress');
+ const search=panel.getByRole('searchbox',{name:dictionary.workspaceListSearch});
+ await search.fill('crnomelj ljubljana');
+ await expect(panel.locator('#request-'+loadId)).toBeVisible();
+ await expect(panel.locator('#request-'+chatId)).toBeHidden();
+ await expect(page.locator('#pastTransports')).toContainText('Archived reference');
+ await page.screenshot({path:info.outputPath('portal-customer-filters.png'),fullPage:true});
+ await search.fill('missing');
+ await expect(panel.getByRole('status')).toHaveText(dictionary.workspaceListNoResults);
+ await panel.getByRole('button',{name:dictionary.workspaceListReset}).click();
+ await expect(search).toBeFocused();
+ await panel.getByRole('combobox',{name:dictionary.status,exact:true}).selectOption('under_review');
+ await expect(panel.locator('#request-'+loadId)).toBeHidden();
+ await showDashboard(page,'request-'+loadId);
+ await expect(panel.locator('#request-'+loadId)).toBeFocused();
+ await expect(panel.getByRole('combobox',{name:dictionary.status,exact:true})).toHaveValue('');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('workspace screenshot · carrier retains overdue stops and filters offers and assignments',async({page},info)=>{
+ const {open,dictionary}=await setup(page,{lang:'de',v7:true,workspaceFixture:true,partner:true,booking:true,workflowLists:true});
+ await page.setViewportSize({width:390,height:820});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'overview');
+ const schedule=page.locator('#workSchedule');
+ await expect(schedule.getByRole('heading',{name:dictionary.workOverdue})).toBeVisible();
+ await expect(schedule.locator('time[datetime^="2020"]')).toHaveCount(1);
+ await expect(schedule.locator('time[datetime="2020-12-02"]')).toBeVisible();
+ await expect(schedule.locator('time[datetime="2032-01-04"]')).toHaveCount(2);
+ await page.screenshot({path:info.outputPath('portal-carrier-overdue.png'),fullPage:true});
+ await showDashboard(page,'view-workOffers');
+ const offers=page.locator('#offers');
+ await offers.getByRole('searchbox',{name:dictionary.workspaceOfferSearch}).fill('berlin');
+ await expect(offers.locator('#offer-'+loadId)).toBeVisible();
+ await expect(offers.locator('#offer-'+chatId)).toBeHidden();
+ await showDashboard(page,'offer-'+chatId);
+ await expect(offers.locator('#offer-'+chatId)).toBeVisible();
+ await showDashboard(page,'view-workTransports');
+ const assignments=page.locator('#assignments');
+ await assignments.getByRole('combobox',{name:dictionary.status,exact:true}).selectOption('picked_up');
+ await expect(assignments.locator('#assignment-'+chatId)).toBeVisible();
+ await expect(assignments.locator('#assignment-'+orderId)).toBeHidden();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

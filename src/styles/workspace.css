@@ -620,3 +620,24 @@
 [data-inquiry-section] {
  scroll-margin-block: .75rem;
 }
+
+.portal form.workspace-list-filter {
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+ align-items: end;
+ margin-block: .85rem .45rem;
+ max-width: none;
+}
+.workspace-list-filter label {min-width: 0}
+.workspace-list-filter :is(input, select) {min-height: 44px}
+.workspace-list-results {color: var(--quiet); font-size: .9rem}
+.manager-workspace-shortcuts {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .55rem;
+ margin-block: .75rem 1rem;
+}
+.workspace-schedule-overdue {
+ border-inline-start: .2rem solid #a84216;
+ padding-inline-start: .8rem;
+}
+.workspace-schedule h3 {margin-block: .8rem .35rem}

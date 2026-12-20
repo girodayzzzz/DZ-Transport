@@ -1,7 +1,9 @@
+import {revealWorkspaceRecord} from './workspace-list-filter';
+
 const navigationEvents = new WeakMap<HTMLElement, AbortController>();
 
 const dashboardGroups: Record<string, string[]> = {
- overview: ['managerAttention', 'overview', 'managerWork', 'journeyMetrics', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
+ overview: ['managerAttention', 'overview', 'managerWork', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
  workMessages: ['chat'],
@@ -49,6 +51,8 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
  if(page==='manager') {
   groups.customerDirectory=['customerDirectory'];
   groups.userDirectory=['userDirectory'];
+  groups.managerTasks=['managerTasks'];
+  groups.managerReports=['journeyMetrics','managerResponse'];
  }
  if(body.querySelector('[data-legacy-notices]')) {
   groups.workMessages=['chat','notifications'];
@@ -109,6 +113,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   }
   nav.toggleAttribute('data-secondary-current',Boolean(secondary.querySelector('[aria-current]')));
   setWorkspaceSection(links.get(active)?.textContent ?? '');
+  if(target) revealWorkspaceRecord(target);
   if(target instanceof HTMLDetailsElement && section) target.open=true;
   if(section) {
    target?.scrollIntoView({block:'nearest'});
