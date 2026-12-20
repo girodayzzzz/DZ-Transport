@@ -15,6 +15,7 @@ insert into public.user_roles(user_id,role,approved) values
  ('27000000-0000-0000-0000-000000000005','operator',true),
  ('27000000-0000-0000-0000-000000000006','partner',false),
  ('27000000-0000-0000-0000-000000000007','partner',true);
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
 insert into public.companies(owner_id,name,coverage,services)
 select id,email,'SI','Cargo' from auth.users where right(id::text,1) in ('3','4','7');
 update auth.users set email_confirmed_at=now() where email='pending@example.invalid';

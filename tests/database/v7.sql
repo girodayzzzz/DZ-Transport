@@ -9,6 +9,9 @@ insert into public.user_roles(user_id,role,approved) values
  ('77000000-0000-0000-0000-000000000002','partner',true),
  ('77000000-0000-0000-0000-000000000003','partner',true),
  ('77000000-0000-0000-0000-000000000004','admin',true);
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
+insert into public.profiles(id,display_name)
+ select user_id,'Fixture carrier' from public.user_roles where role='partner' and approved;
 insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,status)
 select id,'77000000-0000-0000-0000-000000000001','buyer@example.invalid',
  'Private pickup','Private delivery','Private cargo notes','awaiting_carrier_offer'

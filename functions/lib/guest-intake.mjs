@@ -36,7 +36,7 @@ export async function verifyGuestChallenge(env,origin,ip,token,action) {
  return challenge.success===true && challenge.hostname===new URL(origin).hostname && challenge.action===action;
 }
 
-export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}) {
+export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc,revisionRpc}) {
  return async context=>{
   const {request,env}=context;
   const origin = httpsOrigin(env.DZ_SITE_ORIGIN);
@@ -55,11 +55,19 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
    return fail(503,'intake_configuration');
   }
   let stage='challenge_unavailable';
-  let payload,token;
+  let payload,token,revision,revisionVersion;
   try {
    const input=await readJson(request);
    token=input.turnstileToken;
    if (typeof token!=='string' || !token || token.length>2048) return fail(400,'invalid_input');
+   if(input.revision!==undefined) {
+    if(!revisionRpc || typeof input.revision!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision))
+     return fail(400,'invalid_input');
+    revision=input.revision;
+    revisionVersion=input.revisionVersion ?? null;
+    if(revisionVersion!==null && (typeof revisionVersion!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(revisionVersion)))
+     return fail(400,'invalid_input');
+   }
    payload=validate(input);
   } catch (error) {
    if(action==='guest-inquiry' && error instanceof IntakeFieldError)
@@ -71,7 +79,7 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
    stage='auth_unavailable';
    let customer;
    const authorization=accountRpc && request.headers.get('Authorization');
-   if(accountRpc && request.headers.get('X-DZT-Account')==='1' && !authorization) return fail(401,'session');
+   if((revision || accountRpc && request.headers.get('X-DZT-Account')==='1') && !authorization) return fail(401,'session');
    if(authorization) {
     if(authorization.length>8192 || !/^Bearer [\w.-]+$/.test(authorization)) return fail(401,'session');
     if(!env.SUPABASE_PUBLISHABLE_KEY) return fail(503,'auth_configuration');
@@ -87,16 +95,22 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
     customer=account.id;
    }
    stage='storage_unavailable';
-   const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+(customer?accountRpc:rpc),{
+   const procedure=revision ? revisionRpc : customer ? accountRpc : rpc;
+   const parameters=revision ? {p_inquiry:revision,p_customer:customer,p_payload:payload,p_version:revisionVersion} : {
+    p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,
+    ...args?.(payload),...(customer?{p_customer:customer}:{})
+   };
+   const database=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/'+procedure,{
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json',apikey:env.SUPABASE_SECRET_KEY},
-    body:JSON.stringify({
-     p_ref:payload.reference,p_network:await networkKey(env.DZ_IP_HASH_KEY,ip),p_payload:payload,...args?.(payload),...(customer?{p_customer:customer}:{})
-    })
+    body:JSON.stringify(parameters)
    });
    if(database.status>=300 && database.status<400) return fail(503,stage);
    const result=await database.json();
    if (!database.ok) {
+    if(revision && result?.code==='42501') return fail(403,'revision_unavailable');
+    if(revision && result?.code==='55000') return fail(409,'revision_conflict');
+    if(revision && result?.code==='22023') return fail(422,'revision_invalid');
     if(result?.code==='P0002') return fail(429,'rate_limit');
     if(result?.code==='PGRST202' || result?.code==='42883') return fail(503,'intake_rpc_missing');
     return fail(503,stage);

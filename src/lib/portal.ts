@@ -30,9 +30,10 @@ export async function mountPortal(root:HTMLElement) {
  let returnOffers=false;
  let returnListing='';
  let returnOffer='';
+ let returnRevision='';
  const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
   ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnOffers?'#request-offers':'')
-  : absolute(links[target])+(target==='inquiry' ? '?from=account' : workspaceRecord ? '#'+workspaceRecord : ''));
+  : absolute(links[target])+(target==='inquiry' ? '?from=account'+(returnRevision?'&revision='+returnRevision:'') : workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
  if(page==='login') {
@@ -46,7 +47,7 @@ export async function mountPortal(root:HTMLElement) {
   } catch {}
   if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,offer:recordUuid(offer)?offer:undefined}));} catch {}
   if(query.get('next')==='inquiry') try {
-   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry'}));
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry',revision:query.get('revision')}));
    sessionStorage.removeItem(requestReturnKey);
   } catch {}
   if(request) try {
@@ -172,7 +173,10 @@ export async function mountPortal(root:HTMLElement) {
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
     sessionStorage.removeItem(workspaceReturnKey);
-    if(target?.portal==='inquiry') return 'inquiry';
+    if(target?.portal==='inquiry') {
+     if(recordUuid(target.revision)) returnRevision=target.revision;
+     return 'inquiry';
+    }
     if((isWorkspaceRecord(target?.record) || target?.record==='notifications') && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
      || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id)))) {
      workspaceRecord=target.record;
@@ -292,7 +296,7 @@ export async function mountPortal(root:HTMLElement) {
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
     loadUrl:links.load,profileUrl:links.publicProfile,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
     customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
-    loginUrl:links.login,accountUrl:configuration.partner?links.account:undefined,
+    loginUrl:links.login,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,accountUrl:configuration.partner?links.account:undefined,
     bidIdentity:session?.user ? {emailConfirmed:Boolean(session.user.email_confirmed_at),phone:session.user.phone} : undefined,claimUrl:configuration.guestClaim?links.claimInquiry:undefined,findTransportUrl:configuration.partner?links.findTransport:undefined});
    return;
   }

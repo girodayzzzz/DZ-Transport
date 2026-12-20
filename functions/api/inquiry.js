@@ -6,7 +6,7 @@ const route=(place,prefix)=>[place[prefix+'City'],place[prefix+'Postal'],place[p
 
 export const onRequest=guestIntake({
  flag:'DZ_GUEST_INTAKE',action:'guest-inquiry',validate:validateGuestInquiry,rpc:'ingest_guest_inquiry',
- afterSave:startGuestClaim,accountRpc:'ingest_account_inquiry',
+ afterSave:startGuestClaim,accountRpc:'ingest_account_inquiry',revisionRpc:'submit_inquiry_revision',
  args:payload=>({p_email:payload.contact.email,p_origin:route(payload.pickup,'pickup'),
   p_destination:route(payload.delivery,'delivery'),p_category:payload.transportCategory})
 });

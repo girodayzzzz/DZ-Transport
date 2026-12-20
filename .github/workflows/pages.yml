@@ -168,6 +168,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-journey.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/customer-directory.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/workspace-directories.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-revisions.sql
           bash tests/database/quick-deal-concurrency.sh
           bash tests/database/v8-concurrency.sh
           bash tests/database/guest-claim-concurrency.sh

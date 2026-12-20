@@ -1,3 +1,4 @@
+import {revisionFields,type InquiryRevision} from './inquiry-revision';
 import {cargoContents,cargoPublicDraft,concreteCargo} from './cargo-review.mjs';
 import {phoneValid} from './form-core.mjs';
 import {mountCustomerDirectory} from './customer-directory';
@@ -996,9 +997,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
  }
 
- function bidForm(parent:HTMLElement,id:string,published=false) {
+ function bidForm(parent:HTMLElement,id:string,published=false,renewalRevision?:string) {
   const details=el('details');
-  const caption=published ? labels.offerTransport : labels.submit;
+  const caption=renewalRevision?labels.inquiryRevisionRenew:published ? labels.offerTransport : labels.submit;
   details.append(el('summary',caption));
   if(published) {
    parent.classList.add('load-quote-panel');
@@ -1026,8 +1027,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const attachment=data.get('insurance');
    const insurance=published && attachment instanceof File && attachment.size
     ? {p_insurance_kind:read(data,'insuranceType'),p_insurance_pdf:await encodePdf(attachment)} : {};
-   await rpc(published?'submit_marketplace_offer':'submit_booking_offer',
-    {...(published?{p_load:id}:{p_opportunity:id}),...insurance,...money(data),p_amount:amount,p_plan:carrierPlan,
+   await rpc(renewalRevision?'renew_marketplace_offer':published?'submit_marketplace_offer':'submit_booking_offer',
+    {...(published?{p_load:id}:{p_opportunity:id}),...(renewalRevision?{p_revision:renewalRevision}:{}),...insurance,...money(data),p_amount:amount,p_plan:carrierPlan,
     p_schedule:read(data,'schedule'),p_conditions:read(data,'conditions')});
    await refresh();
    if(published) {
@@ -1387,6 +1388,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   table(panel,applications,[['state','status']]);
   table(section('company'),companies,[['name','company'],['services','services'],['coverage','coverage']]);
   if(applications[0]?.state!=='approved') return;
+  const readiness=await client.rpc('carrier_offer_profile_ready');
+  if(readiness.data===false && accountUrl) {
+   panel.append(el('p',labels.inquiryRevisionProfileHelp));
+   link(panel,accountUrl+'#my-profile','loadCompleteProfile').className='button secondary';
+  }
   const marketplace=await marketplaceRows('marketplace_card_listings','marketplace_active_listings');
   const submitted=quotes.filter(row=>opportunities.some(opportunity=>opportunity.id===row.opportunity_id));
   const response=submitted.length?await client.rpc('my_marketplace_bid_links',{p_bids:submitted.map(row=>row.id)}):null;
@@ -1869,6 +1875,60 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const carrierOffers=new Map(carrierOfferEntries);
    return [quotes,orders,notes,scopedPayments,costs,carrierOffers,assignments] as const;
   }
+  async function managerRevision(panel:HTMLElement,row:Row,render:(target:HTMLElement,details?:Record<string,Record<string,unknown>>)=>void) {
+   const {data,error}=await client.rpc('transport_inquiry_revision',{p_inquiry:row.id});
+   const revision=data as InquiryRevision|null;
+   if(error || !revision || (!revision.can_request && !revision.latest)) return;
+   panel.hidden=false;
+   panel.className='transport-card shipment-review-panel';
+   panel.append(el('h3',labels.inquiryRevision));
+   const latest=revision.latest;
+   if(latest) {
+    appendRevisionHistory(panel,revision);
+    for(const text of [latest.request_note,latest.decision_note]) if(text) panel.append(el('p',text));
+    if(latest.proposal && latest.state==='submitted') {
+     const publication=panel.parentElement?.querySelector<HTMLElement>('[data-marketplace-publication]');
+     if(publication) publication.hidden=true;
+     const comparison=el('details');
+     comparison.open=true;
+     comparison.append(el('summary',labels.inquiryRevisionProposal));
+     const groups=el('div');
+     groups.className='shipment-review';
+     render(groups,latest.proposal);
+     comparison.append(groups);
+     panel.append(comparison,el('p',labels.inquiryRevisionRepublish));
+     action(panel,'inquiryRevisionApprove',[field('confirm','review',{type:'checkbox'})],async()=>{
+      await rpc('decide_inquiry_revision',{p_revision:latest.id,p_approve:true});
+     });
+    }
+    if(latest.previous) {
+     const previous=el('details');
+     previous.append(el('summary',labels.inquiryRevisionPrevious));
+     const groups=el('div');
+     groups.className='shipment-review';
+     render(groups,latest.previous);
+     previous.append(groups);
+     panel.append(previous);
+    }
+    if(['requested','submitted'].includes(latest.state)) {
+     action(panel,'inquiryRevisionReject',[field('reason','inquiryRevisionDecision',{type:'textarea',max:1200})],async values=>{
+      await rpc('decide_inquiry_revision',{p_revision:latest.id,p_approve:false,p_note:read(values,'reason')});
+     });
+    }
+   }
+   if(revision.can_request) {
+    if(!row.customer_id) panel.append(el('p',labels.inquiryRevisionGuest));
+    action(panel,'inquiryRevisionRequest',[
+     ...revisionFields.map(key=>field(key,'revisionField_'+key,{type:'checkbox',optional:true})),
+     field('note','inquiryRevisionReason',{type:'textarea',max:1200})
+    ],async values=>{
+     const fields=revisionFields.filter(key=>values.has(key));
+     if(!fields.length) throw Error(labels.inquiryRevisionFieldsMissing);
+     await rpc('request_inquiry_revision',{p_inquiry:row.id,p_fields:fields,p_note:read(values,'note')});
+    });
+   }
+  }
+
   function renderInquiries(container:HTMLElement,matches:Row[],quotes:Row[],orders:Row[],notes:Row[],scopedPayments:Row[],costs:Row[],
    carrierOffers:Map<Row[string],Row|null>,assignments:Row[]) {
    for(const row of matches) {
@@ -1920,6 +1980,33 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      }
      if(links.childElementCount) contactBody.append(links);
     };
+    const revisionPanel=el('section');
+    revisionPanel.hidden=true;
+    contact.after(revisionPanel);
+    function renderShipmentData(target:HTMLElement,source?:Record<string,Record<string,unknown>>) {
+    for(const [key,label] of [['pickup','origin'],['delivery','destination'],['cargo','cargo'],['schedule','schedule']]) {
+     const data=source?.[key];
+     if(!data) continue;
+     const block=el('section');
+     block.append(el('h3',labels[label]));
+     const facts=el('dl');
+     const append=(name:string,value:unknown)=>{
+      const field=inquiryFields.get(name);
+      if(!field || value==null || value==='') return;
+      const option=field.options.find(candidate=>candidate[0]===value);
+      const answer=typeof value==='boolean'?labels[value?'yes':'no']:option?.[language+1] ?? String(value);
+      facts.append(el('dt',field.labels[language]),el('dd',answer));
+     };
+     for(const [name,value] of Object.entries(data)) {
+      if(name==='items' && Array.isArray(value)) for(const [index,item] of value.entries()) {
+       facts.append(el('dt',labels.cargoItem),el('dd',String(index+1)));
+       for(const [key,value] of Object.entries(item)) append(key,value);
+      } else append(name,value);
+     }
+     block.append(facts);
+     target.append(block);
+    }
+    }
     details.addEventListener('toggle',async()=>{
      if(!details.open || review.dataset.loaded) return;
      review.dataset.loaded='true';
@@ -1932,28 +2019,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       if(pickup?.pickupCity && pickup.pickupPostal && delivery && pickup.pickupCountry===delivery.deliveryCountry
        && placeSearchKey(String(pickup.pickupCity))===placeSearchKey(String(delivery.deliveryCity))
        && pickup.pickupPostal===delivery.deliveryPostal) review.append(el('p',labels.shipmentRouteReview));
-      for(const [key,label] of [['pickup','origin'],['delivery','destination'],['cargo','cargo'],['schedule','schedule']]) {
-       const data=receipt?.details[key];
-       if(!data) continue;
-       const block=el('section');
-       block.append(el('h3',labels[label]));
-       const facts=el('dl');
-       const append=(name:string,value:unknown)=>{
-        const field=inquiryFields.get(name);
-        if(!field || value==null || value==='') return;
-        const option=field.options.find(candidate=>candidate[0]===value);
-        const answer=typeof value==='boolean'?labels[value?'yes':'no']:option?.[language+1] ?? String(value);
-        facts.append(el('dt',field.labels[language]),el('dd',answer));
-       };
-       for(const [name,value] of Object.entries(data)) {
-        if(name==='items' && Array.isArray(value)) for(const [index,item] of value.entries()) {
-         facts.append(el('dt',labels.cargoItem),el('dd',String(index+1)));
-         for(const [key,value] of Object.entries(item)) append(key,value);
-        } else append(name,value);
-       }
-       block.append(facts);
-       review.append(block);
-      }
+      renderShipmentData(review,receipt?.details);
+      await managerRevision(revisionPanel,row,renderShipmentData);
       if(recordUuid(row.customer_id)) {
        const registration=await client.rpc('manager_confirmed_registration',{p_id:row.customer_id});
        if(registration.data?.email) {
@@ -2642,6 +2709,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  function noticeHref(row:Row) {
+  if(row.event==='inquiry_revision_reopened' && recordUuid(row.inquiry_id)) return carrierInquiryLinks.get(row.inquiry_id);
   if(row.event==='marketplace_answer' && recordUuid(row.target_state)) return loadUrl+'?id='+row.target_state+'#questions';
   const chat=row.conversation_id && conversations.find(entry=>entry.id===row.conversation_id);
   const booking=chat && bookingOrders.find(entry=>entry.order_id===chat.order_id);
@@ -3485,6 +3553,44 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(offerTarget && target instanceof HTMLElement) target.focus({preventScroll:true});
  }
 
+ function appendRevisionHistory(panel:HTMLElement,revision:InquiryRevision) {
+  const latest=revision.latest;
+  if(!latest) return;
+  panel.append(el('p',labels['revisionState_'+latest.state]));
+  if(latest.fields?.length) panel.append(el('p',latest.fields.map(key=>labels['revisionField_'+key]).filter(Boolean).join(' · ')));
+  if((revision.history?.length ?? 0)>1) {
+   const history=el('details');
+   history.append(el('summary',labels.history));
+   const list=el('ul');
+   for(const event of revision.history ?? []) list.append(el('li',
+    labels['revisionState_'+event.state]+' · '+cell('created_at',event.decided_at ?? event.submitted_at ?? event.created_at)));
+   history.append(list);
+   panel.append(history);
+  }
+ }
+
+ async function ownerRevision(parent:HTMLElement,inquiryId:string) {
+  if(!recordUuid(inquiryId)) return false;
+  const {data,error}=await client.rpc('transport_inquiry_revision',{p_inquiry:inquiryId});
+  const revision=data as InquiryRevision|null;
+  if(error || !revision || (!revision.can_edit && !revision.latest)) return false;
+  const panel=el('section');
+  panel.className='transport-card';
+  panel.id='inquiry-revision';
+  panel.append(el('h3',labels.inquiryRevision));
+  appendRevisionHistory(panel,revision);
+  for(const text of [revision.latest?.request_note,revision.latest?.decision_note]) if(text) panel.append(el('p',text));
+  if(revision.can_edit && inquiryUrl) {
+   const destination=new URL(inquiryUrl,window.location.origin);
+   destination.searchParams.set('revision',inquiryId);
+   link(panel,destination.href,'inquiryRevisionEdit').className='button secondary';
+  }
+  const paused=revision.latest?.state==='submitted';
+  if(paused) panel.append(el('p',labels.inquiryRevisionPaused));
+  parent.append(panel);
+  return paused;
+ }
+
  async function requestByReference(reference:string) {
   const request=await rpc('transport_request_page',{p_reference:reference}) as Row|null;
   if(!request) {
@@ -3509,6 +3615,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
   }
   if(request.description) panel.append(el('p',String(request.description)));
+  const revisionPaused=request.role==='customer' && await ownerRevision(panel,String(request.id));
   const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
   const actions=el('div');
   actions.className='actions';
@@ -3550,7 +3657,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      form(actions,[],labels.resumePayment,async()=>checkout(String(payment.kind),
       payment.quote_id ? String(payment.quote_id) : null,undefined,String(payment.id)));
     } else if(request.payment_id) primary(home+'#payment-'+request.payment_id,'inquiryPayment');
-    else if(!order) compare=primary('#request-offers','workOfferCompare');
+    else if(!order && !revisionPaused) compare=primary('#request-offers','workOfferCompare');
     else if(bookingTarget) primary('#booking-'+order,'workViewProgress');
     else primary(home+record,'workOwnRecord');
    } else if(request.role==='carrier' && order) {
@@ -3602,7 +3709,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    return [];
   }
   const access=userId ? await rpc('marketplace_request_access',{p_load:id}) as Row|null : null;
-  if(!privateWorkspace && access?.order_id && recordUuid(access.reference)) {
+  if(!privateWorkspace && (access?.order_id || access?.owner) && recordUuid(access.reference)) {
    await requestByReference(String(access.reference));
    return [];
   }
@@ -3636,25 +3743,29 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   detail.append(route);
   const actions=el('div');
   actions.className='load-detail-actions';
-  let eligibleToBid=Boolean(load.can_bid);
+  const renewal=load.my_bid?.status==='withdrawn' && userId
+   ? (await client.rpc('marketplace_revision_can_reoffer',{p_load:id})).data : null;
+  let eligibleToBid=Boolean(load.can_bid || recordUuid(renewal));
   const accountDestination=accountUrl ? new URL(accountUrl,window.location.origin) : null;
   if(accountDestination) accountDestination.searchParams.set('listing',id);
-  if(load.can_bid && userId) {
+  if(eligibleToBid && userId) {
    const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone').eq('id',userId).maybeSingle();
    let name=profile?.display_name?.trim() || profile?.business_name?.trim();
    if(!name) {
     const {data:company}=await client.from('companies').select('name').eq('owner_id',userId).maybeSingle();
     name=company?.name?.trim();
    }
-   eligibleToBid=Boolean(bidIdentity?.emailConfirmed && name && phoneValid(String(profile?.contact_phone || bidIdentity?.phone || '')));
+   const profileCheck=await client.rpc('carrier_offer_profile_ready');
+   eligibleToBid=typeof profileCheck.data==='boolean' ? profileCheck.data
+    : Boolean(bidIdentity?.emailConfirmed && name && phoneValid(String(profile?.contact_phone || bidIdentity?.phone || '')));
   }
   if(access?.owner && !privateWorkspace) link(actions,'#request-offers','workOfferCompare').className='button primary';
-  else if(load.my_bid && !privateWorkspace) link(actions,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
-  else if(eligibleToBid) link(actions,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
-  else if(load.can_bid && accountDestination) {
+  else if(eligibleToBid) link(actions,'#submitMarketplaceOffer',renewal?'inquiryRevisionRenew':'submitMarketplaceOffer').className='button primary';
+  else if((load.can_bid || renewal) && accountDestination) {
    accountDestination.hash='my-profile';
    link(actions,accountDestination.href,'loadCompleteProfile').className='button primary';
-  } else if(userId && accountDestination && !access && requestOpen(load.state)) {
+  } else if(load.my_bid && !privateWorkspace) link(actions,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
+  else if(userId && accountDestination && !access && requestOpen(load.state)) {
    const {data:application}=await client.from('partner_applications').select('state').eq('applicant_id',userId).maybeSingle();
    if(application?.state==='pending') {
     accountDestination.hash='my-carrier-application';
@@ -3757,10 +3868,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     marketplaceOfferCards(panel,access.pending_payment ? offers.map(offer=>({...offer,actionable:false})) : offers,[],true,orderUrl);
    }
   }
-  if(eligibleToBid && !load.my_bid) {
+  if(eligibleToBid && (!load.my_bid || renewal)) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
    const offerPanel=section('submitMarketplaceOffer');
-   bidForm(offerPanel,id,true);
+   bidForm(offerPanel,id,true,recordUuid(renewal)?String(renewal):undefined);
    const editor=offerPanel.querySelector('details')!;
    const startOffer=detail.querySelector<HTMLAnchorElement>('[href="#submitMarketplaceOffer"]');
    startOffer?.addEventListener('click',event=>{
@@ -3773,7 +3884,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     editor.querySelector('input')?.focus({preventScroll:true});
    });
    if(window.location.hash==='#submitMarketplaceOffer') editor.open=true;
-  } else if(load.my_bid) {
+  }
+  if(load.my_bid) {
    const bid=section('offers');
    bid.classList.add('load-own-quote');
    bid.querySelector('h2')!.textContent=labels.journeyYourOffer;
