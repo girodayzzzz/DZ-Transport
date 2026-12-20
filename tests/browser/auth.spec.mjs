@@ -2327,13 +2327,13 @@ test('workspace screenshot · carrier retains overdue stops and filters offers a
 
 
 test('workspace screenshot · carrier uploads a photo as one PDF and keeps invalid photos local',async({page},info)=>{
- const {calls,open}=await setup(page,{v7:true,booking:true,deliveryRole:'carrier'});
+ const {calls,open}=await setup(page,{v7:true,booking:true,deliveryRole:'carrier',partner:true,workspaceFixture:true});
  await page.setViewportSize({width:390,height:850});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
- await expect(page).toHaveURL(origin+links.customer);
+ await expect(page).toHaveURL(origin+links.carrier);
  await open('carrier','#booking-'+orderId);
  const details=page.locator('#booking-'+orderId);
  const file=details.locator('[name=deliveryProof]');
