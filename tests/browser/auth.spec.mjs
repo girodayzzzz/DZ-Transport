@@ -214,6 +214,22 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='operator_commissions' || key==='operator_current_rule') return respond([]);
    return respond(null);
   }
+  if(managerOperations) {
+   const key=url.pathname.split('/').at(-1);
+   const ticket={id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',status:'new_inquiry',created_at:'2026-12-19T10:00:00Z',kind:'new'};
+   if(key==='manager_attention') return respond({counts:{new:1},items:!data.p_kind || ['all','new'].includes(data.p_kind)?[ticket]:[]});
+   if(key==='inquiry_work_tasks') return respond(operationTask?[operationTask]:[]);
+   if(key==='complete_inquiry_task') {operationTask=null;return route.fulfill({status:204,headers});}
+   if(key==='manager_inquiry_task') return respond({open:operationTask,editable:true,assignees:[{id:user.id,label:'Fixture manager'}],history:[]});
+   if(key==='manager_save_inquiry_task') {
+    operationTask={id:chatId,inquiry_id:loadId,reference:loadReference,due_state:'upcoming',due_on:data.p_due,
+     description:data.p_description,assignee:'Fixture manager',assignee_id:user.id,updated_at:'2026-12-20T12:00:00Z'};
+    return respond(chatId);
+   }
+   if(key==='manager_carrier_response') return respond({totals:{mature:1,missed:1,first_offer_hours:null,answered_sample:0},
+    routes:[{origin_country:'SI',destination_country:'AT',sample:1,missed:1}],
+    cases:[{...ticket,origin:'Maribor',destination:'Graz',first_published_at:'2026-12-18T10:00:00Z',first_offer:null}]});
+  }
   if(v7) {
    const fixtures={
     booking_commission_preview:5000,
@@ -300,21 +316,6 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      {kind,id:loadId,reference:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
       submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
     ]);
-   }
-   if(managerOperations) {
-    const ticket={id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',status:'new_inquiry',created_at:'2026-12-19T10:00:00Z',kind:'new'};
-    if(key==='manager_attention') return respond({counts:{new:1},items:!data.p_kind || ['all','new'].includes(data.p_kind)?[ticket]:[]});
-    if(key==='inquiry_work_tasks') return respond(operationTask?[operationTask]:[]);
-    if(key==='complete_inquiry_task') {operationTask=null;return route.fulfill({status:204,headers});}
-    if(key==='manager_inquiry_task') return respond({open:operationTask,editable:true,assignees:[{id:user.id,label:'Fixture manager'}],history:[]});
-    if(key==='manager_save_inquiry_task') {
-     operationTask={id:chatId,inquiry_id:loadId,reference:loadReference,due_state:'upcoming',due_on:data.p_due,
-      description:data.p_description,assignee:'Fixture manager',assignee_id:user.id,updated_at:'2026-12-20T12:00:00Z'};
-     return respond(chatId);
-    }
-    if(key==='manager_carrier_response') return respond({totals:{mature:1,missed:1,first_offer_hours:null,answered_sample:0},
-     routes:[{origin_country:'SI',destination_country:'AT',sample:1,missed:1}],
-     cases:[{...ticket,origin:'Maribor',destination:'Graz',first_published_at:'2026-12-18T10:00:00Z',first_offer:null}]});
    }
    if(key==='manager_confirmed_registration') return respond(manager && data.p_id===loadId?
     {id:loadId,email:'registration@example.invalid',confirmed_at:'2026-12-12T10:00:00Z'}:null);
