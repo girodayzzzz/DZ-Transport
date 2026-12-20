@@ -1,3 +1,4 @@
+import {mountWorkspaceListFilter} from './workspace-list-filter';
 import {mountInquiryTaskEditor,mountInquiryTasks,mountManagerAttention,mountManagerResponse} from './manager-operations';
 import {revisionFields,type InquiryRevision} from './inquiry-revision';
 import {cargoContents,cargoPublicDraft,concreteCargo} from './cargo-review.mjs';
@@ -136,6 +137,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  };
  const managerFilter={term:'',status:'all',page:0};
  const managerQueue={reference:'',kind:'all'};
+ const listFilters=new Map<string,{term:string;status:string}>();
  let pendingQueueRecord:{id:string;title:string}|undefined;
  let openQueueRecord: (()=>void) | undefined;
  let pendingManagerInquiry='';
@@ -284,7 +286,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    list.append(card);
   }
   parent.append(list);
+  return list;
  };
+ function filterCards(panel:HTMLElement,list:HTMLUListElement|undefined,data:Row[],search:(row:Row)=>Row[string][],searchLabel=labels.workspaceListSearch) {
+  const state=listFilters.get(panel.id) ?? {term:'',status:''};
+  listFilters.set(panel.id,state);
+  mountWorkspaceListFilter(panel,list,data.map(row=>({status:row.status==null?null:String(row.status),search:search(row).filter(Boolean).join(' ')})),labels,state,searchLabel);
+ }
  const action=(parent:HTMLElement,key:string,fields:Field[],run:(data:FormData)=>Promise<void>)=>{
   const details=el('details');
   details.append(el('summary',text(key)));
@@ -702,8 +710,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     bookingOrders.find(booking=>booking.inquiry_id===id)));
   const prioritizedInquiries=[...inquiries].sort((left,right)=>Number(needsAction(right.id))-Number(needsAction(left.id)));
   for(const [key,archived] of [['inProgress',false],['pastTransports',true]] as const) {
-   cards(section(key),(archived?inquiries:prioritizedInquiries).filter(row=>['completed','cancelled'].includes(String(row.status))===archived),
-    row=>[row.origin,row.destination].filter(Boolean).join(' → ') || String(row.reference),[['reference','reference']],(parent,row)=>{
+   const panel=section(key);
+   const entries=(archived?inquiries:prioritizedInquiries).filter(row=>['completed','cancelled'].includes(String(row.status))===archived);
+   const list=cards(panel,entries,row=>[row.origin,row.destination].filter(Boolean).join(' → ') || String(row.reference),[['reference','reference']],(parent,row)=>{
     parent.id=requests.get(row.id)!;
     parent.tabIndex=-1;
     parent.dataset.inquiryFocus='';
@@ -782,6 +791,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(order && !primary?.hash.startsWith('#chat-')) chatLink(controls,order.id);
     questionPanel(parent,String(row.id),true,false);
    });
+   filterCards(panel,list,entries,row=>[row.origin,row.destination,row.reference]);
   }
   if(marketplace.length) marketplaceOfferCards(section('marketplaceOffers'),
    marketplace.map(row=>activePayments.has(row.inquiry_id)?{...row,actionable:false}:row),orders,false,undefined,
@@ -1419,14 +1429,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    .flatMap(([key,label])=>{
     const date=String(dates.get(row.order_id)?.[key] ?? '');
     const passed=key==='pickup_date' ? ['picked_up','in_transit','delivered'].includes(String(row.status)) : row.status==='delivered';
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && date>=today && !passed ? [{date,label,row}] : [];
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && !passed ? [{date,label,row}] : [];
    })).sort((a,b)=>a.date.localeCompare(b.date));
   countsPanel(overview,[['marketplaceLoads',marketplace.length],['opportunities',opportunities.filter(row=>row.open && !row.marketplace).length],
    ['offers',submitted.length],['workActiveTrips',activeOrders.length],['workPickup',events.filter(event=>event.label==='requestPickupDate').length],['workDelivery',events.filter(event=>event.label==='requestDeliveryDate').length]]);
   body.prepend(overview);
   const agenda=section('workSchedule');
   agenda.className='workspace-schedule';
-  for(const [heading,items] of [['workToday',events.filter(event=>event.date===today)],['workLater',events.filter(event=>event.date>today)]] as const) {
+  const overdue=events.filter(event=>event.date<today);
+  if(overdue.length) agenda.classList.add('workspace-schedule-overdue');
+  for(const [heading,items] of [['workOverdue',overdue],['workToday',events.filter(event=>event.date===today)],['workLater',events.filter(event=>event.date>today)]] as const) {
+   if(heading==='workOverdue' && !items.length) continue;
    agenda.append(el('h3',labels[heading]));
    if(!items.length) {agenda.append(el('p',labels.empty));continue;}
    const list=el('ul');
@@ -1497,18 +1510,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   for(const offer of submitted.filter(row=>statusFor(row)==='sent' && offerCurrent(row) && String(row.valid_until)<=new Date(Date.now()+2*86400000).toISOString().slice(0,10))) {
    workspaceItems.push({href:'#offer-'+offer.id,label:'workOfferExpiring',detail:String(offer.valid_until)});
   }
-  cards(section('offers'),submitted.map(row=>({...row,amountDisplay:priceText(row),
-   status:statusFor(row)})),
-   row=>String(opportunities.find(item=>item.id===row.opportunity_id)?.summary || labels.offers),
+  const offerPanel=section('offers');
+  const offerHeading=(row:Row)=>String(opportunities.find(item=>item.id===row.opportunity_id)?.summary || labels.offers);
+  const ownOffers=submitted.map(row=>({...row,amountDisplay:priceText(row),status:statusFor(row)}));
+  const offerList=cards(offerPanel,ownOffers,offerHeading,
    [['amountDisplay','amount'],['vat_treatment','vat'],['valid_until','valid']],(parent,row)=>{
    parent.id='offer-'+row.id;
    const listing=bidLinks.get(row.id)?.load_id;
    if(recordUuid(listing)) link(parent,loadUrl+'?id='+listing+'#offer-'+row.id,'notificationOpenOffer');
    else if(row.status==='sent') action(parent,'withdrawBooking',[],async()=>{await rpc('withdraw_booking_offer',{p_bid:row.id});});
   });
+  filterCards(offerPanel,offerList,ownOffers,row=>[offerHeading(row)],labels.workspaceOfferSearch);
   const panelAssignments=section('assignments');
   panelAssignments.classList.add('assignment-panel');
-  cards(panelAssignments,currentAssignments,row=>String(row.route || labels.transportAssignment),[
+  const assignmentList=cards(panelAssignments,currentAssignments,row=>String(row.route || labels.transportAssignment),[
    ['reference','reference'],['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate'],['instructions','instructions']
   ],(parent,row)=>{
    parent.id='assignment-'+row.order_id;
@@ -1536,6 +1551,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     update.prepend(el('p',labels.nextTransportStatus+' · '+text(next)));
    }
   });
+  filterCards(panelAssignments,assignmentList,currentAssignments,row=>[row.route,row.reference,row.requestReference]);
  }
 
  function carrierStatusAction(parent:HTMLElement,id:string,next:string) {
@@ -1629,7 +1645,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const queue=section('managerWork');
   overview.before(queue);
   const workResults=el('div');
-  const drawer=workspacePanel(overview,labels.workClose,'workspace-drawer');
+  const drawer=workspacePanel(body,labels.workClose,'workspace-drawer');
   const operationUI={client,labels,el,form};
   async function openManagedInquiry(id:string,title:string,trigger:HTMLElement,focus?:string) {
    const query=await client.from('transport_inquiries')
@@ -1718,14 +1734,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const attention=el('article');
   attention.id='managerAttention';
   queue.before(attention);
+  const taskPanel=section('managerTasks');
   const taskList=el('div');
-  overview.append(taskList);
+  taskPanel.append(taskList);
   const refreshTasks=()=>mountInquiryTasks(taskList,operationUI,openManagedInquiry);
   await Promise.all([
    mountManagerAttention(attention,operationUI,openManagedInquiry,created=>elapsedLabel(created,document.documentElement.lang,true) || labels.marketplaceUnderHour),
    refreshTasks()
   ]);
   if(!attention.childElementCount) attention.remove();
+  const shortcuts=el('div');
+  shortcuts.className='manager-workspace-shortcuts';
+  if(taskList.childElementCount) link(shortcuts,'#managerTasks','managerTasks').className='button secondary';
+  else taskPanel.remove();
   const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
   if(!metrics.error && metrics.data) {
    const panel=section('journeyMetrics');
@@ -1753,11 +1774,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    panel.append(results);
    render(metrics.data as Row);
   }
-  const response=el('section');
-  response.className='manager-module';
-  response.append(el('h3',labels.managerResponse));
-  overview.append(response);
+  const response=section('managerResponse');
   await mountManagerResponse(response,operationUI,openManagedInquiry);
+  if(response.hidden) response.remove();
+  if(!response.hidden || body.querySelector('#journeyMetrics')) link(shortcuts,'#view-managerReports','managerReports').className='button secondary';
+  if(shortcuts.childElementCount) overview.querySelector('h2')?.after(shortcuts);
   async function loadWork(kind:string,reference:string,initial?:typeof workResponse) {
    const response=initial ?? await client.rpc(workRpc,{p_kind:kind,p_reference:reference.trim()});
    if(response.error) {

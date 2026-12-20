@@ -167,7 +167,6 @@ export async function mountInquiryTasks(parent:HTMLElement,ui:UI,open?:OpenInqui
  if(first.error || !Array.isArray(first.data)) return false;
  const panel=el('section');
  panel.className='manager-module';
- if(open) panel.append(el('h3',labels.managerTasks));
  const status=listStatus(el);
  const entries=el('ul');
  entries.className='manager-task-list';
