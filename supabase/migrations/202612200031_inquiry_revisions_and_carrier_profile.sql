@@ -3,7 +3,7 @@ begin;
 create table dz_private.inquiry_revisions (
  id uuid primary key default gen_random_uuid(),
  inquiry_id uuid not null references public.transport_inquiries on delete cascade,
- state text not null check (state in ('requested','submitted','approved','rejected')),
+ state text not null check (state in ('requested','submitted','approved','rejected','cancelled')),
  requested_fields text[] not null default '{}',
  request_note text,
  requested_by uuid references auth.users on delete set null,
@@ -189,8 +189,11 @@ end $$;
 create function dz_private.keep_submitted_inquiry_under_review() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- if new.status is distinct from old.status and exists(select from dz_private.inquiry_revisions
-  where inquiry_id=old.id and state='submitted') then
+ if new.status is not distinct from old.status then return new; end if;
+ if new.status='cancelled' then
+  update dz_private.inquiry_revisions set state='cancelled',decided_at=clock_timestamp(),decided_by=auth.uid()
+  where inquiry_id=old.id and state in ('requested','submitted');
+ elsif exists(select from dz_private.inquiry_revisions where inquiry_id=old.id and state='submitted') then
   raise exception 'Resolve the submitted revision first' using errcode='55000';
  end if;
  return new;

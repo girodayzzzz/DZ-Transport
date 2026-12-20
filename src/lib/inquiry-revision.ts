@@ -38,6 +38,7 @@ export const revisionCopy={
  revisionState_requested:['Zahtevana dopolnitev','Update requested','Ergänzung angefordert'],
  revisionState_submitted:['Dopolnitev v pregledu','Update under review','Ergänzung wird geprüft'],
  revisionState_approved:['Dopolnitev potrjena','Update approved','Ergänzung bestätigt'],
+ revisionState_cancelled:['Dopolnitev zaprta zaradi preklica povpraševanja','Update closed because the inquiry was cancelled','Ergänzung nach Stornierung der Anfrage geschlossen'],
  revisionState_rejected:['Dopolnitev zavrnjena','Update rejected','Ergänzung abgelehnt'],
  inquiry_revision_requested:['Manager je zahteval dopolnitev','A manager requested an update','Ein Manager hat eine Ergänzung angefordert'],
  inquiry_revision_submitted:['Naročnik je poslal dopolnitev','A customer sent an update','Ein Kunde hat eine Ergänzung gesendet'],

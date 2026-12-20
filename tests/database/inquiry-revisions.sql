@@ -138,4 +138,15 @@ begin
   '31000000-0000-0000-0000-000000000001')::text<>current_setting('revision.reference')
  then raise exception 'An exact retry of original intake stopped working'; end if;
 end $$;
+select public.submit_inquiry_revision(current_setting('revision.inquiry')::uuid,'31000000-0000-0000-0000-000000000001',
+ current_setting('revision.original')::jsonb,current_setting('revision.id')::uuid);
+set local role authenticated;
+set local request.jwt.claims='{"sub":"31000000-0000-0000-0000-000000000001","aal":"aal1"}';
+select public.cancel_marketplace_request(current_setting('revision.listing')::uuid);
+do $$
+begin
+ if public.transport_inquiry_revision(current_setting('revision.inquiry')::uuid)#>>'{latest,state}'<>'cancelled' then
+  raise exception 'Cancelling the inquiry left a revision open';
+ end if;
+end $$;
 rollback;
