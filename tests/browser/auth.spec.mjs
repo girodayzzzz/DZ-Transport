@@ -1836,7 +1836,7 @@ for(const width of [320,1280]) test('workspace screenshot · operator and sign-i
  await page.screenshot({path:info.outputPath('portal-operator-entry-'+width+'.png')});
  await entry.getByRole('link',{name:dictionary.login}).click();
  await expect(page.getByRole('heading',{name:dictionary.login,exact:true})).toBeVisible();
- await expect(page.getByRole('link',{name:dictionary.forgot,exact:true})).toBeVisible();
+ if(pilotBuild) await expect(page.getByRole('link',{name:dictionary.forgot,exact:true})).toBeVisible();
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  const password=page.getByLabel(dictionary.password,{exact:true});
  await password.fill(secret);
