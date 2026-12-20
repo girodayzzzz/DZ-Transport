@@ -2179,13 +2179,14 @@ for(const width of [320,390,1366]) test('workspace screenshot · manager operati
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
  await showDashboard(page,'overview');
  const overview=page.locator('#overview');
- await expect(overview.getByRole('heading',{name:dictionary.managerNextAction})).toBeVisible();
- const category=overview.getByRole('button',{name:dictionary.managerNewItems+' · 1'});
+ const attention=page.locator('#managerAttention');
+ await expect(attention.getByRole('heading',{name:dictionary.managerNextAction})).toBeVisible();
+ const category=attention.getByRole('button',{name:dictionary.managerNewItems+' · 1'});
  await category.click();
  await expect(category).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-manager-operations-'+width+'.png'),fullPage:true});
- const action=overview.getByRole('article').filter({hasText:'Ptuj → Maribor'}).getByRole('button',{name:dictionary.managerOpenInquiry});
+ const action=attention.getByRole('article').filter({hasText:'Ptuj → Maribor'}).getByRole('button',{name:dictionary.managerOpenInquiry});
  await action.focus();
  await page.keyboard.press('Enter');
  const panel=page.getByRole('dialog');

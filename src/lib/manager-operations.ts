@@ -101,9 +101,8 @@ export async function mountManagerAttention(parent:HTMLElement,ui:UI,open:OpenIn
  const {el,labels,client}=ui;
  const first=await client.rpc('manager_attention');
  if(first.error || !first.data?.counts) return;
- const panel=el('section');
- panel.className='manager-module';
- panel.append(el('h3',labels.managerNextAction));
+ const panel=parent;
+ panel.append(el('h2',labels.managerNextAction));
  const filters=el('div');
  filters.className='manager-attention-filters';
  const controls=new Map<AttentionKind|'all',HTMLButtonElement>();
@@ -115,7 +114,6 @@ export async function mountManagerAttention(parent:HTMLElement,ui:UI,open:OpenIn
  let request=0;
  const pager=pagination(ui,()=>void load(selected,offset-20),()=>void load(selected,offset+20));
  panel.append(filters,status,items,pager.row);
- parent.prepend(panel);
  async function load(kind:typeof selected,position=0,initial?:Attention) {
   const version=++request;
   if(position<0) return;

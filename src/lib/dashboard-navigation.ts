@@ -1,7 +1,7 @@
 const navigationEvents = new WeakMap<HTMLElement, AbortController>();
 
 const dashboardGroups: Record<string, string[]> = {
- overview: ['overview', 'managerWork', 'journeyMetrics', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
+ overview: ['managerAttention', 'overview', 'managerWork', 'journeyMetrics', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
  workMessages: ['chat'],

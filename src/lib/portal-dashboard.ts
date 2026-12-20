@@ -1715,9 +1715,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   let queueObserver:IntersectionObserver|undefined;
   await loadWork(managerQueue.kind,managerQueue.reference,marketplaceApproval?workResponse:undefined);
-  const attention=el('div');
-  attention.dataset.managerAttention='';
-  overview.prepend(attention);
+  const attention=el('article');
+  attention.id='managerAttention';
+  queue.before(attention);
   const taskList=el('div');
   overview.append(taskList);
   const refreshTasks=()=>mountInquiryTasks(taskList,operationUI,openManagedInquiry);
@@ -1725,6 +1725,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    mountManagerAttention(attention,operationUI,openManagedInquiry,created=>elapsedLabel(created,document.documentElement.lang,true) || labels.marketplaceUnderHour),
    refreshTasks()
   ]);
+  if(!attention.childElementCount) attention.remove();
   const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
   if(!metrics.error && metrics.data) {
    const panel=section('journeyMetrics');
@@ -2845,7 +2846,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const overview=body.querySelector<HTMLElement>('#overview');
   const attention=el('section');
   attention.className='workspace-attention';
-  attention.append(el('h3',labels[page==='manager' && overview?.querySelector('[data-manager-attention] > section')?'notifications':'workAttention']));
+  attention.append(el('h3',labels[page==='manager' && body.querySelector('#managerAttention')?'notifications':'workAttention']));
   const tasks=el('ul');
   attention.append(tasks);
   const primary=page==='customer' && overview?.querySelector(':scope > .button.primary');
