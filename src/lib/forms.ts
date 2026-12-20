@@ -2,6 +2,7 @@ import {inquiryDraftFields,restoreInquiryFields,saveInquiryDraft,takeInquiryDraf
 import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {guestClaimCopy} from './guest-claim-copy';
 import {loadTurnstile} from './turnstile';
+import {concreteCargo} from './cargo-review.mjs';
 import { grouping } from './form-schema.mjs';
 import { confirmationRoute, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submitReceipt } from './form-core.mjs';
 
@@ -110,7 +111,8 @@ function initialize(form:HTMLFormElement) {
  function batchItems(panel:Element) {
   return [...panel.querySelectorAll<HTMLFieldSetElement>('.cargo-item')].map(item =>
    Object.fromEntries(controls(item).map(input=>[
-    input.name, input instanceof HTMLInputElement && input.type==='number' ? input.valueAsNumber : input.value
+    input.name, input instanceof HTMLInputElement && input.type==='number' ? input.valueAsNumber :
+     input instanceof HTMLInputElement && input.type==='checkbox' ? input.checked : input.value
    ]))
   );
  }
@@ -121,8 +123,9 @@ function initialize(form:HTMLFormElement) {
    const weight=panel.querySelector('[data-weight]');
    if (!weight) continue;
    const totals=cargoTotals(batchItems(panel));
-   weight.textContent=numberFormat.format(totals.weightKg);
-   get(panel,'[data-volume]').textContent=numberFormat.format(totals.volumeM3);
+   const complete=batchItems(panel).every(item=>['quantity','length','width','height','unitWeightKg'].every(key=>Number(item[key])>0));
+   weight.textContent=complete ? numberFormat.format(totals.weightKg) : '—';
+   get(panel,'[data-volume]').textContent=complete ? numberFormat.format(totals.volumeM3) : '—';
   }
  }
 
@@ -196,7 +199,7 @@ function initialize(form:HTMLFormElement) {
   if (recurring) recurring.hidden=recurring.disabled=current.customerType!=='business' || current.businessPattern!=='recurring';
   updateTotals();
   const flag = form.querySelector<HTMLElement>('[data-regulated]');
-  if (flag) flag.hidden=current.regulated!=='yes' && current.oversized!=='yes' && current.transportCategory!=='machinery';
+  if (flag) flag.hidden=!['yes','unknown'].includes(String(current.regulated)) && current.oversized!=='yes' && current.transportCategory!=='machinery';
   for (const date of form.querySelectorAll<HTMLInputElement>('input[type=date]')) date.min=localDate();
  }
 
@@ -206,10 +209,11 @@ function initialize(form:HTMLFormElement) {
   hint.textContent=message;
   if (message) {
    input.setAttribute('aria-invalid','true');
-   input.setAttribute('aria-describedby',hint.id);
+   input.setAttribute('aria-describedby',[input.name==='description'?input.id+'-help':'',hint.id].filter(Boolean).join(' '));
   } else {
    input.removeAttribute('aria-invalid');
-   input.removeAttribute('aria-describedby');
+   if(input.name==='description') input.setAttribute('aria-describedby',input.id+'-help');
+   else input.removeAttribute('aria-describedby');
   }
  }
 
@@ -223,6 +227,7 @@ function initialize(form:HTMLFormElement) {
    let message='';
    if (input.name===dateField && dateIssue) message=strings[dateIssue];
    else if (input.validity.valueMissing || (input.required && input.type!=='checkbox' && !input.value.trim())) message=strings.required;
+   else if (input.name==='description' && !concreteCargo(input.value)) message=strings.cargoSpecific;
    else if (input.validity.typeMismatch && input.type==='email') message=strings.email;
    else if (input.name==='phone' && !phoneValid(String(current.phone))) message=strings.phone;
    else if (input.name==='running' && current.transportCategory==='nonRunning' && input.value==='yes') message=strings.nonRunning;
@@ -298,7 +303,8 @@ function initialize(form:HTMLFormElement) {
       const details=document.createElement('p');
       details.textContent=controls(row).map(input=>{
        const label=input.labels?.[0]?.textContent?.trim() || input.name;
-       const value=input instanceof HTMLSelectElement ? input.selectedOptions[0]?.textContent : input.value;
+       const value=input instanceof HTMLSelectElement ? input.selectedOptions[0]?.textContent :
+        input instanceof HTMLInputElement && input.type==='checkbox' ? strings[input.checked?'yes':'no'] : input.value;
        return label+' · '+value;
       }).join(' / ');
       block.append(details);
@@ -409,6 +415,7 @@ function initialize(form:HTMLFormElement) {
   send.textContent=strings.sending;
   let failure:string|undefined;
   let supportId:string|undefined;
+  let rejectedControl:Control|undefined;
   try {
    let accessToken:string|undefined;
    if(authConfiguration && new URL(endpoint,location.origin).origin===location.origin) {
@@ -426,9 +433,19 @@ function initialize(form:HTMLFormElement) {
      throw new Error('Account session unavailable');
     }
    }
-   const accepted=await submitReceipt(endpoint,outbound,fetch,24000,accessToken,(status:number,reason:{code?:string;requestId?:string}|null)=>{
+   const accepted=await submitReceipt(endpoint,outbound,fetch,24000,accessToken,(status:number,reason:{code?:string;requestId?:string;field?:string;item?:number}|null)=>{
     if(status===401) {failure=strings.inquirySession;login.hidden=!form.dataset.inquiryLogin;}
-    else if(status===400) failure=strings.inquiryInvalid;
+    else if(status===400) {
+     failure=strings.inquiryInvalid;
+     const item=reason?.item;
+     if(typeof reason?.field==='string') {
+      rejectedControl=locked.find((control):control is Control=>{
+       if(control instanceof HTMLButtonElement || control.name!==reason.field) return false;
+       const row=control.closest('.cargo-item');
+       return row ? Array.from(row.parentElement!.children).indexOf(row)===item : item===undefined;
+      });
+     }
+    }
     else if(status===403 && reason?.code==='turnstile') failure=strings.inquiryTurnstile;
     else if(status===429) failure=strings.inquiryRate;
     else failure=strings.inquiryUnavailable;
@@ -486,8 +503,15 @@ function initialize(form:HTMLFormElement) {
     if(resetChallenge) {token='';resetChallenge();}
     for (const control of locked) control.disabled=false;
     refresh();
-    error.tabIndex=-1;
-    error.focus();
+    if(rejectedControl) {
+     const index=steps.findIndex(step=>step.contains(rejectedControl!));
+     if(index>=0) show(index);
+     setError(rejectedControl,rejectedControl.name==='description'?strings.cargoSpecific:strings.invalid);
+     rejectedControl.focus();
+    } else {
+     error.tabIndex=-1;
+     error.focus();
+    }
     if (previous) previous.disabled=false;
    }
   }

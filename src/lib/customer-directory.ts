@@ -185,5 +185,11 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   for(const control of filters.elements) if(control instanceof HTMLElement && 'disabled' in control) (control as HTMLInputElement).disabled=guest;
   void render(0);
  });
- return ()=>{if(!started) void render(0);};
+ return async (account?:{id:string;email:string})=>{
+  if(!account) {if(!started) await render(0);return;}
+  const {data,error}=await client.rpc('manager_customer_directory',{p_search:account.email,p_limit:20});
+  const customer=Array.isArray(data)?data.find(entry=>entry.id===account.id):undefined;
+  if(error || !customer) {status.textContent=labels.customerDirectoryUnavailable;return;}
+  open(customer,panel);
+ };
 }

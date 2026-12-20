@@ -4,7 +4,7 @@ import settings from '../../config/site.json';
 import {t, booking} from '../lib/content';
 import {url} from '../lib/routes';
 import {copy, steps, pickup, delivery} from '../lib/form-copy';
-import {transport, location, cargo, regulated, schedule, customer, companyFields, recurringFields, cargoItem, oversized, partner, consents} from '../lib/form-schema.mjs';
+import {transport, location, cargo, regulated, temperature, schedule, customer, companyFields, recurringFields, cargoItem, oversized, partner, consents} from '../lib/form-schema.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
 import {endpoint} from '../lib/form-core.mjs';
 import Field from './Field.astro';
@@ -49,7 +49,7 @@ const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,
       <section data-step hidden>
         <h2 tabindex="-1">{t(lang,steps[2])}</h2>
         <div data-group="cargo">
-          {Object.entries(cargo).map(([category,fields])=><fieldset class="form-grid variant" data-cargo={category} hidden disabled>{fields.map(field=><Field {field} {lang} prefix={category+'-'}/>)}
+          {Object.entries(cargo).map(([category,fields])=><fieldset class="form-grid variant" data-cargo={category} hidden disabled>{fields.map(field=><Field {field} {lang} prefix={category+'-'} help={field.key==='description'?strings.cargoSpecific:undefined}/>)}
            {['general','pallet'].includes(category) && <div class="cargo-items">
             <div data-items></div>
             <template>
@@ -61,12 +61,12 @@ const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,
             </template>
             <button type="button" class="button secondary" data-add>{t(lang,['Dodaj postavko','Add cargo item','Position hinzufügen'])}</button>
             <dl class="cargo-totals">
-             <div><dt>{t(lang,['Skupna masa (kg)','Total weight (kg)','Gesamtgewicht (kg)'])}</dt><dd data-weight>0</dd></div>
-             <div><dt>{t(lang,['Skupna prostornina (m³)','Total volume (m³)','Gesamtvolumen (m³)'])}</dt><dd data-volume>0</dd></div>
+             <div><dt>{t(lang,['Skupna masa (kg)','Total weight (kg)','Gesamtgewicht (kg)'])}</dt><dd data-weight>—</dd></div>
+             <div><dt>{t(lang,['Skupna prostornina (m³)','Total volume (m³)','Gesamtvolumen (m³)'])}</dt><dd data-volume>—</dd></div>
             </dl>
            </div>}
 </fieldset>)}
-          <Field field={regulated} {lang}/><Field field={oversized} {lang}/>
+          <Field field={regulated} {lang}/><Field field={oversized} {lang}/><Field field={temperature} {lang}/>
           <p class="notice" data-regulated hidden>{strings.manual}</p>
         </div>
       </section>

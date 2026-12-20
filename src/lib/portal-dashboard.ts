@@ -1,10 +1,12 @@
+import {cargoContents,cargoPublicDraft,concreteCargo} from './cargo-review.mjs';
+import {phoneValid} from './form-core.mjs';
 import {mountCustomerDirectory} from './customer-directory';
 import {mountNotificationHistory,notificationFeedAvailable} from './portal-notifications';
 import {elapsedLabel} from './workspace-time';
 import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {isWorkspaceRecord,workspaceUnread} from './workspace-links.mjs';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {cargo,cargoItem,companyFields,consents,countries as inquiryCountries,customer as customerFields,grouping,location,oversized,partner as partnerFields,recurringFields,regulated,schedule,types} from './form-schema.mjs';
+import {cargo,cargoItem,companyFields,consents,countries as inquiryCountries,customer as customerFields,grouping,location,oversized,partner as partnerFields,recurringFields,regulated,schedule,temperature,types} from './form-schema.mjs';
 import type {Field} from './portal';
 import {paymentCopy} from './v8-copy';
 import {bookingCopy} from './booking-copy';
@@ -39,6 +41,7 @@ type Context = {
  operatorUrl?:string;
  inquiryUrl?:string;
  accountUrl?:string;
+ bidIdentity?:{emailConfirmed:boolean;phone?:string};
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
@@ -60,14 +63,14 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl,bidIdentity}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
  let syncChatView: ((target:HTMLDetailsElement|null)=>void) | undefined;
  let reloadNotifications: (()=>Promise<void>) | undefined;
  let workspaceItems:WorkItem[]=[];
- let loadDirectory:(()=>void)|undefined;
+ let loadDirectory:ReturnType<typeof mountCustomerDirectory>|undefined;
  let loadUserDirectory:(()=>void)|undefined;
  const requestReferences=new Map<Row[string],string>();
  const carrierInquiryLinks=new Map<Row[string],string>();
@@ -86,7 +89,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  let paymentRows:Row[]=[];
  let bookingOrders:BookingOrder[]=[];
  const inquiryFields=new Map([...customerFields,...location('pickup'),...location('delivery'),...Object.values(cargo).flat(),
-  ...cargoItem,...companyFields,...recurringFields,...schedule,...consents,regulated,oversized].map(field=>[field.key,field]));
+  ...cargoItem,...companyFields,...recurringFields,...schedule,...consents,regulated,oversized,temperature].map(field=>[field.key,field]));
  const cell=(key:string,value:Row[string])=>{
   if(value===null || value===undefined) return '—';
   if(['created_at','updated_at','expires_at','eligible_until','requested_at','reserved_until'].includes(key)) return new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}).format(new Date(String(value)));
@@ -381,8 +384,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return details;
  }
 
- function offerAcceptance(parent:HTMLElement,terms:HTMLDetailsElement,key:string,run:()=>Promise<void>) {
+ function offerAcceptance(parent:HTMLElement,terms:HTMLDetailsElement,key:string,run:()=>Promise<void>,offer?:Row) {
   const confirm=action(parent,key,[field('confirm','bookingConfirm',{type:'checkbox'})],run).closest('details')!;
+  if(offer) {
+   const recap=el('p',[String(offer.carrier ?? labels.partner),priceText(offer),descriptionText(offer.schedule),
+    labels[key==='payBid'?'offerNextCheckout':'offerNextConfirm']].join(' · '));
+   confirm.querySelector('form')?.before(recap);
+  }
   confirm.addEventListener('toggle',()=>{if(confirm.open) terms.open=true;});
  }
 
@@ -506,7 +514,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      offerAcceptance(parent,terms,paymentsEnabled?'payBid':'accept',async()=>{
       if(paymentsEnabled) await checkout('quote',String(row.id));
       else await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:true});
-     });
+     },row);
     }
     action(parent,'marketplaceReject',[],async()=>{
      await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:false});
@@ -1022,6 +1030,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     {...(published?{p_load:id}:{p_opportunity:id}),...insurance,...money(data),p_amount:amount,p_plan:carrierPlan,
     p_schedule:read(data,'schedule'),p_conditions:read(data,'conditions')});
    await refresh();
+   if(published) {
+    const own=body.querySelector('.load-own-quote [id^="offer-"]');
+    const receipt=el('p',labels.loadOfferSubmitted+' ');
+    receipt.setAttribute('role','status');
+    if(own) link(receipt,'#'+own.id,'journeyYourOffer');
+    body.prepend(receipt);
+   }
   });
   const preview=el('div');
   preview.setAttribute('aria-live','polite');
@@ -1663,6 +1678,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(data) Object.assign(managerFilter,{term:data.reference,status:'all',page:0});
   }
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
+  let queueObserver:IntersectionObserver|undefined;
   await loadWork(managerQueue.kind,managerQueue.reference,marketplaceApproval?workResponse:undefined);
   const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
   if(!metrics.error && metrics.data) {
@@ -1702,7 +1718,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const publications=data.filter(row=>row.kind==='publishedWithoutOffers').map(row=>row.id);
    const publicationTimes=publications.length ? await client.rpc('manager_publication_times',{p_inquiries:publications}) : null;
    const published=new Map((Array.isArray(publicationTimes?.data) ? publicationTimes.data as Row[] : []).map(row=>[row.inquiry_id,row.published_at]));
+   queueObserver?.disconnect();
+   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','allocation'].includes(String(row.kind)));
+   const routes=await relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)));
+   if(managerQueue.kind!==kind || managerQueue.reference!==reference) return;
    workResults.replaceChildren();
+   const byId=new Map(routes.map(row=>[row.id,row]));
+   const previews=queueObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+     if(!entry.isIntersecting) continue;
+     previews.unobserve(entry.target);
+     const target=entry.target as HTMLElement;
+     void Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry})).then(({data,error})=>{
+      if(error || !data?.details || !target.isConnected) return;
+      const {cargo,schedule}=data.details;
+      const lines=[];
+      if(schedule?.pickupDate) lines.push(labels.requestPickupDate+' · '+String(schedule.pickupDate));
+      const missing=[];
+      if(!cargoContents(cargo)) missing.push(labels.loadCargoDetails);
+      if(Array.isArray(cargo?.items) && cargo.items.some((item:Record<string,unknown>)=>!(Number(item.unitWeightKg)>0))) missing.push(labels.requestWeight);
+      if(cargo?.regulated==='unknown') missing.push(inquiryFields.get('regulated')!.labels[language]);
+      if(missing.length) lines.push(labels.publicationMissing+' '+missing.join(', '));
+      target.textContent=lines.join(' · ');
+      target.hidden=!lines.length;
+     }).catch(()=>{});
+    }
+   });
    cards(workResults,data.filter(row=>paymentsEnabled || row.kind!=='paymentIssues')
     .sort((a,b)=>{
      const time=(row:Row)=>Date.parse(String(row.submitted_at ?? row.updated_at)) || Number.MAX_SAFE_INTEGER;
@@ -1723,6 +1764,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const open=el('button',labels[key]);
     open.type='button';
     open.className='button primary';
+    const route=byId.get(row.id);
+    if(route) {
+     const category=types.find(type=>type[0]===route.description)?.[language+1];
+     parent.append(el('p',[route.origin+' → '+route.destination,category].filter(Boolean).join(' · ')));
+     const extra=el('p');
+     extra.dataset.inquiry=String(row.id);
+     parent.append(extra);
+     previews.observe(extra);
+    }
     open.addEventListener('click',async()=>{
      open.disabled=true;
      try {
@@ -1811,50 +1861,112 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ]);
    const previewable=paymentsEnabled ? [] : quotes.filter(quote=>quote.opportunity_id && quote.status==='sent'
     && matches.some(inquiry=>inquiry.id===quote.inquiry_id && inquiry.customer_id && inquiry.status==='awaiting_carrier_offer'));
-   const [costs,carrierOfferEntries]=await Promise.all([
+   const [costs,carrierOfferEntries,assignments]=await Promise.all([
     relatedRows('quote_costs','quote_id,carrier_minor,expenses_minor','quote_id',quotes.map(quote=>String(quote.id))),
-    Promise.all(previewable.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const))
+    Promise.all(previewable.map(async row=>[row.id,await rpc('booking_offer_details',{p_quote:row.id}) as Row|null] as const)),
+    relatedRows('transport_assignments','order_id,partner_id','order_id',orders.map(order=>String(order.id)))
    ]);
    const carrierOffers=new Map(carrierOfferEntries);
-   return [quotes,orders,notes,scopedPayments,costs,carrierOffers] as const;
+   return [quotes,orders,notes,scopedPayments,costs,carrierOffers,assignments] as const;
   }
   function renderInquiries(container:HTMLElement,matches:Row[],quotes:Row[],orders:Row[],notes:Row[],scopedPayments:Row[],costs:Row[],
-   carrierOffers:Map<Row[string],Row|null>) {
+   carrierOffers:Map<Row[string],Row|null>,assignments:Row[]) {
    for(const row of matches) {
     const details=el('details');
     details.id=(container===records?'manager-inquiry-':'drawer-inquiry-')+row.id;
     details.append(el('summary',[row.reference,row.origin,row.destination,text(String(row.status))].join(' · ')));
-    if(row.contact_name) details.append(el('p',String(row.contact_name)));
-    details.append(el('p',String(row.contact_email)),el('p',types.find(type=>type[0]===row.description)?.[language+1] ?? String(row.description)));
-    questionPanel(details,String(row.id),true,false);
-    const guest=el('div');
-    form(guest,[],labels.shipmentContact,async ()=>{
-     const receipt=await rpc('manager_guest_details',{p_inquiry:row.id}) as {reference:string;details:Record<string,unknown>}|null;
-     guest.replaceChildren();
-     if(!receipt) {guest.append(el('p',labels.empty));return;}
-     guest.append(el('p',labels.reference+' '+receipt.reference));
-     for (const [key,label] of [['contact','contact'],['pickup','origin'],['delivery','destination'],['cargo','cargo'],['schedule','schedule'],['additionalRequirements','permissions']]) {
-      const data=receipt.details[key];
-      if(!data || typeof data!=='object') continue;
-      guest.append(el('h3',labels[label]));
-      const list=el('dl');
-      for(const [name,value] of Object.entries(data)) {
-       if(name==='items' && Array.isArray(value)) {
-        for(const item of value) {
-         list.append(el('dt',labels.cargoItem),el('dd',Object.entries(item).map(([key,value])=>(inquiryFields.get(key)?.labels[language] ?? key)+' '+String(value)).join(' · ')));
-        }
-       } else {
+    type Receipt={reference:string;details:Record<string,Record<string,unknown>>};
+    let receiptRequest:Promise<Receipt|null>|undefined;
+    const getReceipt=()=>receiptRequest ??= Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:row.id}))
+     .then(response=>unwrap(response) as Receipt|null).catch(error=>{receiptRequest=undefined;throw error;});
+    const contact=el('section');
+    contact.className='transport-card shipment-contact';
+    const contactTitle=el('h3',labels.shipmentContact);
+    const contactBody=el('div');
+    contact.append(contactTitle,contactBody);
+    const review=el('div');
+    review.className='shipment-review';
+    details.append(contact,review);
+    const contactCard=(receipt:Receipt|null,account?:Row)=>{
+     const submitted=receipt?.details.contact;
+     const name=submitted?.name || row.contact_name;
+     const mail=submitted?.email || row.contact_email;
+     const phone=submitted?.phone;
+     const company=submitted?.company;
+     contactBody.replaceChildren(el('p',labels[row.customer_id?'shipmentRegistered':'shipmentGuest']));
+     const facts=el('dl');
+     for(const [key,value] of [['reference',receipt?.reference || row.reference],['name',name],['email',mail],['accountPhone',phone],['company',company]]) {
+      facts.append(el('dt',labels[String(key)]),el('dd',String(value || labels.customerMissing)));
+     }
+     contactBody.append(facts);
+     const links=el('div');
+     links.className='load-detail-actions';
+     if(typeof phone==='string' && phoneValid(phone)) link(links,'tel:'+phone.replace(/[^+\d]/g,''),'shipmentCall');
+     if(typeof mail==='string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) link(links,'mailto:'+encodeURIComponent(mail),'shipmentEmail');
+     if(account?.email && recordUuid(row.customer_id)) {
+      const open=el('button',labels.customerOpen);
+      open.type='button';
+      open.className='button secondary';
+      open.addEventListener('click',()=>{
+       details.closest('dialog')?.close();
+       window.location.hash='customerDirectory';
+       void loadDirectory?.({id:String(row.customer_id),email:String(account.email)});
+      });
+      links.append(open);
+      if(String(account.email).toLowerCase()!==String(mail ?? '').toLowerCase()
+       || (phone && account.contact_phone && String(account.contact_phone).replace(/\D/g,'')!==String(phone).replace(/\D/g,''))
+       || (company && account.business_name && account.business_name!==company))
+       contactBody.append(el('p',labels.shipmentAccountDiffers));
+     }
+     if(links.childElementCount) contactBody.append(links);
+    };
+    details.addEventListener('toggle',async()=>{
+     if(!details.open || review.dataset.loaded) return;
+     review.dataset.loaded='true';
+     contactCard(null);
+     try {
+      const receipt=await getReceipt();
+      contactCard(receipt);
+      const pickup=receipt?.details.pickup;
+      const delivery=receipt?.details.delivery;
+      if(pickup?.pickupCity && pickup.pickupPostal && delivery && pickup.pickupCountry===delivery.deliveryCountry
+       && placeSearchKey(String(pickup.pickupCity))===placeSearchKey(String(delivery.deliveryCity))
+       && pickup.pickupPostal===delivery.deliveryPostal) review.append(el('p',labels.shipmentRouteReview));
+      for(const [key,label] of [['pickup','origin'],['delivery','destination'],['cargo','cargo'],['schedule','schedule']]) {
+       const data=receipt?.details[key];
+       if(!data) continue;
+       const block=el('section');
+       block.append(el('h3',labels[label]));
+       const facts=el('dl');
+       const append=(name:string,value:unknown)=>{
         const field=inquiryFields.get(name);
-        if(!field) continue;
+        if(!field || value==null || value==='') return;
         const option=field.options.find(candidate=>candidate[0]===value);
-        const answer=typeof value==='boolean' ? labels[value?'yes':'no'] : option?.[language+1] ?? String(value);
-        list.append(el('dt',field.labels[language]),el('dd',answer));
+        const answer=typeof value==='boolean'?labels[value?'yes':'no']:option?.[language+1] ?? String(value);
+        facts.append(el('dt',field.labels[language]),el('dd',answer));
+       };
+       for(const [name,value] of Object.entries(data)) {
+        if(name==='items' && Array.isArray(value)) for(const [index,item] of value.entries()) {
+         facts.append(el('dt',labels.cargoItem),el('dd',String(index+1)));
+         for(const [key,value] of Object.entries(item)) append(key,value);
+        } else append(name,value);
+       }
+       block.append(facts);
+       review.append(block);
+      }
+      if(recordUuid(row.customer_id)) {
+       const registration=await client.rpc('manager_confirmed_registration',{p_id:row.customer_id});
+       if(registration.data?.email) {
+        const {data}=await client.rpc('manager_customer_directory',{p_search:registration.data.email,p_limit:10});
+        contactCard(receipt,(Array.isArray(data)?data.find(entry=>entry.id===row.customer_id):undefined) ?? registration.data);
        }
       }
-      guest.append(list);
+     } catch {
+      review.replaceChildren(el('p',labels.error));
+      delete review.dataset.loaded;
      }
     });
-    if(types.some(type=>type[0]===row.description)) details.append(guest);
+    questionPanel(details,String(row.id),true,false);
     table(details,notes.filter(note=>note.inquiry_id===row.id),[['body','notes'],['created_at','date']]);
     const inquiryQuotes=quotes.filter(quote=>quote.inquiry_id===row.id);
     const pricing=inquiryQuotes.map(quote=>{
@@ -1876,11 +1988,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     action(details,'note',[field('body','notes',{type:'textarea',max:4000})],async data=>{
      unwrap(await client.from('internal_notes').insert({inquiry_id:row.id,body:read(data,'body')}));
     });
+    const chosen=inquiryQuotes.find(quote=>quote.status==='accepted');
+    if(chosen) details.append(el('p',labels.accepted+' · '+priceText(chosen)));
     const current=String(row.status);
     const payment=scopedPayments.find(entry=>entry.inquiry_id===row.id && entry.state!=='expired' && !entry.superseded);
     const next=payment ? [] : [managerSteps[current],...(!bookingOrders.some(item=>item.inquiry_id===row.id && (item.agreement || item.cases.length)) && !['delivered','completed','cancelled'].includes(current) ? ['cancelled'] : [])].filter(Boolean);
     const order=orders.find(order=>order.inquiry_id===row.id);
     const booking=bookingOrders.find(item=>item.order_id===order?.id);
+    const assignment=assignments.find(entry=>entry.order_id===order?.id);
+    const assigned=partnerOptions.find(([id])=>id===assignment?.partner_id)?.[1];
+    if(assigned) details.append(el('p',labels.partner+' · '+assigned));
     if(booking) bookingLink(details,booking.order_id);
     const deal=quickDeals.find(deal=>deal.reference===row.reference);
     const activeDeal=deal && ['available','acceptance_requested','reserved'].includes(String(deal.status));
@@ -1917,11 +2034,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       field('destination','destination',{options:[['','—'],...countryOptions]}),field('delivery','deliveryPlace',{options:[['',labels.countryOnly]],optional:true}),
       field('test','listingType',{options:options(approval?['liveListing','testListing']:['testListing','liveListing'])}),
       ...publicFields.map(([key,label,settings])=>field(key,label,{...settings,optional:true})),
-      field('clearPhotos','requestClearPhotos',{type:'checkbox',optional:true})
+      field('clearPhotos','requestClearPhotos',{type:'checkbox',optional:true}),
+      ...(approval?[field('confirmCargo','shipmentReviewLegacy',{type:'checkbox'})]:[])
      ],labels[approval?'approvePublish':'publishLoad'],async data=>{
       const args={p_inquiry:row.id,p_category:read(data,'category'),p_origin:read(data,'origin'),
        p_destination:read(data,'destination'),p_test:read(data,'test')==='testListing',p_published:read(data,'visibility')==='publicListing'};
       const p_details:Record<string,string|string[]>=Object.fromEntries(publicFields.map(([key])=>[key,read(data,key)]));
+      if(String(p_details.summary).length>1500) throw Error(labels.shipmentSummaryLimit);
+      if(approval && !concreteCargo(p_details.summary)) throw Error(labels.publicationMissing+' '+labels.loadCargoDetails);
       const images=data.getAll('photos').filter((file):file is File=>file instanceof File && file.size>0);
       if(images.length>3) throw Error(labels.error);
       if(images.length || data.has('clearPhotos')) p_details.photos=await Promise.all(images.map(requestPhoto));
@@ -1968,7 +2088,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      submit.before(preview);
      const previewImages=el('div');
      previewImages.className='request-photos';
-     upload.addEventListener('change',()=>{
+     let publishedPhotos:string[]=[];
+     const updatePhotos=()=>{
       previewImages.replaceChildren();
       for(const [index,file] of Array.from(upload.files ?? []).slice(0,3).entries()) {
        const image=el('img');
@@ -1977,9 +2098,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        image.onload=image.onerror=()=>URL.revokeObjectURL(image.src);
        previewImages.append(image);
       }
-     });
+      if(!upload.files?.length && !clearPhotos.checked) for(const [index,photo] of publishedPhotos.entries()) {
+       const image=el('img');
+       image.alt=labels.cargo+' '+String(index+1);
+       image.src='data:image/jpeg;base64,'+photo;
+       previewImages.append(image);
+      }
+     };
+     const clearPhotos=publishing.querySelector<HTMLInputElement>('[name=clearPhotos]')!;
+     upload.addEventListener('change',updatePhotos);
+     clearPhotos.addEventListener('change',updatePhotos);
      const input=(name:string)=>publishing.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
      const visibility=input('visibility');
+     if(approval) input('summary').required=true;
      const renderPreview=()=>{
       const endpoint=(town:string,postal:string,place:string,country:string)=>
        [placeName(input(place).value) || input(town).value.trim(),input(postal).value.trim(),
@@ -1994,6 +2125,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       if(approval && !publishedId) {
        const missing=[['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
         .filter(([key])=>!input(key).value.trim()).map(([,label])=>labels[label]);
+       if(!missing.includes(labels.requestPublicSummary) && !concreteCargo(input('summary').value)) missing.push(labels.loadCargoDetails);
        if(missing.length) preview.append(el('p',labels.publicationMissing+' '+missing.join(', ')));
       }
      };
@@ -2006,7 +2138,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       editor.insertBefore(feedback,fields);
       try {
        const id=await rpc('load_publication',{p_inquiry:row.id});
-       const saved=id ? await rpc('marketplace_load_detail',{p_load:id}) as Row|null : null;
+       const saved=id ? await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[]})|null : null;
        const set=(name:string,value:unknown)=>{
         if(typeof value!=='string' && typeof value!=='number') return;
         const element=input(name);
@@ -2015,6 +2147,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        };
        if(saved?.published) {
         publishedId=String(id);
+        publishedPhotos=saved.photos ?? [];
+        updatePhotos();
         heading.textContent=submit.textContent=labels.publishLoad;
         link(editor,loadUrl+'?id='+publishedId,'publicationOpen');
         set('visibility','publicListing');set('category',saved.category);set('test',saved.test_data?'testListing':'liveListing');
@@ -2022,12 +2156,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         set('pickup',saved.pickup_place);set('delivery',saved.delivery_place);
         for(const [key] of publicFields) set(key,saved[key==='summary'?'description':key]);
        } else if(approval) {
-        const receipt=await rpc('manager_guest_details',{p_inquiry:row.id}) as {details:Record<string,Record<string,unknown>>}|null;
+        const receipt=await getReceipt();
         const category=String(row.description);
         const knownType=types.find(type=>type[0]===category);
         const group=grouping[category as keyof typeof grouping];
         set('category',category==='express'?'express':group==='machinery'?'special':group==='general'?'cargo':group);
-        set('summary',knownType?.[language+1] ?? (row.customer_id ? row.description : undefined));
+        const draft=cargoPublicDraft(receipt?.details.cargo,language,labels);
+        set('summary',draft || (row.customer_id && !knownType && concreteCargo(row.description) ? row.description : undefined));
+        if(draft.length>1500) editor.insertBefore(el('p',labels.shipmentSummaryLimit),fields);
         for(const [prefix,country] of [['pickup','origin'],['delivery','destination']]) {
          const place=receipt?.details[prefix];
          const submittedRoute=String(row[country] ?? '').trim();
@@ -3500,16 +3636,37 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   detail.append(route);
   const actions=el('div');
   actions.className='load-detail-actions';
+  let eligibleToBid=Boolean(load.can_bid);
+  const accountDestination=accountUrl ? new URL(accountUrl,window.location.origin) : null;
+  if(accountDestination) accountDestination.searchParams.set('listing',id);
+  if(load.can_bid && userId) {
+   const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone').eq('id',userId).maybeSingle();
+   let name=profile?.display_name?.trim() || profile?.business_name?.trim();
+   if(!name) {
+    const {data:company}=await client.from('companies').select('name').eq('owner_id',userId).maybeSingle();
+    name=company?.name?.trim();
+   }
+   eligibleToBid=Boolean(bidIdentity?.emailConfirmed && name && phoneValid(String(profile?.contact_phone || bidIdentity?.phone || '')));
+  }
   if(access?.owner && !privateWorkspace) link(actions,'#request-offers','workOfferCompare').className='button primary';
-  else if(load.can_bid) link(actions,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
   else if(load.my_bid && !privateWorkspace) link(actions,'#offer-'+load.my_bid.id,'journeyYourOffer').className='button primary';
-  if(!userId && loginUrl) {
+  else if(eligibleToBid) link(actions,'#submitMarketplaceOffer','submitMarketplaceOffer').className='button primary';
+  else if(load.can_bid && accountDestination) {
+   accountDestination.hash='my-profile';
+   link(actions,accountDestination.href,'loadCompleteProfile').className='button primary';
+  } else if(userId && accountDestination && !access && requestOpen(load.state)) {
+   const {data:application}=await client.from('partner_applications').select('state').eq('applicant_id',userId).maybeSingle();
+   if(application?.state==='pending') {
+    accountDestination.hash='my-carrier-application';
+    link(actions,accountDestination.href,'loadApplicationStatus').className='button primary';
+   }
+  } else if(!userId && loginUrl) {
    const destination=new URL(loginUrl,window.location.origin);
    if(loadReference) destination.searchParams.set('request',loadReference);
    else destination.searchParams.set('listing',id);
    carryOfferHash(destination);
    if(window.location.hash==='#request-offers') destination.searchParams.set('section','offers');
-   link(actions,destination.href,requestOpen(load.state)?'loadSignInOffer':'login').className='button primary';
+   link(actions,destination.href,requestOpen(load.state)?'loadSignInOrRegister':'login').className='button primary';
   }
   if(actions.childElementCount) detail.append(actions);
   const facts=el('dl');
@@ -3524,7 +3681,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    facts.append(pair);
   }
   if(facts.childElementCount) detail.append(facts);
-  if(load.description) detail.append(el('p',String(load.description)));
+  if(load.description) {
+   const cargo=el('section');
+   cargo.className='load-cargo';
+   cargo.append(el('h3',labels.loadCargoDetails),el('p',String(load.description)));
+   detail.append(cargo);
+  }
   if(load.photos?.length) {
    const gallery=el('div');
    gallery.className='request-photos';
@@ -3595,7 +3757,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     marketplaceOfferCards(panel,access.pending_payment ? offers.map(offer=>({...offer,actionable:false})) : offers,[],true,orderUrl);
    }
   }
-  if(load.can_bid) {
+  if(eligibleToBid && !load.my_bid) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
    const offerPanel=section('submitMarketplaceOffer');
    bidForm(offerPanel,id,true);

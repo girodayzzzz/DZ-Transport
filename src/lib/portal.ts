@@ -292,7 +292,8 @@ export async function mountPortal(root:HTMLElement) {
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
     loadUrl:links.load,profileUrl:links.publicProfile,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
     customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
-    loginUrl:links.login,claimUrl:configuration.guestClaim?links.claimInquiry:undefined,findTransportUrl:configuration.partner?links.findTransport:undefined});
+    loginUrl:links.login,accountUrl:configuration.partner?links.account:undefined,
+    bidIdentity:session?.user ? {emailConfirmed:Boolean(session.user.email_confirmed_at),phone:session.user.phone} : undefined,claimUrl:configuration.guestClaim?links.claimInquiry:undefined,findTransportUrl:configuration.partner?links.findTransport:undefined});
    return;
   }
   if (['callback','verify'].includes(page)) {
@@ -559,6 +560,13 @@ export async function mountPortal(root:HTMLElement) {
    identity.className='account-identity';
    identity.append(el('dt',labels.accountEmail),el('dd',user.email ?? labels.customerMissing));
    privateInfo.append(identity,el('p',labels.accountEmailHelp),el('p',labels.accountContactHelp));
+   const listing=new URLSearchParams(location.search).get('listing');
+   if(recordUuid(listing)) {
+    const back=el('a',labels.loadReturn);
+    back.className='button secondary';
+    back.href=absolute(links.load)+'?id='+listing;
+    privateInfo.append(back);
+   }
    body.append(privateInfo);
    const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];
    if(!contact.error) {

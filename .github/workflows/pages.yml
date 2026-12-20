@@ -64,7 +64,7 @@ jobs:
             (cd "$baseline" && npm run build -- --outDir "$DZ_ACCOUNT_BASELINE")
           fi
           npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
-          npm run test:browser -- --grep 'workspace screenshot' --output="$RUNNER_TEMP/portal-screenshots"
+          npm run test:browser -- --grep 'workspace screenshot|cargo lines calculate|Manager reviews and publishes|carrier can filter published transports' --output="$RUNNER_TEMP/portal-screenshots"
           npm run test:browser -- --grep 'pilot build submits structured forms' --output="$RUNNER_TEMP/intake-tests"
       - uses: actions/upload-artifact@v4
         with:

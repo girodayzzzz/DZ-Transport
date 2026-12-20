@@ -262,17 +262,28 @@ for(const [name,suffix] of [['home','/'],['inquiry','/povprasevanje/'],['partner
  });
 }
 
-test('cargo lines calculate and remove independently and appear in the review',async({page})=>{
+test('cargo lines calculate and remove independently and appear in the review',async({page},info)=>{
  await useFiles(page);
  await page.goto(path('/en/inquiry/'));
+ await page.setViewportSize({width:320,height:820});
  await routeAndCargo(page,'pallet');
  await fillRequired(page);
+ await byName(page,'description').fill('Pallet');
+ await btn(page,'Next').click();
+ await expect(byName(page,'description')).toHaveAttribute('aria-invalid','true');
+ await byName(page,'description').fill('Wine');
+ await byName(page,'regulated').selectOption('unknown');
+ await byName(page,'temperatureRequirements').fill('Keep above 12 °C');
  const panel=page.locator('[data-cargo="pallet"]');
  const first=panel.locator('.cargo-item').first();
  await first.locator('[name=quantity]').fill('2');
  await first.locator('[name=length]').fill('120');
  await first.locator('[name=width]').fill('80');
  await first.locator('[name=height]').fill('50');
+ await first.locator('[name=unitWeightKg]').fill('');
+ await btn(page,'Next').click();
+ await expect(first.locator('[name=unitWeightKg]')).toHaveAttribute('aria-invalid','true');
+ await expect(panel.locator('[data-weight]')).toHaveText('—');
  await first.locator('[name=unitWeightKg]').fill('25');
  await expect(panel.locator('[data-weight]')).toHaveText('50');
  await expect(panel.locator('[data-volume]')).toHaveText('0.96');
@@ -282,6 +293,10 @@ test('cargo lines calculate and remove independently and appear in the review',a
  await fillRequired(page);
  await expect(panel.locator('[data-weight]')).toHaveText('54');
  await expect(panel.locator('[data-volume]')).toHaveText('16.96');
+ await second.locator('[name=packaging]').selectOption('crate');
+ await second.locator('[name=estimated]').check();
+ await page.screenshot({path:info.outputPath('portal-inquiry-form-mobile.png'),fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  await second.getByRole('button',{name:'Remove item'}).click();
  await expect(panel.locator('[data-weight]')).toHaveText('50');
  await btn(page,'Next').click();
@@ -290,6 +305,9 @@ test('cargo lines calculate and remove independently and appear in the review',a
  await fillRequired(page);
  await btn(page,'Next').click();
  await expect(page.locator('[data-summary] [data-volume]')).toHaveText('0.96');
+ await expect(page.locator('[data-summary]')).toContainText('Wine');
+ await expect(page.locator('[data-summary]')).toContainText('Not sure');
+ await expect(page.locator('[data-summary]')).toContainText('Keep above 12 °C');
 });
 
 test('corridor direction and recurring business details use their localized inquiry entry points',async({page})=>{

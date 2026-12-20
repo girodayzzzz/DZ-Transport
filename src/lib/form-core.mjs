@@ -57,7 +57,7 @@ export function payload(meta, sections, values) {
   contact:sections.customer,pickup:sections.pickup,delivery:sections.delivery,
   cargo:{type:grouping[values.transportCategory],...sections.cargo},
   schedule:sections.schedule,
-  additionalRequirements:{manualAssessment:values.regulated === 'yes' || values.oversized === 'yes' || values.transportCategory === 'machinery',comments:values.comments || '',...sections.permission}
+  additionalRequirements:{manualAssessment:['yes','unknown'].includes(values.regulated) || values.oversized === 'yes' || values.transportCategory === 'machinery',comments:values.comments || '',...sections.permission}
  };
 }
 

@@ -40,15 +40,17 @@ export const location = prefix => [
  field(prefix+'SiteType',['Vrsta lokacije','Location type','Standorttyp'],'select',true,[
   option('residential','Stanovanjska','Residential','Wohnadresse'),option('commercial','Poslovna','Commercial','Geschäftsadresse')])
 ];
+export const cargoDescription = field('description',['Kaj se prevaža?','What are you transporting?','Was wird transportiert?'],'textarea');
 export const cargo = {
  general:[
-  field('description',['Opis tovora','Cargo description','Ladungsbeschreibung'],'textarea'),
+  cargoDescription,
   stackable,yesNo('fragile',['Krhek tovor','Fragile cargo','Zerbrechliche Güter']),loading,
   yesNo('loadingEquipmentAvailable',['Na voljo oprema za nakladanje','Loading equipment available','Verladeausrüstung verfügbar']),
   yesNo('tailLift',['Potrebna dvižna ploščad','Tail lift required','Ladebordwand erforderlich']),
   yesNo('unloadingAssistance',['Potrebna pomoč pri razkladanju','Unloading assistance required','Entladehilfe erforderlich']),additional
  ],
  pallet:[
+  cargoDescription,
   field('palletType',['Tip palete','Pallet type','Palettentyp'],'select',true,[
    option('eur','Evropaleta','Euro pallet','Europalette'),option('industrial','Industrijska','Industrial','Industriepalette'),option('other','Druga','Other','Sonstige')]),
   stackable,yesNo('loadingEquipmentAvailable',['Na voljo oprema za nakladanje','Loading equipment available','Verladeausrüstung verfügbar']),
@@ -72,6 +74,7 @@ export const cargo = {
   integer('vehicleCount',['Število vozil','Number of vehicles','Fahrzeuganzahl'])
  ],
  moving:[
+  cargoDescription,
   field('propertyType',['Vrsta objekta','Property type','Gebäudeart']),
   positive('volumeM3',['Ocenjen volumen (m³)','Estimated volume (m³)','Geschätztes Volumen (m³)']),
   integer('itemCount',['Število kosov ali škatel','Number of items or boxes','Anzahl der Stücke oder Kartons']),
@@ -91,14 +94,20 @@ export const cargo = {
 };
 export const cargoItem = [
  integer('quantity',['Količina','Quantity','Menge']),
+ field('packaging',['Embalaža','Packaging','Verpackung'],'select',true,[
+  option('pallet','Paleta','Pallet','Palette'),option('box','Karton ali škatla','Carton or box','Karton oder Kiste'),
+  option('crate','Zaboj','Crate','Transportkiste'),option('unpacked','Brez embalaže','Unpackaged','Unverpackt'),
+  option('other','Druga','Other','Sonstige')]),
  field('dimensionUnit',['Enota mer','Dimensions unit','Maßeinheit'],'select',true,[
   option('cm','Centimetri','Centimeters','Zentimeter'),option('m','Metri','Meters','Meter')]),
  ...dimensions.map((item,index)=>({...item,key:['length','width','height'][index],
   labels:item.labels.map(label=>label.replace(' (cm)',''))})),
- positive('unitWeightKg',['Masa na kos (kg)','Weight per item (kg)','Gewicht je Stück (kg)'])
+ positive('unitWeightKg',['Masa na kos z embalažo (kg)','Packaged weight per item (kg)','Gewicht je Stück mit Verpackung (kg)']),
+ field('estimated',['Mere ali masa so ocenjene','Dimensions or weight are estimated','Maße oder Gewicht sind geschätzt'],'checkbox',false)
 ];
 export const oversized = yesNo('oversized',['Izredne mere ali masa','Oversized or overweight cargo','Übermaße oder Übergewicht']);
-export const regulated = field('regulated',['Nevaren ali reguliran tovor','Hazardous or regulated cargo','Gefährliche oder regulierte Güter'],'select',true,yn);
+export const regulated = field('regulated',['Nevaren ali reguliran tovor','Hazardous or regulated cargo','Gefährliche oder regulierte Güter'],'select',true,[...yn,option('unknown','Ne vem','Not sure','Unbekannt')]);
+export const temperature = notes('temperatureRequirements',['Temperaturni režim','Temperature requirements','Temperaturanforderungen']);
 export const schedule = [
  field('pickupDate',['Želeni datum prevzema','Preferred pickup date','Gewünschtes Abholdatum'],'date',false),
  field('deliveryDate',['Želeni datum dostave','Preferred delivery date','Gewünschtes Lieferdatum'],'date',false),

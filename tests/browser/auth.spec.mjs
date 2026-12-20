@@ -137,7 +137,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
-  if(carrierApplication && url.pathname==='/rest/v1/partner_applications') return respond({id:'pending-application',state:carrierApplication});
+  if(carrierApplication && url.pathname==='/rest/v1/partner_applications') {
+   const application={id:'pending-application',state:carrierApplication};
+   return respond(url.searchParams.get('select')==='state' && request.headers()['accept']?.includes('application/json') ? [application] : application);
+  }
   if(finance && url.pathname.endsWith('/rpc/carrier_transaction_page')) {
    const items=finance.rows.filter(row=>(!data.p_reference || (row.transport_reference ?? '').includes(data.p_reference))
     && (!data.p_from || row.created_at.slice(0,10)>=data.p_from)
@@ -239,7 +242,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     manager_guest_details:publication?{details:{
      pickup:{pickupCity:'Murska Sobota',pickupPostal:'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:'Maribor',deliveryPostal:'2000',deliveryCountry:'SI'},
-     cargo:{lengthCm:450},schedule:{pickupDate:'2032-01-08'}
+     contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
+     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
@@ -277,7 +281,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    const key=url.pathname.split('/').at(-1);
    if(key==='transport_conversations' && canonicalRequest==='chat' && url.searchParams.has('id'))
     return respond(fixtures.transport_conversations);
-   if(key==='transport_inquiries' && url.searchParams.has('id') && manager && (workspaceFixture || publication)) return respond(fixtures.transport_inquiries[0]);
+   if(key==='transport_inquiries' && url.searchParams.get('id')?.startsWith('eq.') && manager && (workspaceFixture || publication)) return respond(fixtures.transport_inquiries[0]);
    if(longChat && key==='transport_messages') {
     const filter=url.searchParams.get('or') ?? '';
     const match=/created_at\.(gt|lt)\.([^,]+)/.exec(filter);
@@ -394,7 +398,11 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    requestedDeal=true;
    return route.fulfill({status:204,headers});
   }
-  if(url.pathname==='/rest/v1/profiles') return respond(profile ? [profile] : []);
+  if(url.pathname==='/rest/v1/profiles') {
+   const bidProfile=profile ?? (requestRole==='carrier' ? {display_name:'Fixture Carrier',contact_phone:'+38640123456'} : null);
+   if(url.searchParams.get('select')?.includes('business_name,contact_phone')) return respond(bidProfile?[bidProfile]:[]);
+   return respond(profile ? [profile] : []);
+  }
   if(url.pathname.endsWith('/rpc/choose_customer_account_type')) {
    profile={account_type:data.p_type,display_name:'',onboarding_completed_at:null};
    return route.fulfill({status:204,headers});
@@ -924,7 +932,7 @@ test('finder return requires an approved role and only accepts a named local des
  expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
 });
 
-test('carrier can filter published transports and highlight the pickup and delivery map',async({page})=>{
+test('carrier can filter published transports and highlight the pickup and delivery map',async({page},info)=>{
  const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier'});
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
@@ -968,6 +976,8 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await page.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
  const amount=offer.locator('[name="p_amount"]');
  await expect(amount).toBeFocused();
+ await expect(page.locator('.load-cargo')).toContainText('Synthetic pallets');
+ await page.screenshot({path:info.outputPath('portal-inquiry-offer-mobile.png'),fullPage:true});
  await amount.fill('500,505');
  expect(await amount.evaluate(input=>input.validity.valid)).toBe(false);
  await amount.fill('500,50');
@@ -986,7 +996,35 @@ test('carrier can filter published transports and highlight the pickup and deliv
   .toMatchObject({p_load:loadId,p_amount:50050,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
 });
 
-test('Manager reviews and publishes a guest inquiry from the queue in one action',async({page})=>{
+test('listing gives guests, pending carriers and incomplete carriers the appropriate next step',async({browser})=>{
+ for(const state of ['guest','pending','incomplete']) {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  try {
+   const {open}=await setup(page,{v7:true,marketplace:true,partner:true,requestRole:state==='incomplete'?'carrier':'',
+    carrierApplication:state==='pending'?'pending':'',profileFixture:state==='incomplete'?{display_name:'Fixture Carrier'}:null});
+   if(state!=='guest') {
+    await open('login');
+    await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+    await page.getByLabel(labels.password,{exact:true}).fill(secret);
+    await page.getByRole('button',{name:labels.login,exact:true}).click();
+    await expect(page).not.toHaveURL(origin+links.login);
+   }
+   await open('load','?id='+loadId);
+   const actions=page.locator('.load-detail-actions');
+   const label=state==='guest'?labels.loadSignInOrRegister:state==='pending'?labels.loadApplicationStatus:labels.loadCompleteProfile;
+   const action=actions.getByRole('link',{name:label,exact:true});
+   await expect(action).toBeVisible();
+   await expect(actions.getByRole('link')).toHaveCount(1);
+   await expect(page.locator('#submitMarketplaceOffer')).toHaveCount(0);
+   if(state!=='guest') {
+    await action.click();
+    await expect(page.getByRole('link',{name:labels.loadReturn})).toHaveAttribute('href',origin+links.load+'?id='+loadId);
+   }
+  } finally {await page.close();}
+ }
+});
+
+test('Manager reviews and publishes a guest inquiry from the queue in one action',async({page},info)=>{
  const {open,calls}=await setup(page,{v7:true,manager:true,publication:true});
  await page.setViewportSize({width:360,height:740});
  await open('login');
@@ -1003,6 +1041,12 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await expect(preview).toContainText('Murska Sobota');
  await expect(preview).toContainText('Maribor');
  await expect(preview).not.toContainText('Private Street 42');
+ await expect(drawer.locator('.shipment-contact')).toContainText('Fixture Guest');
+ await expect(drawer.getByRole('link',{name:labels.shipmentCall})).toHaveAttribute('href','tel:+38640123456');
+ await expect(drawer.locator('.shipment-review')).toContainText('Not sure');
+ await expect(preview).toContainText('Fixture Van');
+ await page.screenshot({path:info.outputPath('portal-inquiry-manager-mobile.png')});
+ await drawer.locator('input[name=confirmCargo]').check();
  await drawer.getByRole('button',{name:labels.approvePublish}).dblclick();
  await expect(page.getByRole('link',{name:labels.publicationOpen}).first()).toHaveAttribute('href',links.load+'?id='+loadId);
  const writes=calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'));

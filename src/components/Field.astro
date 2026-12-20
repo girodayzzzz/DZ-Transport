@@ -3,7 +3,7 @@ import { countries } from '../lib/form-schema.mjs';
 import { t } from '../lib/content';
 import { position } from '../lib/routes';
 import { copy } from '../lib/form-copy';
-const { field, lang, prefix='', value='' } = Astro.props;
+const { field, lang, prefix='', value='', help } = Astro.props;
 const {key,labels,type,required,options} = field;
 const id = prefix + key;
 const regions = new Intl.DisplayNames([lang], {type:'region'});
@@ -22,7 +22,7 @@ const auto:Record<string,string> = {name:'name',contact:'name',company:'organiza
       {choices.map(([code,label]:[string,string]) => <option value={code} selected={value===code}>{label}</option>)}
     </select>
   ) : type === 'textarea' ? (
-    <textarea id={id} name={key} required={required} rows="3" maxlength="1500"></textarea>
+    <textarea aria-describedby={help ? id+'-help' : undefined} id={id} name={key} required={required} rows="3" maxlength="1500"></textarea>
   ) : type === 'checkbox' ? (
     <label for={id}><input id={id} name={key} type="checkbox" required={required}/><span>{t(lang,labels)}{!required && <small> ({t(lang,copy.optional)})</small>}</span></label>
   ) : (
@@ -31,5 +31,6 @@ const auto:Record<string,string> = {name:'name',contact:'name',company:'organiza
       maxlength={['text','tel','email'].includes(type) ? 254 : undefined}
       autocomplete={auto[key] || undefined} value={value || undefined}/>
   )}
+  {help && <small id={id+'-help'}>{help}</small>}
   <span class="field-error" id={id+'-error'} hidden></span>
 </div>
