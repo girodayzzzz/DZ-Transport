@@ -5,6 +5,7 @@ insert into auth.users values
  ('00000000-0000-0000-0000-000000000003','carrier@example.invalid',now()),
  ('00000000-0000-0000-0000-000000000004','admin@example.invalid',now()),
  ('00000000-0000-0000-0000-000000000005','unverified@example.invalid',null);
+update auth.users set phone='+38640123456' where email='carrier@example.invalid';
 insert into public.user_roles(user_id,role,approved) values('00000000-0000-0000-0000-000000000004','admin',true);
 
 set local role anon;

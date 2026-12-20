@@ -17,6 +17,13 @@ export function initializeForms() {
 function initialize(form:HTMLFormElement) {
  const strings = JSON.parse(form.dataset.copy!);
  const kind = form.dataset.workflow!;
+ const query = new URLSearchParams(location.search);
+ const revision=query.get('revision');
+ const revisionMode=kind==='inquiry' && query.has('revision');
+ let revisionReady=!revisionMode;
+ let revisionReference:string|undefined;
+ let revisionVersion:string|null=null;
+ const draftPath=location.pathname+(revisionMode?'?revision='+revision:'');
  const steps = [...form.querySelectorAll<HTMLElement>('[data-step]')];
  const send = get<HTMLButtonElement>(form,'[data-send]');
  const error = get(form,'[data-form-error]');
@@ -31,17 +38,26 @@ function initialize(form:HTMLFormElement) {
  const endpoint = form.dataset.endpoint!;
  const siteKey=form.dataset.turnstile;
  const authConfiguration=form.dataset.formAuth;
- const accountEntry=new URLSearchParams(location.search).get('from')==='account';
+ const accountEntry=revisionMode || query.get('from')==='account';
  let accountOwner:string|undefined;
  let expectedAccount=accountEntry;
  const login=document.createElement('a');
  login.hidden=true;
  login.textContent=strings.inquirySignIn;
  login.className='button secondary';
- if(form.dataset.inquiryLogin) login.href=form.dataset.inquiryLogin;
+ if(form.dataset.inquiryLogin) {
+  const destination=new URL(form.dataset.inquiryLogin,location.origin);
+  if(revisionMode && recordUuid(revision)) destination.searchParams.set('revision',revision!);
+  login.href=destination.href;
+ }
+ if(revisionMode) {
+  error.textContent=strings.revisionUnavailable;
+  error.hidden=false;
+  login.hidden=!authConfiguration || !recordUuid(revision);
+ }
  error.after(login);
  login.addEventListener('click',event=>{
-  if(saveInquiryDraft({path:location.pathname,owner:accountOwner,fields:inquiryDraftFields(form),fingerprint,meta})) return;
+  if(saveInquiryDraft({path:draftPath,owner:accountOwner,fields:inquiryDraftFields(form),fingerprint,meta})) return;
   event.preventDefault();
   error.textContent=strings.failed;
  });
@@ -60,8 +76,36 @@ function initialize(form:HTMLFormElement) {
    if(!user?.email_confirmed_at) return;
    accountOwner=user.id;
    expectedAccount=true;
+   if(revisionMode) {
+    if(!recordUuid(revision)) return;
+    login.hidden=true;
+    const {data:record}=await client.rpc('transport_inquiry_revision',{p_inquiry:revision});
+    if(!record?.can_edit || !record.current || !recordUuid(record.reference)) return;
+    revisionReference=record.reference;
+    revisionVersion=recordUuid(record.version)?record.version:null;
+    populateRevision(record.current);
+    const title=document.createElement('h2');
+    title.textContent=strings.revisionTitle;
+    const note=document.createElement('p');
+    note.textContent=strings.revisionReview;
+    form.prepend(title,note);
+    if(record.latest?.state==='requested' && record.latest.request_note) {
+     const requested=document.createElement('p');
+     requested.textContent=String(record.latest.request_note);
+     note.after(requested);
+    }
+    const contact=get(form,'[data-group=customer]');
+    const contactMessage=document.createElement('p');
+    contactMessage.textContent=strings.revisionContact;
+    contact.before(contactMessage);
+    contact.hidden=true;
+    revisionReady=true;
+    error.hidden=true;
+    send.textContent=strings.revisionSave;
+    refresh();
+   }
    if(accountEntry) {
-    const draft=takeInquiryDraft(location.pathname,user.id);
+    const draft=takeInquiryDraft(draftPath,user.id);
     if(draft) {
      restoreInquiryFields(form,draft.fields);
      contactFields.forEach(field=>touched.add(field));
@@ -105,7 +149,6 @@ function initialize(form:HTMLFormElement) {
    error.hidden=false;
   }
  }
- const query = new URLSearchParams(location.search);
  const markers = [...form.querySelectorAll('[data-marker]')];
 
  function batchItems(panel:Element) {
@@ -185,8 +228,36 @@ function initialize(form:HTMLFormElement) {
   if (query.has('urgent') && values().transportCategory === 'express') (form.elements.namedItem('urgent') as HTMLInputElement).checked=true;
   next!.disabled=false;
  }
+ function populateRevision(data:Record<string,unknown>) {
+  const fill=(root:ParentNode,fields:Record<string,unknown>)=>{
+   for(const input of controls(root)) {
+    const value=fields[input.name];
+    if(input instanceof HTMLInputElement && input.type==='checkbox') input.checked=value===true;
+    else if(typeof value==='string' || typeof value==='number') input.value=String(value);
+   }
+  };
+  fill(form,{transportCategory:data.transportCategory,
+   customerType:(data.contact as Record<string,unknown>)?.customerType});
+  refresh();
+  for(const [section,key] of [['pickup','pickup'],['delivery','delivery'],['cargo','cargo'],['schedule','schedule'],['customer','contact']]) {
+   const group=get(form,'[data-group='+section+']');
+   if(section==='cargo' && group.querySelector('[data-items]')) {
+    const items=(data.cargo as {items?:Record<string,unknown>[]})?.items ?? [];
+    const panel=group.querySelector('[data-cargo]:not([disabled]) .cargo-items');
+    if(panel) {
+     for(let i=1;i<Math.min(items.length,20);i++) panel.querySelector<HTMLButtonElement>('[data-add]')?.click();
+     panel.querySelectorAll('.cargo-item').forEach((row,index)=>{if(items[index]) fill(row,items[index]);});
+    }
+   }
+   fill(group,data[key] as Record<string,unknown> ?? {});
+   if(section==='customer') {refresh();fill(group,data.contact as Record<string,unknown> ?? {});}
+  }
+  refresh();
+ }
+
  function refresh() {
-  send.disabled=!endpoint || working || finished || Boolean(siteKey && !token);
+  if(revisionMode && next) next.disabled=!revisionReady;
+  send.disabled=!revisionReady || !endpoint || working || finished || Boolean(siteKey && !token);
   const current = values();
   for (const panel of form.querySelectorAll<HTMLFieldSetElement>('[data-cargo], [data-company]')) {
    const enabled = panel.hasAttribute('data-company')
@@ -379,7 +450,7 @@ function initialize(form:HTMLFormElement) {
    next!.click();
    return;
   }
-  if (working || finished || !endpoint || siteKey && !token) return;
+  if (!revisionReady || working || finished || !endpoint || siteKey && !token) return;
   refresh();
   error.hidden=true;
   login.hidden=true;
@@ -404,7 +475,7 @@ function initialize(form:HTMLFormElement) {
    meta={kind,reference:reference(),submittedAt:new Date().toISOString(),language:document.documentElement.lang};
   }
   const data=payload(meta,grouped,current);
-  const outbound=siteKey ? {...data,turnstileToken:token} : {...data,_subject:'DZ Transport | '+data.reference,inquiryDetails:emailDetails(data)};
+  const outbound=siteKey ? {...data,turnstileToken:token,...(revisionMode?{revision,revisionVersion}:{})} : {...data,_subject:'DZ Transport | '+data.reference,inquiryDetails:emailDetails(data)};
   working=true;
   send.disabled=true;
   if (previous) previous.disabled=true;
@@ -446,6 +517,9 @@ function initialize(form:HTMLFormElement) {
       });
      }
     }
+    else if(revisionMode && status===403 && reason?.code==='revision_unavailable') failure=strings.revisionUnavailable;
+    else if(revisionMode && status===409) failure=strings.revisionConflict;
+    else if(revisionMode && status===422) failure=strings.revisionInvalid;
     else if(status===403 && reason?.code==='turnstile') failure=strings.inquiryTurnstile;
     else if(status===429) failure=strings.inquiryRate;
     else failure=strings.inquiryUnavailable;
@@ -453,6 +527,10 @@ function initialize(form:HTMLFormElement) {
    });
    if (!accepted) throw new Error('Rejected');
    finished=true;
+   if(revisionMode && revisionReference && form.dataset.requestPage) {
+    location.assign(requestPageHref(form.dataset.requestPage,revisionReference)+'#inquiry-revision');
+    return;
+   }
    const route=kind==='inquiry' ? confirmationRoute(data.pickup,data.delivery) : '';
    try {
     sessionStorage.setItem('dzt-confirmation',JSON.stringify({reference:data.reference,kind,route,expiresAt:Date.now()+30*60_000,claimAvailable:accepted.claimAvailable===true,accountSubmission:accepted.accountSubmission===true,requestReference:accepted.requestReference}));

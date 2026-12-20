@@ -107,6 +107,11 @@ function noticeLink(row:Notice,labels:Labels,paths:Destinations) {
  const offer=recordUuid(row.quote_id)?'#offer-'+row.quote_id:'#request-offers';
  if(row.event==='portal_offer' && reference) return {href:reference+offer,label:labels.notificationOpenOffer};
  if(row.event==='marketplace_bid_accepted' && reference) return {href:reference,label:labels.notificationOpenTransport};
+ if(row.event==='inquiry_revision_reopened' && listing) return {href:listing,label:labels.workView};
+ if(row.event==='inquiry_revision_offer' && reference && recordUuid(row.target_state))
+  return {href:reference+'#offer-'+row.target_state,label:labels.notificationOpenOffer};
+ if(/^inquiry_revision_(requested|approved|rejected)$/.test(row.event) && reference)
+  return {href:reference+'#inquiry-revision',label:labels.workView};
  if(row.event==='marketplace_bid_closed' && listing) return {href:listing+offer,label:labels.notificationOpenOffer};
  if(row.event==='marketplace_answer' && recordUuid(row.target_state)) return {href:paths.load+'?id='+row.target_state+'#questions',label:labels.workView};
  if(row.event==='marketplace_question' && reference) return {href:reference+'#questions',label:labels.workView};

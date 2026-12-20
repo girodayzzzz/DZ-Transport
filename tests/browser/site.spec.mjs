@@ -516,6 +516,8 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
 for(const mode of ['guest','account','reauth','retry']) test('pilot build submits structured forms · '+mode,async({page})=>{
  const account=mode!=='guest';
  const saved=new Map();
+ const receipts=[];
+ const requestReference='78100000-0000-0000-0000-000000000001';
  let manager=false;
  const owner='78100000-0000-0000-0000-000000000002';
  const inquiryId='78100000-0000-0000-0000-000000000003';
@@ -536,6 +538,13 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
   await page.route(project+'/**',route=>{
    const url=new URL(route.request().url());
    const key=url.pathname.split('/').at(-1);
+   if(mode==='account' && key==='transport_request_page') return route.fulfill({json:{
+    id:inquiryId,reference:requestReference,state:'under_review',role:'customer',origin:'Ljubljana',destination:'Berlin'
+   }});
+   if(mode==='account' && key==='transport_inquiry_revision') return route.fulfill({json:{
+    reference:requestReference,can_edit:receipts.length===1,current:receipts[0]?.data,
+    latest:{state:receipts.length===1?'requested':'submitted',fields:['route'],request_note:'Please correct the pickup city'},
+   }});
    if(key==='user_roles') return route.fulfill({json:manager && url.searchParams.get('role')==='eq.admin'?{id:owner}:null});
    if(key==='transport_inquiries') {
     const row=[...saved.values()][0];
@@ -564,14 +573,15 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
    reset() {}
   };`
  }));
- const receipts=[];
- const requestReference='78100000-0000-0000-0000-000000000001';
  for(const [endpoint,kind] of [['inquiry','inquiry'],['partner-application','partner']]) {
   await page.route(origin+'/api/'+endpoint,async route=>{
    const data=route.request().postDataJSON();
    receipts.push({kind,data,authorization:route.request().headers().authorization});
    if(kind==='inquiry' && mode==='reauth' && receipts.length===1) {
     return route.fulfill({status:401,json:{ok:false,code:'session',requestId:requestReference}});
+   }
+   if(kind==='inquiry' && data.revision) {
+    return route.fulfill({status:200,json:{ok:true,reference:data.reference,accountSubmission:true,requestReference}});
    }
    if(kind==='inquiry' && !saved.has(data.reference)) {
     saved.set(data.reference,{id:inquiryId,reference:requestReference,customer_id:account?owner:null,
@@ -639,6 +649,28 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
   await btn(page,'Request a new link').click();
   await expect(page.getByText(/If the details match/)).toBeVisible();
  }
+ if(mode==='account') {
+  await page.getByRole('link',{name:'Open request page'}).click();
+  await page.getByRole('link',{name:'Update inquiry'}).click();
+  await expect(page.getByText('Please correct the pickup city',{exact:true})).toBeVisible();
+  await expect(byName(page,'transportCategory')).toHaveValue('car');
+  await btn(page,'Next').click();
+  await byName(page,'pickupCity').fill('Maribor');
+  await btn(page,'Next').click();
+  await expect(byName(page,'make')).toHaveValue(String(receipts[0].data.cargo.make));
+  await btn(page,'Next').click();
+  await btn(page,'Next').click();
+  await expect(page.getByText('The existing shipment contact will be used.')).toBeVisible();
+  await expect(byName(page,'email')).toHaveCount(0);
+  await btn(page,'Next').click();
+  await byName(page,'privacy').check();
+  await btn(page,'Fixture verification').click();
+  await btn(page,'Submit changes for review').click();
+  await expect(page).toHaveURL(path('/en/load/?ref='+requestReference+'#inquiry-revision'));
+  await expect(page.getByText('Update under review',{exact:true})).toBeVisible();
+  expect(receipts[1]).toMatchObject({authorization:'Bearer '+token,data:{revision:inquiryId,pickup:{pickupCity:'Maribor'}}});
+  expect(saved.size).toBe(1);
+ }
  if(mode==='retry') {
   await page.goto(path('/en/customer-portal/#inProgress'));
   await expect(page.locator('#inProgress').getByText(/Murska Sobota.*Maribor/)).toBeVisible();
@@ -666,7 +698,7 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
  await btn(page,'Fixture verification').click();
  await btn(page,'Submit application').click();
  await expect(page.getByText('Your application was submitted for review.')).toBeVisible();
- expect(receipts).toHaveLength(['reauth','retry'].includes(mode)?3:2);
+ expect(receipts).toHaveLength(['account','reauth','retry'].includes(mode)?3:2);
  const partnerReceipt=receipts.at(-1);
  expect(receipts[0].authorization).toBe(account?'Bearer '+token:undefined);
  expect(partnerReceipt.authorization).toBeUndefined();

@@ -107,6 +107,38 @@ test('guest endpoint requires approved origin, Turnstile and a confirmed databas
  assert.deepEqual(await (await onRequest({request:request(),env})).json(),{ok:true,reference:'DZT-20261126-ABC123',requestReference:'12345678-1234-1234-1234-123456789abc'});
 });
 
+test('revision intake uses only the authenticated account and never creates another inquiry',async t=>{
+ const origin='https://transport.example';
+ const id='12345678-1234-1234-1234-123456789abc';
+ const user='11111111-2222-4333-8444-555555555555';
+ const env={DZ_SITE_MODE:'production',DZ_GUEST_INTAKE:'true',DZ_SITE_ORIGIN:origin,TURNSTILE_SECRET:'fixture',
+  DZ_IP_HASH_KEY:'x'.repeat(32),SUPABASE_URL:'https://test-ref.supabase.co',SUPABASE_SECRET_KEY:'fixture',
+  SUPABASE_PUBLISHABLE_KEY:'fixture-public'};
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(url.includes('siteverify')) return Response.json({success:true,hostname:'transport.example',action:'guest-inquiry'});
+  if(url.endsWith('/auth/v1/user')) return Response.json({id:user,email_confirmed_at:'2026-12-20'});
+  assert.match(url,/\/rpc\/submit_inquiry_revision$/);
+  const input=JSON.parse(options.body);
+  assert.equal(input.p_customer,user);
+  assert.equal(input.p_inquiry,id);
+  assert.equal(input.p_payload.revision,undefined);
+  assert.equal(input.p_ref,undefined);
+  calls++;
+  return Response.json(id);
+ });
+ const request=(authenticated)=>new Request(origin+'/api/inquiry',{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12',
+   ...(authenticated?{Authorization:'Bearer fixture.token'}:{})},
+  body:JSON.stringify({...fixture(),turnstileToken:'fixture',revision:id,customer:'untrusted'})
+ });
+ assert.equal((await onRequest({request:request(false),env})).status,401);
+ const response=await onRequest({request:request(true),env});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).requestReference,id);
+ assert.equal(calls,1);
+});
+
 test('an inquiry keeps its database receipt when post-save notification fails',async t=>{
  const origin='https://transport.example';
  const reference=fixture().reference;

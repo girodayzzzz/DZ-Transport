@@ -8,6 +8,7 @@ insert into public.user_roles(user_id,role,approved) values
  ('15000000-0000-0000-0000-000000000002','partner',true),
  ('15000000-0000-0000-0000-000000000003','partner',true),
  ('15000000-0000-0000-0000-000000000004','admin',true);
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
 insert into public.companies(owner_id,name,coverage,services)
  select user_id,'Carrier '||right(user_id::text,1),'SI','Transport' from public.user_roles where role='partner';
 insert into public.transport_inquiries(id,customer_id,contact_name,contact_email,origin,destination,description,status)

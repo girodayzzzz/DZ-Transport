@@ -6,6 +6,7 @@ insert into auth.users values
  ('14000000-0000-0000-0000-000000000004','other@example.invalid',now());
 insert into public.user_roles(user_id,role,approved)
 select id,'partner',true from auth.users where right(id::text,1) in ('2','3');
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
 insert into public.companies(owner_id,name,coverage,services)
 select id,email,'SI','Transport' from auth.users where right(id::text,1) in ('2','3');
 insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,status)

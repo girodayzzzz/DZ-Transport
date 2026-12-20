@@ -10,6 +10,7 @@ insert into public.user_roles(user_id,role,approved) values
  ('26000000-0000-0000-0000-000000000003','partner',true),
  ('26000000-0000-0000-0000-000000000004','partner',true),
  ('26000000-0000-0000-0000-000000000005','partner',false);
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
 insert into public.companies(owner_id,name,coverage,services)
 select id,email,'AT','Transport' from auth.users where right(id::text,1) in ('3','4');
 insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,created_at) values
@@ -241,8 +242,8 @@ begin
 end $$;
 -- One request can receive bids from more carriers than fit on one result page.
 reset role;
-insert into auth.users(id,email,email_confirmed_at)
- select md5('marketplace-carrier-'||n)::uuid,'carrier-'||n||'@example.invalid',now()
+insert into auth.users(id,email,email_confirmed_at,phone)
+ select md5('marketplace-carrier-'||n)::uuid,'carrier-'||n||'@example.invalid',now(),'+38640123456'
  from generate_series(1,101) n;
 insert into public.user_roles(user_id,role,approved)
  select md5('marketplace-carrier-'||n)::uuid,'partner',true from generate_series(1,101) n;

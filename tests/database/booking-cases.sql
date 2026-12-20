@@ -7,6 +7,7 @@ insert into auth.users values
 insert into public.user_roles(user_id,role,approved) values
  ('12000000-0000-0000-0000-000000000002','partner',true),
  ('12000000-0000-0000-0000-000000000003','admin',true);
+update auth.users set phone='+38640123456' where id in (select user_id from public.user_roles where role='partner' and approved);
 insert into public.companies(owner_id,name,coverage,services)
  values('12000000-0000-0000-0000-000000000002','Synthetic Carrier','SI','Vehicle transport');
 insert into public.transport_inquiries(id,customer_id,contact_email,origin,destination,description,status)

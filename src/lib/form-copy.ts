@@ -1,4 +1,11 @@
 export const copy = {
+ revisionTitle:['Dopolni povpraševanje','Update inquiry','Anfrage ergänzen'],
+ revisionSave:['Pošlji dopolnitev v pregled','Submit changes for review','Änderungen zur Prüfung senden'],
+ revisionUnavailable:['Dopolnitev ni na voljo za ta račun ali povpraševanje.','This inquiry cannot be updated from this account.','Diese Anfrage kann mit diesem Konto nicht bearbeitet werden.'],
+ revisionInvalid:['Pred pošiljanjem spremenite vsaj en podatek o prevozu.','Change at least one transport detail before submitting.','Ändern Sie vor dem Absenden mindestens eine Transportangabe.'],
+ revisionConflict:['Dopolnitev je že v pregledu. Stanje preverite na strani povpraševanja.','An update is already under review. Check the inquiry for its status.','Eine Änderung wird bereits geprüft. Den Status finden Sie in der Anfrage.'],
+ revisionContact:['Uporabi se obstoječi kontakt za to pošiljko.','The existing shipment contact will be used.','Der bestehende Kontakt für diese Sendung wird verwendet.'],
+ revisionReview:['Dopolnitev pregleda Manager. Med pregledom se ponudbe in izbira prevoznika začasno ustavijo.','A manager reviews the changes. Offers and carrier selection are paused during review.','Ein Manager prüft die Änderungen. Angebote und die Auswahl des Transportunternehmens pausieren während der Prüfung.'],
  cargoSpecific:['Vpišite vsebino, npr. jekleni strojni deli, kartoni vina ali rabljeno pohištvo. Če mer ali mase ne poznate, jih preverite pred oddajo.',
   'Enter the contents, such as steel machine parts, cartons of wine or used furniture. Check any missing dimensions or weight before sending.',
   'Geben Sie den Inhalt an, etwa Maschinenteile aus Stahl, Weinkartons oder gebrauchte Möbel. Prüfen Sie fehlende Maße oder Gewichte vor dem Absenden.'],
