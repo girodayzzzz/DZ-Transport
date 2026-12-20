@@ -1,3 +1,5 @@
+import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
+import {deliveryPhotoToPdf} from './delivery-photo';
 import {mountWorkspaceListFilter} from './workspace-list-filter';
 import {mountInquiryTaskEditor,mountInquiryTasks,mountManagerAttention,mountManagerResponse} from './manager-operations';
 import {revisionFields,type InquiryRevision} from './inquiry-revision';
@@ -712,10 +714,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   for(const [key,archived] of [['inProgress',false],['pastTransports',true]] as const) {
    const panel=section(key);
    const entries=(archived?inquiries:prioritizedInquiries).filter(row=>['completed','cancelled'].includes(String(row.status))===archived);
-   const list=cards(panel,entries,row=>[row.origin,row.destination].filter(Boolean).join(' → ') || String(row.reference),[['reference','reference']],(parent,row)=>{
+   const list=cards(panel,entries,row=>[row.origin,row.destination].filter(Boolean).join(' → ') || shortWorkspaceReference(String(row.reference)),[],(parent,row)=>{
     parent.id=requests.get(row.id)!;
     parent.tabIndex=-1;
     parent.dataset.inquiryFocus='';
+    if(row.reference) parent.append(workspaceReference(labels.workspaceInquiryRef,String(row.reference)));
     if(claimed && row.id===claimedInquiry) {
      const confirmation=el('p',labels.claimLinked);
      confirmation.className='notice';
@@ -1417,8 +1420,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const booking=bookingOrders.find(item=>item.order_id===row.order_id);
    const chat=conversations.find(item=>item.order_id===row.order_id);
    const reference=booking?.reference ?? chat?.reference ?? null;
-   const shortReference=typeof reference==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reference)
-    ? reference.slice(0,8).toUpperCase() : reference;
+   const shortReference=typeof reference==='string' ? shortWorkspaceReference(reference) : reference;
    const status=history.find(item=>order && item.inquiry_id===order.inquiry_id)?.status ?? booking?.status ?? null;
    const route=[booking?.origin ?? chat?.origin,booking?.destination ?? chat?.destination].filter(Boolean).join(' → ');
    return {...row,order_id:row.order_id,inquiryId:order?.inquiry_id ?? null,route,reference:shortReference,requestReference:reference,status,...dates.get(row.order_id)};
@@ -1524,9 +1526,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const panelAssignments=section('assignments');
   panelAssignments.classList.add('assignment-panel');
   const assignmentList=cards(panelAssignments,currentAssignments,row=>String(row.route || labels.transportAssignment),[
-   ['reference','reference'],['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate'],['instructions','instructions']
+   ['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate'],['instructions','instructions']
   ],(parent,row)=>{
    parent.id='assignment-'+row.order_id;
+   if(row.requestReference) parent.append(workspaceReference(labels.workspaceTransportRef,String(row.requestReference)));
    if(row.inquiryId) carrierInquiryLinks.set(row.inquiryId,'#'+parent.id);
    const controls=el('div');
    controls.className='assignment-links';
@@ -1796,27 +1799,46 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(managerQueue.kind!==kind || managerQueue.reference!==reference) return;
    workResults.replaceChildren();
    const byId=new Map(routes.map(row=>[row.id,row]));
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
+   const stop=(value:Row[string])=>{
+    const location=String(value ?? '').trim();
+    const parts=location.split(/\s*·\s*/);
+    if(parts.length===3 && /^[A-Z]{2}$/.test(parts[2])) return {town:parts[0],postal:parts[1],country:parts[2]};
+    return {town:location,postal:'',country:''};
+   };
+   const showDate=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'});
    const previews=queueObserver=new IntersectionObserver(entries=>{
     for(const entry of entries) {
      if(!entry.isIntersecting) continue;
      previews.unobserve(entry.target);
-     const target=entry.target as HTMLElement;
+     const target=entry.target.querySelector<HTMLElement>('[data-inquiry]');
+     if(!target) continue;
      void Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry})).then(({data,error})=>{
       if(error || !data?.details || !target.isConnected) return;
       const {cargo,schedule}=data.details;
-      const lines=[];
-      if(schedule?.pickupDate) lines.push(labels.requestPickupDate+' · '+String(schedule.pickupDate));
+      const pickupDate=String(schedule?.pickupDate ?? '');
+      if(/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
+       const pickup=new Date(pickupDate+'T00:00:00Z');
+       if(!Number.isNaN(pickup.valueOf())) {
+        const date=el('time',showDate.format(pickup));
+        date.dateTime=pickupDate;
+        const line=el('p',labels.requestPickupDate+' · ');
+        line.append(date);
+        target.append(line);
+        if(pickupDate<today && target.dataset.offerQueue==='true')
+         target.append(el('p',labels.workspaceQueuePickupPast));
+       }
+      }
       const missing=[];
       if(!cargoContents(cargo)) missing.push(labels.loadCargoDetails);
       if(Array.isArray(cargo?.items) && cargo.items.some((item:Record<string,unknown>)=>!(Number(item.unitWeightKg)>0))) missing.push(labels.requestWeight);
       if(cargo?.regulated==='unknown') missing.push(inquiryFields.get('regulated')!.labels[language]);
-      if(missing.length) lines.push(labels.publicationMissing+' '+missing.join(', '));
-      target.textContent=lines.join(' · ');
-      target.hidden=!lines.length;
+      if(missing.length) target.append(el('p',labels.publicationMissing+' '+missing.join(', ')));
+      target.hidden=!target.childElementCount;
      }).catch(()=>{});
     }
    });
-   cards(workResults,data.filter(row=>paymentsEnabled || row.kind!=='paymentIssues')
+   const workCards=cards(workResults,data.filter(row=>paymentsEnabled || row.kind!=='paymentIssues')
     .sort((a,b)=>{
      const time=(row:Row)=>Date.parse(String(row.submitted_at ?? row.updated_at)) || Number.MAX_SAFE_INTEGER;
      return time(a)-time(b);
@@ -1831,42 +1853,84 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const responsible=publicationQueue ? labels[row.kind==='awaitingPublication'?'manager':'carrier'] : null;
      return {...row,wait,publishedWait,responsible};
     }),
-    row=>text(String(row.kind))+' · '+row.reference,[['updated_at','workUpdated'],['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['responsible','journeyNextActor']],(parent,row)=>{
+    row=>{
+     const route=byId.get(row.id);
+     if(!route) return text(String(row.kind));
+     const origin=stop(route.origin),destination=stop(route.destination);
+     if(origin.country && destination.country && origin.country!==destination.country
+      && placeSearchKey(origin.town)===placeSearchKey(destination.town))
+      return origin.town+' · '+origin.country+' → '+destination.country;
+     return origin.town+' → '+destination.town;
+    },[['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['updated_at','workUpdated']],(parent,row)=>{
     const key=row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
     const open=el('button',labels[key]);
     open.type='button';
     open.className='button primary';
     const route=byId.get(row.id);
+    const heading=parent.querySelector('h3')!;
+    const flags=el('div');
+    flags.className='manager-queue-flags';
+    if(route) flags.append(el('span',text(String(row.kind))));
+    const badge=parent.querySelector('.transport-status');
+    if(badge) flags.append(badge);
+    heading.before(flags);
+    const header=el('div');
+    header.className='manager-queue-context';
+    if(row.responsible) header.append(el('p',labels.journeyNextActor+' · '+row.responsible));
+    const refLabel=row.kind==='applications' ? labels.application : row.kind==='paymentIssues' ? labels.workspaceTransportRef : labels.workspaceInquiryRef;
+    header.append(workspaceReference(refLabel,String(row.reference)));
+    heading.after(header);
     if(route) {
      const category=types.find(type=>type[0]===route.description)?.[language+1];
-     parent.append(el('p',[route.origin+' → '+route.destination,category].filter(Boolean).join(' · ')));
-     const extra=el('p');
+     const origin=stop(route.origin),destination=stop(route.destination);
+     const stops=el('dl');
+     stops.className='manager-queue-route';
+     for(const [location,label] of [[origin,'origin'],[destination,'destination']] as const) {
+      const area=el('div');
+      area.append(el('dt',labels[label]),el('dd',[location.town,location.postal,location.country].filter(Boolean).join(' · ')));
+      stops.append(area);
+     }
+     header.after(stops);
+     if(origin.postal && origin.postal===destination.postal && origin.country && destination.country
+      && origin.country!==destination.country && placeSearchKey(origin.town)===placeSearchKey(destination.town)) {
+      const warning=el('p',labels.workspaceQueueLocationCheck);
+      warning.className='manager-queue-warning';
+      stops.after(warning);
+     }
+     if(category) header.prepend(el('p',category));
+     const extra=el('div');
+     extra.className='manager-queue-extra';
+     extra.hidden=true;
      extra.dataset.inquiry=String(row.id);
+     extra.dataset.offerQueue=String(row.kind==='publishedWithoutOffers');
      parent.append(extra);
-     previews.observe(extra);
+     previews.observe(parent);
     }
+    const actions=el('div');
+    actions.className='manager-queue-actions';
     open.addEventListener('click',async()=>{
      open.disabled=true;
      try {
       if(row.kind==='applications' || row.kind==='paymentIssues') {
        const id=(row.kind==='applications'?'application-':'payment-')+row.id;
        const target=document.getElementById(id);
-       if(target) drawer.open(labels[key]+' · '+row.reference,target,open);
+       if(target) drawer.open(labels[key]+' · '+shortWorkspaceReference(String(row.reference)),target,open);
        else {
-        pendingQueueRecord={id,title:labels[key]+' · '+row.reference};
+        pendingQueueRecord={id,title:labels[key]+' · '+shortWorkspaceReference(String(row.reference))};
         await refresh();
        }
       } else {
-       await openManagedInquiry(String(row.id),labels[key]+' · '+row.reference,open,row.kind==='awaitingPublication'?'publication':undefined);
+       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,row.kind==='awaitingPublication'?'publication':undefined);
       }
      } catch {show(labels.error);}
      finally {open.disabled=false;}
     });
-    parent.append(open);
+    actions.append(open);
+    parent.append(actions);
     if(row.kind==='publishedWithoutOffers' && published.has(row.id)) {
      const delivery=el('div');
      const countText=(key:string,count:number)=>labels[key].replace('{count}',String(count));
-     form(parent,[],labels.journeyNudge,async()=>{
+     const notify=form(actions,[],labels.journeyNudge,async()=>{
       const count=Number(await rpc('manager_route_nudge',{p_inquiry:row.id,p_send:false}));
       delivery.replaceChildren(el('p',countText('journeyNudgePreview',count)));
       if(!count) return;
@@ -1877,9 +1941,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        delivery.replaceChildren(result);
       });
      });
+     notify.querySelector('button')!.className='button secondary';
      parent.append(delivery);
     }
    });
+   workCards?.classList.add('manager-queue-cards');
   }
   async function display(term:string,status:string,pageNumber:number) {
    if(pageBusy || pageNumber<0) return;
@@ -3245,13 +3311,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const inquiry=bookingOrders.find(order=>order.inquiry_id===row.inquiry_id && order.party==='carrier');
    const reference=row.transport_reference ?? references.get(row.inquiry_id);
    const route=inquiry?.origin && inquiry.destination ? inquiry.origin+' → '+inquiry.destination : null;
-   const title=[route,reference].filter(Boolean).join(' · ') || labels.paymentEntry;
+   const title=route || (reference ? shortWorkspaceReference(String(reference)) : labels.paymentEntry);
    const status=[text(String(row.state))];
    if((inquiry?.status ?? row.transport_state ?? inquiryStates.get(row.inquiry_id))==='cancelled') status.push(labels.cancelled);
    if(row.settled_at && row.state==='paid') status.push(labels.carrierTransferRecorded);
    if(typeof row.refunded_minor==='number' && row.refunded_minor>0)
     status.push(labels.refund+' '+bookingMoney(row.refunded_minor,row.currency));
-   return {...row,title,statusLabel:status.join(' · '),
+   return {...row,title,reference,statusLabel:status.join(' · '),
     transportHref:inquiry ? '#booking-'+inquiry.order_id : (carrierInquiryLinks.get(row.inquiry_id) ?? null),
     transactionAmount:bookingMoney(row.gross_minor,row.currency),
     commission:typeof row.commission_minor==='number' ? bookingMoney(row.commission_minor,row.currency) : labels.carrierBalanceMissing,
@@ -3264,10 +3330,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ['transactionAmount','carrierAmount'],['commission','feeAmount'],['availableForPayout','carrierAvailable'],['statusLabel','status']],
    (target,row)=>link(target,'#payment-'+row.id,'details'),true,{
     title:(value,row)=>{
-     if(typeof row.transportHref!=='string') return el('span',value);
-     const anchor=el('a',value);
-     anchor.href=row.transportHref;
-     return anchor;
+     const cell=el('div');
+     if(typeof row.transportHref==='string') {
+      const anchor=el('a',value);
+      anchor.href=row.transportHref;
+      cell.append(anchor);
+     } else cell.append(el('span',value));
+     if(row.reference) cell.append(workspaceReference(labels.workspaceTransportRef,String(row.reference)));
+     return cell;
     }
    });
   pager(panel);
@@ -3286,7 +3356,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(!row) continue;
    const documentEntry=el('div');
    documentEntry.className='carrier-document-entry';
-   documentEntry.append(el('h3',String(row.title)),el('p',cell('created_at',record.created_at)));
+   documentEntry.append(el('h3',String(row.title)));
+   if(row.reference) documentEntry.append(workspaceReference(labels.workspaceTransportRef,String(row.reference)));
+   documentEntry.append(workspaceReference(labels.paymentIdentifier,String(row.id)),el('p',cell('created_at',record.created_at)));
    downloadTransportInvoice(documentEntry,row.id);
    documents.append(documentEntry);
   }
@@ -3312,15 +3384,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const headline=el('span');
    headline.className='payment-card-headline';
    const reference=references.get(row.inquiry_id);
-   headline.append(el('span',reference ? labels.reference+' '+String(reference) : labels.paymentEntry),
+   headline.append(el('span',reference ? labels.workspaceTransportRef+' · '+shortWorkspaceReference(String(reference)) : labels.paymentEntry),
     el('strong',bookingMoney(row.gross_minor,row.currency)));
    const state=el('span',text(String(row.state)));
    state.className='payment-card-state';
    headline.append(state);
    summary.append(headline);
-   const identifier=el('p',labels.paymentIdentifier+' '+String(row.id));
-   identifier.className='payment-card-id';
-   item.append(summary,identifier);
+   const identifiers=el('div');
+   identifiers.className='payment-card-id';
+   if(reference) identifiers.append(workspaceReference(labels.workspaceTransportRef,String(reference)));
+   identifiers.append(workspaceReference(labels.paymentIdentifier,String(row.id)));
+   item.append(summary,identifiers);
    panel.append(item);
    if(page==='manager' && row.commission_minor!==null) {
     const gross=Number(row.gross_minor);
@@ -3536,20 +3610,37 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     download('delivery-'+order.order_id+'.pdf',Uint8Array.from(atob(encoded),value=>value.charCodeAt(0)),'application/pdf');
    });
    else if(fulfillment && order.party==='carrier' && ['in_transit','delivered','completed'].includes(order.status)) {
+    const fileFeedback=el('p');
+    fileFeedback.setAttribute('role','status');
     const upload=form(next,[],labels.uploadDeliveryProof,async data=>{
+     fileFeedback.textContent='';
      const file=data.get('deliveryProof');
      if(!(file instanceof File)) throw new Error(labels.error);
-     await rpc('upload_delivery_proof',{p_order:order.order_id,p_document:await encodePdf(file)});
+     let document=file;
+     let encoded:string;
+     try {
+      if(file.type!=='application/pdf') document=await deliveryPhotoToPdf(file);
+      encoded=await encodePdf(document);
+     } catch {
+      fileFeedback.textContent=labels.deliveryEvidencePhotoError;
+      return;
+     }
+     await rpc('upload_delivery_proof',{p_order:order.order_id,p_document:encoded});
      await refresh();
     });
-    const label=el('label',labels.deliveryProofFile);
+    upload.classList.add('delivery-evidence-form');
+    const label=el('label',labels.deliveryEvidenceFile);
+    const help=el('p',labels.deliveryEvidenceFormats);
+    help.id='delivery-evidence-form-'+order.order_id;
     const file=el('input');
     file.type='file';
     file.name='deliveryProof';
-    file.accept='application/pdf';
+    file.accept='application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp';
     file.required=true;
+    file.setAttribute('aria-describedby',help.id);
     label.append(file);
-    upload.prepend(label);
+    file.addEventListener('change',()=>{fileFeedback.textContent='';});
+    upload.prepend(label,help,fileFeedback);
    }
    if(fulfillment?.rating) item.append(el('p',labels.carrierRating+' · '+fulfillment.rating+'/5'));
    else if(fulfillment && order.party==='customer' && order.status==='completed') {

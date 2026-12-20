@@ -1,3 +1,4 @@
+import {workspaceReference} from './workspace-reference';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Field} from './portal';
 import {workspacePanel} from './workspace-panel';
@@ -86,7 +87,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   sections.append(requests,transports);
   const related=el('div');
   related.setAttribute('aria-live','polite');
-  drawer.content.append(info);
+  drawer.content.append(workspaceReference(labels.workspaceAccountId,customer.id),info);
   if(users && customer.application_id) {
    const carrierApplication=el('a',labels.openCarrierApplication);
    carrierApplication.href='#application-'+customer.application_id;
@@ -119,7 +120,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
    for(const entry of records.slice(0,pageSize)) {
     const row=el('li');
     row.className='transport-card';
-    row.append(el('h3',entry.origin+' → '+entry.destination),el('p',entry.reference+' · '+(labels[entry.status] ?? entry.status)),recordLink(entry.id));
+    row.append(el('h3',entry.origin+' → '+entry.destination),workspaceReference(labels.workspaceInquiryRef,entry.reference),el('p',labels[entry.status] ?? entry.status),recordLink(entry.id));
     list.append(row);
    }
    related.append(list);
@@ -161,7 +162,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
    row.className='transport-card';
    if(guest) {
     const entry=record as Entry;
-    row.append(el('h3',entry.origin+' → '+entry.destination),el('p',entry.reference),recordLink(entry.id));
+    row.append(el('h3',entry.origin+' → '+entry.destination),workspaceReference(labels.workspaceInquiryRef,entry.reference),recordLink(entry.id));
    } else {
     const customer=record as Customer;
     const view=button(labels.customerOpen);

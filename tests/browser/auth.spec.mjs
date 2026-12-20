@@ -47,7 +47,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let profile=profileFixture;
  let operationTask=operatorFixture?.task ?? null;
  let requestedDeal=false;
- let published=false;
+ let published=publication==='country-mismatch';
  let confirmed=false;
  let signupMetadata={};
  let cancellation=null;
@@ -60,6 +60,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const threadMessage=n=>({id:'77000000-0000-0000-0000-'+String(n).padStart(12,'0'),
   body:'Thread message '+n,sender_id:viewer.id,created_at:new Date(Date.UTC(2026,10,26,12,0,n)).toISOString()});
  let proof=false;
+ let proofDocument;
  let deliveryRating=null;
  let deliveryConfirmed=false;
  let checkoutStarted=false;
@@ -262,7 +263,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      pickup:{pickupCity:'Murska Sobota',pickupPostal:'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
-     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
+     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publication==='country-mismatch'?'2020-12-16':'2032-01-08'}
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
@@ -281,7 +282,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:new Date().toISOString(),submitted_at:new Date(Date.now()-2.5*86400000).toISOString(),status:'under_review'}]:[],
     portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
-    transport_inquiries:[{id:loadId,reference:loadReference,origin:'SI',destination:'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
+    transport_inquiries:[{id:loadId,reference:loadReference,origin:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · HR':'SI',
+     destination:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · SI':'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
      ...(publication?{description:'car',customer_id:null}:{})}],
     transport_orders:publication?[]:[{id:orderId,inquiry_id:loadId}],
     transport_assignments:[{order_id:orderId,instructions:'Fixture instructions'}],
@@ -335,7 +337,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     if(!publication) return respond({code:'PGRST202'},404);
     const kind=published?'publishedWithoutOffers':'awaitingPublication';
     return respond(data.p_kind!=='all' && data.p_kind!==kind?[]:[
-     {kind,id:loadId,reference:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
+     {kind,id:loadId,reference:publication==='country-mismatch'?loadId:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
       submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
     ]);
    }
@@ -362,7 +364,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     return route.fulfill({status:204,headers});
    }
    if(key==='delivery_order_state') return respond(deliveryRole?[{order_id:orderId,has_proof:proof,rating:deliveryRating}]:[]);
-   if(key==='upload_delivery_proof') {proof=true;return route.fulfill({status:204,headers});}
+   if(key==='upload_delivery_proof') {proof=true;proofDocument=data.p_document;return route.fulfill({status:204,headers});}
+   if(key==='download_delivery_proof') return respond(proofDocument);
    if(key==='rate_completed_carrier') {deliveryRating=data.p_rating;return route.fulfill({status:204,headers});}
    if(key==='transport_inquiries' && managerPaging) {
     const row=fixtures.transport_inquiries[0];
@@ -2320,4 +2323,84 @@ test('workspace screenshot · carrier retains overdue stops and filters offers a
  await expect(assignments.locator('#assignment-'+chatId)).toBeVisible();
  await expect(assignments.locator('#assignment-'+orderId)).toBeHidden();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+
+test('workspace screenshot · carrier uploads a photo as one PDF and keeps invalid photos local',async({page},info)=>{
+ const {calls,open}=await setup(page,{v7:true,booking:true,deliveryRole:'carrier',partner:true,workspaceFixture:true});
+ await page.setViewportSize({width:390,height:850});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.carrier);
+ await open('carrier','#booking-'+orderId);
+ const details=page.locator('#booking-'+orderId);
+ const file=details.locator('[name=deliveryProof]');
+ const upload=details.getByRole('button',{name:labels.uploadDeliveryProof});
+ await file.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
+ await upload.click();
+ await expect(details.getByText(labels.deliveryEvidencePhotoError)).toBeVisible();
+ expect(calls.filter(call=>call.path.endsWith('/upload_delivery_proof'))).toHaveLength(0);
+ const png=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=460;canvas.height=600;
+  const context=canvas.getContext('2d');
+  context.fillStyle='#fff';
+  context.fillRect(0,0,460,600);
+  context.fillStyle='#162d4d';
+  context.font='28px sans-serif';
+  context.fillText('Synthetic delivery receipt',20,70);
+  return canvas.toDataURL().split(',')[1];
+ });
+ await file.setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await page.screenshot({path:info.outputPath('portal-delivery-photo.png'),animations:'disabled'});
+ await upload.click();
+ const download=details.getByRole('button',{name:labels.downloadDeliveryProof});
+ await expect(download).toBeVisible();
+ const uploads=calls.filter(call=>call.path.endsWith('/upload_delivery_proof'));
+ expect(uploads).toHaveLength(1);
+ expect(uploads[0].data.p_order).toBe(orderId);
+ const pdf=Buffer.from(uploads[0].data.p_document,'base64');
+ const source=pdf.toString('latin1');
+ expect(pdf.length).toBeLessThan(2*1024*1024);
+ expect(source).toMatch(/^%PDF-1\.4/);
+ expect(source).toContain('/Count 1');
+ expect(source).toMatch(/\/Width 460 \/Height 600/);
+ const offset=Number(/startxref\n(\d+)/.exec(source)[1]);
+ expect(source.slice(offset,offset+4)).toBe('xref');
+ const delivered=page.waitForEvent('download');
+ await download.click();
+ const downloaded=await delivered;
+ const path=info.outputPath('delivery-proof.pdf');
+ await downloaded.saveAs(path);
+ expect(await readFile(path)).toEqual(pdf);
+});
+
+test('workspace screenshot · Manager queue separates stops, opens the full reference and keeps actions',async({page},info)=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,publication:'country-mismatch'});
+ await page.setViewportSize({width:320,height:820});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'managerWork');
+ const card=page.locator('#managerWork .manager-queue-cards > li');
+ await expect(card).toHaveCount(1);
+ await expect(card.getByRole('heading')).toHaveText('Poljane nad Škofjo Loko · HR → SI');
+ await expect(card.locator('.manager-queue-route')).toContainText('4223 · HR');
+ await expect(card.locator('.manager-queue-route')).toContainText('4223 · SI');
+ await expect(card.getByText(labels.workspaceQueueLocationCheck)).toBeVisible();
+ await expect(card.locator('time[datetime="2020-12-16"]')).toBeVisible();
+ await expect(card.getByText(labels.workspaceQueuePickupPast)).toBeVisible();
+ const reference=card.locator('.workspace-reference');
+ await expect(reference.locator('code')).toBeHidden();
+ await reference.locator('summary').click();
+ await expect(reference.locator('code')).toHaveText(loadId);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await card.screenshot({path:info.outputPath('portal-manager-published-queue.png'),animations:'disabled'});
+ await card.getByRole('button',{name:labels.journeyNudge}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/manager_route_nudge'))?.data).toEqual({p_inquiry:loadId,p_send:false});
+ await card.getByRole('button',{name:labels.workReviewInquiry}).click();
+ await expect(page.getByRole('dialog')).toBeVisible();
 });
