@@ -976,7 +976,6 @@ test('carrier can filter published transports and highlight the pickup and deliv
  const amount=offer.locator('[name="p_amount"]');
  await expect(amount).toBeFocused();
  await expect(page.locator('.load-cargo')).toContainText('Synthetic pallets');
- await page.screenshot({path:info.outputPath('portal-inquiry-offer-mobile.png'),fullPage:true});
  await amount.fill('500,505');
  expect(await amount.evaluate(input=>input.validity.valid)).toBe(false);
  await amount.fill('500,50');
@@ -990,6 +989,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  const pdf=Buffer.from('%PDF-fixture');
  await offer.locator('[name="insurance"]').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf});
  await offer.locator('input[type=checkbox]').check();
+ await page.screenshot({path:info.outputPath('portal-inquiry-offer-mobile.png'),fullPage:true});
  await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_amount:50050,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});

@@ -550,3 +550,17 @@
  gap: .75rem;
  margin-block: 1rem;
 }
+.portal .shipment-contact dl,
+.portal .shipment-review dl {
+ display: grid;
+ grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+ gap: .45rem .8rem;
+}
+.portal :is(.shipment-contact,.shipment-review) dl :is(dt,dd) {
+ margin: 0;
+}
+.portal .workspace-drawer > header > button {
+ flex: 0 0 auto;
+ width: auto;
+ white-space: nowrap;
+}
