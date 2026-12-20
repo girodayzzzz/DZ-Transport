@@ -726,6 +726,10 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   await expect(page.locator('[data-quick-error]')).toBeHidden();
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:info.outputPath('portal-inquiry-home-'+width+'.png')});
+  const coverage=page.locator('.coverage-art');
+  await coverage.scrollIntoViewIfNeeded();
+  await expect.poll(()=>coverage.locator('img').evaluate(image=>image.complete && image.naturalWidth>0)).toBe(true);
+  await coverage.screenshot({path:info.outputPath('portal-coverage-map-'+width+'.png')});
   await quick.click();
   expect(new URL(page.url()).pathname).toBe(root+inquiry);
   expect(page.url()).not.toContain('Ljubljana');
