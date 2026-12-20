@@ -30,10 +30,10 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
 ---
 <Layout {lang} {page}>
  {page==='home' ? <Home {lang}/> : <>
-  <section class:list={['page-hero',selected&&'with-photo']}>
+  <section class:list={['page-hero',selected&&'with-photo',page==='inquiry'&&'inquiry-page-heading']}>
    <div class="wrap">
     <div>
-     <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>
+     {page!=='inquiry' && <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>}
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {selected && <a class="button primary" href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
      {page==='partners' && carrierEnabled && <div class="actions">
@@ -46,7 +46,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
       sizes="(max-width: 520px) 90vw, 550px" alt="" width="800" height="500"/>}
    </div>
   </section>
-  <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width']}>
+  <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width',page==='inquiry'&&'inquiry-page-body']}>
    {page==='services' && <><h2 class="sr-only">{t(lang,titles.services)}</h2><Cards {lang}/></>}
    {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
    {selected && <TransportCases {lang} {quote} service={selected}/>}
