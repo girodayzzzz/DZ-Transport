@@ -45,7 +45,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=profileFixture;
- let operationTask=null;
+ let operationTask=operatorFixture?.task ?? null;
  let requestedDeal=false;
  let published=false;
  let confirmed=false;
@@ -305,6 +305,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     const ticket={id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',status:'new_inquiry',created_at:'2026-12-19T10:00:00Z',kind:'new'};
     if(key==='manager_attention') return respond({counts:{new:1},items:!data.p_kind || ['all','new'].includes(data.p_kind)?[ticket]:[]});
     if(key==='inquiry_work_tasks') return respond(operationTask?[operationTask]:[]);
+    if(key==='complete_inquiry_task') {operationTask=null;return route.fulfill({status:204,headers});}
     if(key==='manager_inquiry_task') return respond({open:operationTask,editable:true,assignees:[{id:user.id,label:'Fixture manager'}],history:[]});
     if(key==='manager_save_inquiry_task') {
      operationTask={id:chatId,inquiry_id:loadId,reference:loadReference,due_state:'upcoming',due_on:data.p_due,
@@ -2168,8 +2169,8 @@ test('carrier queries earlier transactions with date and state filters and retai
 });
 
 
-for(const width of [320,1366]) test('workspace screenshot · manager operations · '+width,async({page},info)=>{
- const {open,dictionary,calls}=await setup(page,{lang:width===320?'de':'sl',v7:true,workspaceFixture:true,manager:true,managerOperations:true});
+for(const width of [320,390,1366]) test('workspace screenshot · manager operations · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{lang:width===320?'de':width===390?'en':'sl',v7:true,workspaceFixture:true,manager:true,managerOperations:true});
  await page.setViewportSize({width,height:900});
  await open('login');
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
@@ -2182,7 +2183,7 @@ for(const width of [320,1366]) test('workspace screenshot · manager operations 
  await category.click();
  await expect(category).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
- await page.screenshot({path:info.outputPath('manager-operations-'+width+'.png'),fullPage:true});
+ await page.screenshot({path:info.outputPath('portal-manager-operations-'+width+'.png'),fullPage:true});
  const action=overview.getByRole('article').filter({hasText:'Ptuj → Maribor'}).getByRole('button',{name:dictionary.managerOpenInquiry});
  await action.focus();
  await page.keyboard.press('Enter');
@@ -2203,4 +2204,24 @@ for(const width of [320,1366]) test('workspace screenshot · manager operations 
  await expect(overview.getByRole('heading',{name:dictionary.managerResponse})).toBeVisible();
  await overview.getByRole('button',{name:new RegExp(dictionary.managerResponseCases)}).click();
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_carrier_response')).at(-1)?.data).toMatchObject({p_origin:'SI',p_destination:'AT'});
+});
+
+
+test('operator only sees the assigned inquiry task and can complete it',async({page})=>{
+ const task={id:chatId,reference:loadReference,inquiry_id:null,due_state:'today',due_on:'2026-12-20',
+  description:'Confirm pickup time',assignee:'Fixture operator',updated_at:'2026-12-20T12:00:00Z'};
+ const {open,dictionary,calls}=await setup(page,{operatorFixture:{approved:true,task},managerOperations:true});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.operator);
+ await page.evaluate(()=>{location.hash='managerTasks';});
+ const panel=page.locator('#managerTasks');
+ await expect(panel.getByRole('heading',{name:task.description})).toBeVisible();
+ await expect(panel.getByText(loadReference,{exact:false})).toBeVisible();
+ await expect(panel.getByRole('button',{name:dictionary.managerOpenInquiry})).toHaveCount(0);
+ await panel.getByRole('button',{name:dictionary.managerTaskComplete}).click();
+ await expect(panel.getByRole('heading',{name:task.description})).toHaveCount(0);
+ expect(calls.find(call=>call.path.endsWith('/complete_inquiry_task')).data).toEqual({p_task:task.id,p_version:task.updated_at});
 });
