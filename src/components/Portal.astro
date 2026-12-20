@@ -1,6 +1,8 @@
 ---
 import Layout from './Layout.astro';
 import '../styles/workspace.css';
+import '../styles/auth.css';
+import {authCopy} from '../lib/auth-copy';
 import {interactive,isPilot} from '../lib/site-config.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
 import {revisionCopy} from '../lib/inquiry-revision';
@@ -10,23 +12,26 @@ import {asset,localized,url,type Lang,type PortalPage} from '../lib/routes';
 const {lang,page}=Astro.props as {lang:Lang,page:PortalPage};
 const configuration=portalConfiguration(import.meta.env,interactive,isPilot);
 const active=configuration && (page!=='claimInquiry' || configuration.guestClaim) && (page!=='operator' || configuration.operator) && (page!=='manager' || configuration.manager) && (!['carrier','findTransport'].includes(page) || configuration.partner);
-const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...revisionCopy}).map(([key,values])=>[key,localized(lang,values)]));
+const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...revisionCopy,...authCopy}).map(([key,values])=>[key,localized(lang,values)]));
 const links:Record<string,string>={...Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)])),inquiry:url(lang,'inquiry'),partnerApplication:url(lang,'partners')+'#partner-application',support:url(lang,'contact')};
 const authPage=page==='login' || page==='register';
+const authFlow=authPage || ['forgot','reset','verify','callback'].includes(page);
+const photoStyle=`--auth-photo: url(${asset('images/cargo-800.webp')})`;
 const dashboard=['customer','carrier','manager','operator'].includes(page);
 const profile=page==='account';
 const navigation=page==='account' ? ['customer','deletion'] : page==='findTransport' ? ['carrier','account'] : ['account'];
 ---
 <Layout {lang} {page}>
- {!authPage && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authPage ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
-  {authPage ? <div class="auth-shell">
+ {!authFlow && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
+ <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+  {authFlow ? <div class="auth-shell">
    <div class="auth-card">
-    <nav class="auth-switch" aria-label={labels.account}>
+    {authPage && <nav class="auth-switch" aria-label={labels.account}>
      <a href={links.login} aria-current={page==='login' ? 'page' : undefined}>{labels.login}</a>
      <a href={links.register} aria-current={page==='register' ? 'page' : undefined}>{labels.register}</a>
-    </nav>
+    </nav>}
     <h1>{labels[page]}</h1>
+    {labels[page+'Intro'] && <p class="auth-intro">{labels[page+'Intro']}</p>}
     {active ? <div class="portal-content">
      <p role="status" data-portal-status>{labels.working}</p>
      <noscript><p>{labels.unavailable}</p></noscript>
@@ -34,10 +39,11 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
     </div> : <p>{labels.unavailable}</p>}
     <div class="auth-help">
      {page==='login' && active && <a href={links.forgot}>{labels.forgot}</a>}
-     <a href={url(lang,'contact')}>{labels.support}</a>
+     {!authPage && <a href={links.login}>{labels.login}</a>}
+     <a href={links.support}>{labels.support}</a>
     </div>
    </div>
-   <div class="auth-photo" aria-hidden="true" style={`--auth-photo: url(${asset('images/cargo-800.webp')})`}></div>
+   <div class="auth-photo" aria-hidden="true" style={photoStyle}><p>{labels.authPhotoTitle}</p></div>
   </div> : active ? <div class:list={['portal-grid',dashboard && 'dashboard-grid']}>
    {!dashboard && <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {!['logout','findTransport'].includes(page) && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
@@ -53,6 +59,20 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
   </div> : <div>
     <p>{labels.unavailable}</p>
   </div>}
+  {page==='operator' && <template data-operator-entry>
+   <div class="auth-shell operator-entry-shell">
+    <article class="auth-card">
+     <p class="auth-intro">{labels.operatorEntryIntro}</p>
+     <div class="operator-entry-actions">
+      <a class="button primary" href={links.login+'?next=operator'}>{labels.login}</a>
+     </div>
+     <div class="auth-help">
+      <p class="operator-entry-note">{labels.operatorEntryHelp} <a href={links.support}>{labels.support}</a></p>
+     </div>
+    </article>
+    <div class="auth-photo" aria-hidden="true" style={photoStyle}><p>{labels.operatorPhotoTitle}</p></div>
+   </div>
+  </template>}
  </section>
 </Layout>
 <style is:global>
@@ -95,71 +115,6 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .portal [data-chat-log] {max-height:24rem;overflow:auto;white-space:pre-wrap}
  .portal [data-portal-body]>nav {display:flex;flex-wrap:wrap;gap:.5rem 1rem}
  .portal [aria-busy=true] {opacity:.75}
- .auth-portal {
-  background:#eef2f6;
-  padding-inline:clamp(1rem, 4vw, 3rem);
- }
- .auth-shell {
-  display:grid;
-  width:min(100%, 30rem);
-  margin-inline:auto;
-  overflow:hidden;
-  background:var(--paper);
-  border:1px solid var(--line);
-  border-radius:1.2rem;
-  box-shadow:0 18px 55px #10264118;
- }
- .auth-card {
-  min-width:0;
-  padding:clamp(1.3rem, 5vw, 3rem);
- }
- .auth-switch {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:.3rem;
-  padding:.3rem;
-  margin-bottom:1.85rem;
-  background:var(--muted);
-  border-radius:.65rem;
- }
- .auth-switch a {
-  display:grid;
-  place-items:center;
-  min-height:44px;
-  padding:.4rem;
-  border-radius:.45rem;
-  text-align:center;
-  text-decoration:none;
-  font-weight:700;
- }
- .auth-switch a[aria-current] {background:var(--navy-2);color:var(--paper)}
- .auth-switch a:not([aria-current]):hover {background:var(--line)}
- .auth-card h1 {font-size:clamp(2.1rem, 5vw, 3.3rem);margin-bottom:1.4rem}
- .auth-card p:empty {margin:0}
- .auth-card [data-portal-body] {gap:.8rem}
- .auth-card form {max-width:none;margin:0;gap:1rem}
- .auth-card label {min-width:0;font-weight:650}
- .auth-card select {min-width:0;min-height:48px;border-radius:.55rem}
- .auth-card input {min-width:0;min-height:48px;background:var(--paper);border-radius:.55rem}
- .auth-card form > .primary {width:100%;min-height:48px;border-radius:.55rem}
- .auth-card form > p:empty {height:0;margin-top:-1rem}
- .auth-card [data-portal-body] > a,.auth-help {color:var(--quiet);font-size:.9rem}
- .auth-help {display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;border-top:1px solid var(--line);padding-top:.85rem;margin-top:1.35rem}
- .auth-password {display:grid;gap:.3rem}
- .auth-password-control {display:flex;align-items:center;gap:.35rem}
- .auth-password-control input {flex:1}
- .auth-password-control button {
-  min-height:44px;
-  border:0;
-  border-radius:.45rem;
-  padding-inline:.5rem;
-  background:transparent;
-  color:var(--navy);
-  font-size:.84rem;
-  font-weight:700;
- }
- .auth-password-control button:hover {background:var(--muted)}
- .signup-error {color:#942918;font-weight:650}
  .page-hero.dashboard-hero {padding-block:clamp(1.35rem,3vw,2.4rem)}
  .dashboard-hero h1 {font-size:clamp(1.8rem,4vw,3rem);margin:0}
  .dashboard-portal {padding-block:1.25rem 3rem}
@@ -303,14 +258,6 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
  .transport-card dt {color:var(--quiet);font-size:.85rem}
  .transport-card dd {margin:0;font-weight:650}
  .transport-status {width:fit-content;background:var(--muted);border-radius:.35rem;padding:.12rem .5rem;font-size:.85rem;font-weight:650}
- .auth-photo {display:none}
- @media (min-width: 850px) {
-  .auth-shell {width:min(100%, 57rem);grid-template-columns:minmax(0, 1fr) minmax(0, .85fr)}
-  .auth-photo {
-   display:block;
-   background:linear-gradient(145deg,#0b172822,#0b172866), var(--auth-photo) center / cover;
-  }
- }
  @media (min-width:850px) {
   .portal-grid:not(.dashboard-grid) {display:grid;grid-template-columns:12rem minmax(0,1fr);gap:2rem;align-items:start}
   .portal-links {flex-direction:column;align-items:flex-start;gap:.6rem;border-inline-end:1px solid #ccd3db;padding-inline-end:1rem}

@@ -3,6 +3,7 @@ import {test,expect,chromium} from '@playwright/test';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {authCopy} from '../../src/lib/auth-copy.ts';
 import {notificationCopy} from '../../src/lib/notification-copy.ts';
 import {portalCopy,portalTitles,statusLabels} from '../../src/lib/portal-copy.ts';
 import {paymentCopy} from '../../src/lib/v8-copy.ts';
@@ -19,7 +20,7 @@ const routes={
  carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
-const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy})
+const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...authCopy})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
@@ -1822,9 +1823,54 @@ for(const role of ['customer','carrier']) test('operator referral reaches '+role
  });
 });
 
+for(const width of [320,1280]) test('workspace screenshot · operator and sign-in entry · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{operatorFixture:{approved:true}});
+ await page.setViewportSize({width,height:900});
+ await open('operator');
+ const entry=page.locator('.operator-entry-shell');
+ await expect(entry.getByRole('heading',{name:dictionary.operatorEntryTitle})).toBeVisible();
+ await expect(entry.getByRole('link',{name:dictionary.support})).toBeVisible();
+ await expect(entry.getByRole('link',{name:dictionary.login})).toHaveAttribute('href',links.login+'?next=operator');
+ expect(calls.some(call=>call.path.endsWith('/operator_workspace'))).toBe(false);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+ await page.screenshot({path:info.outputPath('portal-operator-entry-'+width+'.png')});
+ await entry.getByRole('link',{name:dictionary.login}).click();
+ await expect(page.getByRole('heading',{name:dictionary.login,exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:dictionary.forgot,exact:true})).toBeVisible();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ const password=page.getByLabel(dictionary.password,{exact:true});
+ await password.fill(secret);
+ await page.getByRole('button',{name:dictionary.showPassword,exact:true}).click();
+ await expect(password).toHaveAttribute('type','text');
+ await page.getByRole('button',{name:dictionary.hidePassword,exact:true}).click();
+ await expect(password).toHaveAttribute('type','password');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+ await password.clear();
+ await page.getByLabel(dictionary.email,{exact:true}).clear();
+ await password.blur();
+ await page.mouse.move(0,0);
+ await page.screenshot({path:info.outputPath('portal-sign-in-'+width+'.png')});
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await password.fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.operator);
+ await expect.poll(()=>calls.some(call=>call.path.endsWith('/operator_workspace'))).toBe(true);
+});
+
+for(const lang of ['sl','de']) test('localized operator entry and sign-in fit 320 px · '+lang,async({page})=>{
+ const {open,dictionary}=await setup(page,{lang,operatorFixture:{approved:true}});
+ await page.setViewportSize({width:320,height:900});
+ await open('operator');
+ const entry=page.locator('.operator-entry-shell');
+ await expect(entry.getByRole('heading',{name:dictionary.operatorEntryTitle})).toBeVisible();
+ await entry.getByRole('link',{name:dictionary.login}).click();
+ await expect(page.getByRole('button',{name:dictionary.showPassword})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('a signed-in account without an operator role cannot open the operator workspace',async({page})=>{
  const {open,dictionary,calls}=await setup(page,{operatorFixture:{approved:false}});
- await open('login');
+ await open('login','?next=operator');
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
