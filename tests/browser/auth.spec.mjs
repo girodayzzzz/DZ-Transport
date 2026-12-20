@@ -1,3 +1,4 @@
+import {managerOperationsCopy} from '../../src/lib/manager-operations.ts';
 import {AxeBuilder} from '@axe-core/playwright';
 import {test,expect,chromium} from '@playwright/test';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -20,7 +21,7 @@ const routes={
  carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
-const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...authCopy})
+const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...managerOperationsCopy,...authCopy})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
@@ -36,7 +37,7 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -44,6 +45,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=profileFixture;
+ let operationTask=null;
  let requestedDeal=false;
  let published=false;
  let confirmed=false;
@@ -298,6 +300,20 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      {kind,id:loadId,reference:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
       submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
     ]);
+   }
+   if(managerOperations) {
+    const ticket={id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',status:'new_inquiry',created_at:'2026-12-19T10:00:00Z',kind:'new'};
+    if(key==='manager_attention') return respond({counts:{new:1},items:!data.p_kind || ['all','new'].includes(data.p_kind)?[ticket]:[]});
+    if(key==='inquiry_work_tasks') return respond(operationTask?[operationTask]:[]);
+    if(key==='manager_inquiry_task') return respond({open:operationTask,editable:true,assignees:[{id:user.id,label:'Fixture manager'}],history:[]});
+    if(key==='manager_save_inquiry_task') {
+     operationTask={id:chatId,inquiry_id:loadId,reference:loadReference,due_state:'upcoming',due_on:data.p_due,
+      description:data.p_description,assignee:'Fixture manager',assignee_id:user.id,updated_at:'2026-12-20T12:00:00Z'};
+     return respond(chatId);
+    }
+    if(key==='manager_carrier_response') return respond({totals:{mature:1,missed:1,first_offer_hours:null,answered_sample:0},
+     routes:[{origin_country:'SI',destination_country:'AT',sample:1,missed:1}],
+     cases:[{...ticket,origin:'Maribor',destination:'Graz',first_published_at:'2026-12-18T10:00:00Z',first_offer:null}]});
    }
    if(key==='manager_confirmed_registration') return respond(manager && data.p_id===loadId?
     {id:loadId,email:'registration@example.invalid',confirmed_at:'2026-12-12T10:00:00Z'}:null);
@@ -2149,4 +2165,42 @@ test('carrier queries earlier transactions with date and state filters and retai
   .toMatchObject({p_reference:'Earlier-car',p_from:'2025-06-10',p_to:'2025-06-10',p_state:'refunded',p_offset:0});
  await filter.getByRole('button',{name:payment.financeReset}).click();
  await expect(table.locator('tbody tr')).toHaveCount(20);
+});
+
+
+for(const width of [320,1366]) test('workspace screenshot · manager operations · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{lang:width===320?'de':'sl',v7:true,workspaceFixture:true,manager:true,managerOperations:true});
+ await page.setViewportSize({width,height:900});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'overview');
+ const overview=page.locator('#overview');
+ await expect(overview.getByRole('heading',{name:dictionary.managerNextAction})).toBeVisible();
+ const category=overview.getByRole('button',{name:dictionary.managerNewItems+' · 1'});
+ await category.click();
+ await expect(category).toHaveAttribute('aria-pressed','true');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('manager-operations-'+width+'.png'),fullPage:true});
+ const action=overview.getByRole('article').filter({hasText:'Ptuj → Maribor'}).getByRole('button',{name:dictionary.managerOpenInquiry});
+ await action.focus();
+ await page.keyboard.press('Enter');
+ const panel=page.getByRole('dialog');
+ await expect(panel).toBeVisible();
+ await expect(panel).toContainText(loadReference);
+ await panel.getByLabel(dictionary.managerTaskAssignee).selectOption(user.id);
+ await panel.getByLabel(dictionary.managerTaskDescription).fill('Confirm loading access');
+ await panel.getByLabel(dictionary.managerTaskDeadline).fill('2026-12-31');
+ await panel.getByRole('button',{name:dictionary.managerTaskSave}).click();
+ await expect(panel.getByRole('button',{name:dictionary.managerTaskComplete})).toBeVisible();
+ expect(calls.find(call=>call.path.endsWith('/manager_save_inquiry_task')).data).toMatchObject({p_inquiry:loadId,p_assignee:user.id,p_version:null});
+ await page.keyboard.press('Escape');
+ await expect(panel).toBeHidden();
+ await expect(category).toHaveAttribute('aria-pressed','true');
+ await expect(action).toBeFocused();
+ await expect(overview.getByRole('heading',{name:'Confirm loading access'})).toBeVisible();
+ await expect(overview.getByRole('heading',{name:dictionary.managerResponse})).toBeVisible();
+ await overview.getByRole('button',{name:new RegExp(dictionary.managerResponseCases)}).click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_carrier_response')).at(-1)?.data).toMatchObject({p_origin:'SI',p_destination:'AT'});
 });

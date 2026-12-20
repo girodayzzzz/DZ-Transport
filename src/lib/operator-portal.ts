@@ -1,3 +1,4 @@
+import {mountInquiryTasks} from './manager-operations';
 import {setWorkspaceSection,workspaceDisclosure} from './dashboard-navigation';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {approvedRole} from './portal-role';
@@ -269,14 +270,14 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
  const {disclosure,links:secondary}=workspaceDisclosure(labels.dashboardMore);
  const titles:Record<string,string>={opSupport:'workspaceOperatorActivity',opInvitations:'workspaceOperatorReferrals'};
  body.append(dashboard);
- for(const key of ['opOverview','opContacts','opSupport','opInvitations','opCommission',...(manager?['opSetup']:[])]) {
+ for(const key of ['opOverview','opContacts','opSupport','opInvitations','opCommission',...(manager?['opSetup']:['managerTasks'])]) {
   const section=el('article');
   section.id=key;
   section.className='operator-section';
   section.append(el('h2',label(key)));
   const link=el('a',label(titles[key] ?? key));
   link.href='#'+key;
-  (['opCommission','opSetup'].includes(key)?secondary:navigation).append(link);
+  (['opCommission','opSetup','managerTasks'].includes(key)?secondary:navigation).append(link);
   dashboard.append(section);
   sections.set(key,section);
  }
@@ -306,6 +307,18 @@ export async function mountOperator(ctx:Context & {register:string;manager:boole
  const invite=content('opInvitations');
  const support=content('opSupport');
  const finance=content('opCommission');
+ if(!manager) {
+  const panel=content('managerTasks');
+  const tasks=el('div');
+  panel.append(tasks);
+  void mountInquiryTasks(tasks,{client,labels,el,form}).then(available=>{
+   if(available) return;
+   sections.delete('managerTasks');
+   panel.remove();
+   navigation.querySelector('[href="#managerTasks"]')?.remove();
+   select();
+  });
+ }
  const directory=el('div');
  const contactForm=form(contacts,[field('search','search',{type:'search',optional:true,max:120}),
   field('kind','opKind',{options:[['',labels.all],...roleOptions],optional:true})],labels.search,async data=>{

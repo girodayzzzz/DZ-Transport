@@ -1,3 +1,4 @@
+import {mountInquiryTaskEditor,mountInquiryTasks,mountManagerAttention,mountManagerResponse} from './manager-operations';
 import {revisionFields,type InquiryRevision} from './inquiry-revision';
 import {cargoContents,cargoPublicDraft,concreteCargo} from './cargo-review.mjs';
 import {phoneValid} from './form-core.mjs';
@@ -1629,6 +1630,28 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   overview.before(queue);
   const workResults=el('div');
   const drawer=workspacePanel(overview,labels.workClose,'workspace-drawer');
+  const operationUI={client,labels,el,form};
+  async function openManagedInquiry(id:string,title:string,trigger:HTMLElement,focus?:string) {
+   const query=await client.from('transport_inquiries')
+    .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id,updated_at')
+    .eq('id',id).maybeSingle();
+   const record=unwrap(query) as Row|null;
+   if(!record) throw Error(labels.workMissing);
+   const data=await inquiryRecords([record]);
+   drawer.open(title,undefined,trigger);
+   renderInquiries(drawer.content,[record],...data);
+   const details=drawer.content.querySelector('details');
+   if(!details) return;
+   details.open=true;
+   if(focus==='publication') {
+    const publication=details.querySelector<HTMLDetailsElement>('[data-marketplace-publication]');
+    if(publication) publication.open=true;
+   } else if(focus) {
+    details.dataset.initialSection=focus;
+    const target=details.querySelector<HTMLElement>('[data-inquiry-section="'+focus+'"]');
+    if(target && !target.hidden) target.scrollIntoView({block:'start'});
+   }
+  }
   openQueueRecord=()=>{
    const request=pendingQueueRecord;
    pendingQueueRecord=undefined;
@@ -1692,6 +1715,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   let queueObserver:IntersectionObserver|undefined;
   await loadWork(managerQueue.kind,managerQueue.reference,marketplaceApproval?workResponse:undefined);
+  const attention=el('div');
+  overview.prepend(attention);
+  const taskList=el('div');
+  overview.append(taskList);
+  const refreshTasks=()=>mountInquiryTasks(taskList,operationUI,openManagedInquiry);
+  await Promise.all([
+   mountManagerAttention(attention,operationUI,openManagedInquiry,created=>elapsedLabel(created,document.documentElement.lang,true) || labels.marketplaceUnderHour),
+   refreshTasks()
+  ]);
   const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
   if(!metrics.error && metrics.data) {
    const panel=section('journeyMetrics');
@@ -1719,6 +1751,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    panel.append(results);
    render(metrics.data as Row);
   }
+  const response=el('section');
+  response.className='manager-module';
+  response.append(el('h3',labels.managerResponse));
+  overview.append(response);
+  await mountManagerResponse(response,operationUI,openManagedInquiry);
   async function loadWork(kind:string,reference:string,initial?:typeof workResponse) {
    const response=initial ?? await client.rpc(workRpc,{p_kind:kind,p_reference:reference.trim()});
    if(response.error) {
@@ -1797,18 +1834,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         await refresh();
        }
       } else {
-       const query=await client.from('transport_inquiries')
-        .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id,updated_at')
-        .eq('id',row.id).maybeSingle();
-       const record=unwrap(query) as Row|null;
-       if(!record) {show(labels.workMissing);return;}
-       const data=await inquiryRecords([record]);
-       drawer.open(labels[key]+' · '+row.reference,undefined,open);
-       renderInquiries(drawer.content,[record],...data);
-       const details=drawer.content.querySelector('details');
-       if(details) details.open=true;
-       const publication=details?.querySelector<HTMLDetailsElement>('[data-marketplace-publication]');
-       if(publication && row.kind==='awaitingPublication') publication.open=true;
+       await openManagedInquiry(String(row.id),labels[key]+' · '+row.reference,open,row.kind==='awaitingPublication'?'publication':undefined);
       }
      } catch {show(labels.error);}
      finally {open.disabled=false;}
@@ -1902,6 +1928,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      groups.className='shipment-review';
      render(groups,latest.proposal);
      comparison.append(groups);
+     if(latest.previous) {
+      const diff=el('dl');
+      diff.className='manager-revision-changes';
+      const answers=(value:unknown)=>typeof value==='boolean'?labels[value?'yes':'no']:value==null || value===''?labels.customerMissing:String(value);
+      for(const group of ['pickup','delivery','cargo','schedule']) {
+       const before=latest.previous[group] ?? {};
+       const after=latest.proposal[group] ?? {};
+       const compare=(old:Record<string,unknown>,updated:Record<string,unknown>,prefix='')=>{
+        for(const key of new Set([...Object.keys(old),...Object.keys(updated)])) {
+         const field=inquiryFields.get(key);
+         if(!field || old[key]===updated[key]) continue;
+         const value=(entry:unknown)=>field.options.find(option=>option[0]===entry)?.[language+1] ?? answers(entry);
+         if(value(old[key])===value(updated[key])) continue;
+         const entry=el('div');
+         entry.append(el('dt',prefix+field.labels[language]),el('dd',labels.managerBefore+' · '+value(old[key])),el('dd',labels.managerAfter+' · '+value(updated[key])));
+         diff.append(entry);
+        }
+       };
+       compare(before,after);
+       const oldItems=Array.isArray(before.items)?before.items:[];
+       const newItems=Array.isArray(after.items)?after.items:[];
+       for(let index=0;index<Math.max(oldItems.length,newItems.length);index++)
+        compare(oldItems[index] ?? {},newItems[index] ?? {},labels.cargoItem+' '+(index+1)+' · ');
+      }
+      if(diff.childElementCount) panel.append(el('h4',labels.managerChanges),diff);
+     }
      panel.append(comparison,el('p',labels.inquiryRevisionRepublish));
      action(panel,'inquiryRevisionApprove',[field('confirm','review',{type:'checkbox'})],async()=>{
       await rpc('decide_inquiry_revision',{p_revision:latest.id,p_approve:true});
@@ -1952,7 +2004,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     contact.append(contactTitle,contactBody);
     const review=el('div');
     review.className='shipment-review';
-    details.append(contact,review);
+    const jump=el('div');
+    jump.className='manager-inquiry-jump';
+    const cargoPanel=el('section');
+    cargoPanel.dataset.inquirySection='cargo';
+    cargoPanel.append(contact,review);
+    details.append(jump,cargoPanel);
+    function jumpTo(panel:HTMLElement,key:string) {
+     const button=el('button',labels[key]);
+     button.type='button';
+     button.className='button secondary';
+     button.hidden=panel.hidden;
+     button.addEventListener('click',()=>panel.scrollIntoView({block:'start'}));
+     jump.append(button);
+     return button;
+    }
+    jumpTo(cargoPanel,'managerDetailsCargo');
     const contactCard=(receipt:Receipt|null,account?:Row)=>{
      const submitted=receipt?.details.contact;
      const name=submitted?.name || row.contact_name;
@@ -1988,7 +2055,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     };
     const revisionPanel=el('section');
     revisionPanel.hidden=true;
-    contact.after(revisionPanel);
+    revisionPanel.dataset.inquirySection='revision';
+    details.append(revisionPanel);
+    const revisionJump=jumpTo(revisionPanel,'inquiryRevision');
+    const taskPanel=el('section');
+    taskPanel.dataset.inquirySection='task';
+    taskPanel.className='manager-module';
+    taskPanel.hidden=true;
+    details.append(taskPanel);
+    const taskJump=jumpTo(taskPanel,'managerTask');
+    const showTask=async()=>{
+     taskPanel.replaceChildren();
+     taskPanel.hidden=!(await mountInquiryTaskEditor(taskPanel,operationUI,String(row.id),async()=>{
+      await Promise.all([showTask(),refreshTasks()]);
+     }));
+     taskJump.hidden=taskPanel.hidden;
+    };
     function renderShipmentData(target:HTMLElement,source?:Record<string,Record<string,unknown>>) {
     for(const [key,label] of [['pickup','origin'],['delivery','destination'],['cargo','cargo'],['schedule','schedule']]) {
      const data=source?.[key];
@@ -2017,6 +2099,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(!details.open || review.dataset.loaded) return;
      review.dataset.loaded='true';
      contactCard(null);
+     void showTask().then(()=>{
+      if(details.dataset.initialSection==='task' && !taskPanel.hidden) taskPanel.scrollIntoView({block:'start'});
+     });
      try {
       const receipt=await getReceipt();
       contactCard(receipt);
@@ -2027,6 +2112,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        && pickup.pickupPostal===delivery.deliveryPostal) review.append(el('p',labels.shipmentRouteReview));
       renderShipmentData(review,receipt?.details);
       await managerRevision(revisionPanel,row,renderShipmentData);
+      revisionJump.hidden=revisionPanel.hidden;
+      if(details.dataset.initialSection==='revision' && !revisionPanel.hidden) revisionPanel.scrollIntoView({block:'start'});
       if(recordUuid(row.customer_id)) {
        const registration=await client.rpc('manager_confirmed_registration',{p_id:row.customer_id});
        if(registration.data?.email) {
@@ -2040,7 +2127,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      }
     });
     questionPanel(details,String(row.id),true,false);
-    table(details,notes.filter(note=>note.inquiry_id===row.id),[['body','notes'],['created_at','date']]);
+    const historyPanel=el('section');
+    historyPanel.dataset.inquirySection='history';
+    historyPanel.append(el('h3',labels.managerDetailsHistory));
+    details.append(historyPanel);
+    table(historyPanel,notes.filter(note=>note.inquiry_id===row.id),[['body','notes'],['created_at','date']]);
+    details.addEventListener('toggle',async()=>{
+     if(!details.open || historyPanel.dataset.loaded) return;
+     historyPanel.dataset.loaded='true';
+     try {
+      const rows=await relatedRows('transport_status_history','inquiry_id,status,created_at','inquiry_id',[String(row.id)]);
+      if(rows.length) table(historyPanel,rows,[['status','status'],['created_at','date']]);
+     } catch {delete historyPanel.dataset.loaded;}
+    });
     const inquiryQuotes=quotes.filter(quote=>quote.inquiry_id===row.id);
     const pricing=inquiryQuotes.map(quote=>{
      const cost=costs.find(cost=>cost.quote_id===quote.id);
@@ -2051,14 +2150,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const margin=(profit<0n ? '-' : '')+String(hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0');
      return {...quote,...cost,profit:String(profit),margin};
     });
-    table(details,pricing,[...quoteColumns.slice(1),['carrier_minor','carrierCost'],['expenses_minor','expenses'],['profit','profit'],['margin','margin']]);
+    const offersPanel=el('section');
+    offersPanel.dataset.inquirySection='offers';
+    offersPanel.append(el('h3',labels.offers));
+    details.append(offersPanel);
+    jumpTo(offersPanel,'offers');
+    jumpTo(historyPanel,'managerDetailsHistory');
+    table(offersPanel,pricing,[...quoteColumns.slice(1),['carrier_minor','carrierCost'],['expenses_minor','expenses'],['profit','profit'],['margin','margin']]);
     const sent=inquiryQuotes.find(quote=>quote.opportunity_id===null && quote.status==='sent');
     if(sent && row.customer_id===null) {
      action(details,'guestAcceptance',[field('evidence','evidence',{type:'textarea',min:12,max:4000})],async data=>{
       await rpc('record_guest_acceptance',{p_quote:sent.id,p_evidence:read(data,'evidence')});
      });
     }
-    action(details,'note',[field('body','notes',{type:'textarea',max:4000})],async data=>{
+    action(historyPanel,'note',[field('body','notes',{type:'textarea',max:4000})],async data=>{
      unwrap(await client.from('internal_notes').insert({inquiry_id:row.id,body:read(data,'body')}));
     });
     const chosen=inquiryQuotes.find(quote=>quote.status==='accepted');

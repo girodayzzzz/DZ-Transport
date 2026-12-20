@@ -564,3 +564,59 @@
  width: auto;
  white-space: nowrap;
 }
+
+.manager-module {
+ margin-block: 1.25rem;
+ min-width: 0;
+}
+.manager-attention-filters,
+.manager-inquiry-jump {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .5rem;
+ margin-block: .75rem;
+}
+.manager-attention-filters button[aria-pressed="true"] {
+ background: var(--color-navy, #142a46);
+ color: #fff;
+}
+.manager-ticket-grid {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+ gap: .75rem;
+ align-items: start;
+}
+.manager-task-list {
+ display: grid;
+ gap: .625rem;
+ padding: 0;
+ list-style: none;
+}
+.manager-ticket {
+ border: 1px solid #d5dee9;
+ border-radius: .75rem;
+ padding: .875rem;
+ margin-block: .5rem;
+ overflow-wrap: anywhere;
+}
+.manager-ticket :is(h4,h5,p) {
+ margin: 0 0 .45rem;
+}
+.manager-revision-changes {
+ display: grid;
+ gap: .625rem;
+}
+.manager-revision-changes div {
+ border-inline-start: .2rem solid #c04917;
+ padding-inline-start: .625rem;
+ overflow-wrap: anywhere;
+}
+.manager-revision-changes dt {
+ font-weight: 700;
+}
+.manager-revision-changes dd {
+ margin: 0;
+}
+[data-inquiry-section] {
+ scroll-margin-block: .75rem;
+}
