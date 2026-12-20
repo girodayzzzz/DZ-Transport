@@ -1,3 +1,4 @@
+import {workspaceReference} from './workspace-reference';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Field} from './portal';
 
@@ -146,7 +147,7 @@ export async function mountManagerAttention(parent:HTMLElement,ui:UI,open:OpenIn
     card.className='manager-ticket';
     const route=row.origin+' → '+row.destination;
     const actor=id==='active' && row.next_actor ? row.next_actor==='customer'?'workCustomerNext':'workManagerNext' : responsible;
-    card.append(el('h5',route),el('p',row.reference),el('p',[labels[row.status] ?? row.status,age(row.created_at),labels[actor]].filter(Boolean).join(' · ')),
+    card.append(el('h5',route),workspaceReference(labels.workspaceInquiryRef,row.reference),el('p',[labels[row.status] ?? row.status,age(row.created_at),labels[actor]].filter(Boolean).join(' · ')),
      inquiryButton(ui,row.id,route,labels[action],open,focus));
     if(row.published_at && id==='noOffers') card.insertBefore(el('p',labels.journeySincePublication+' · '+age(row.published_at)),card.lastChild);
     column.append(card);
@@ -311,7 +312,7 @@ export async function mountManagerResponse(parent:HTMLElement,ui:UI,open:OpenInq
    const card=el('article');
    card.className='manager-ticket';
    const title=record.origin+' → '+record.destination;
-   card.append(el('h4',title),el('p',record.reference),el('p',labels[record.status] ?? record.status),
+   card.append(el('h4',title),workspaceReference(labels.workspaceInquiryRef,record.reference),el('p',labels[record.status] ?? record.status),
     el('p',date(record.first_published_at)),inquiryButton(ui,record.id,title,labels.managerOpenInquiry,open,'offers'));
    entries.append(card);
   }
