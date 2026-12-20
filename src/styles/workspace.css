@@ -530,3 +530,37 @@
  .load-detail-actions > .button,.load-quote-form > .button {width: 100%; justify-content: center}
 }
 .portal .load-own-quote {padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper)}
+
+.portal :is(.load-cargo,.shipment-contact,.shipment-review) {
+ overflow-wrap: anywhere;
+}
+.portal .load-cargo {
+ padding: .8rem 1rem;
+ margin-block: 1rem;
+ background: var(--mist, #f1f5f9);
+ border-radius: .55rem;
+}
+.portal .load-cargo p,
+.portal [data-marketplace-publication] .transport-card p {
+ white-space: pre-line;
+}
+.portal .shipment-review {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));
+ gap: .75rem;
+ margin-block: 1rem;
+}
+.portal .shipment-contact dl,
+.portal .shipment-review dl {
+ display: grid;
+ grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+ gap: .45rem .8rem;
+}
+.portal :is(.shipment-contact,.shipment-review) dl :is(dt,dd) {
+ margin: 0;
+}
+.portal .workspace-drawer > header > button {
+ flex: 0 0 auto;
+ width: auto;
+ white-space: nowrap;
+}

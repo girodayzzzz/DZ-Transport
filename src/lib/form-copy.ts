@@ -1,4 +1,7 @@
 export const copy = {
+ cargoSpecific:['Vpišite vsebino, npr. jekleni strojni deli, kartoni vina ali rabljeno pohištvo. Če mer ali mase ne poznate, jih preverite pred oddajo.',
+  'Enter the contents, such as steel machine parts, cartons of wine or used furniture. Check any missing dimensions or weight before sending.',
+  'Geben Sie den Inhalt an, etwa Maschinenteile aus Stahl, Weinkartons oder gebrauchte Möbel. Prüfen Sie fehlende Maße oder Gewichte vor dem Absenden.'],
  nonRunning:['Za to vrsto prevoza označite, da vozilo ni vozno.','For this category, mark the vehicle as non-running.','Geben Sie für diese Kategorie an, dass das Fahrzeug nicht fahrbereit ist.'],
  yes:['Da','Yes','Ja'],
  no:['Ne','No','Nein'],

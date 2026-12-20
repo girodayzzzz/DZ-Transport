@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {cargoPublicDraft} from '../src/lib/cargo-review.mjs';
 import {validateGuestInquiry} from '../src/lib/guest-intake.mjs';
 import {guestIntake} from '../functions/lib/guest-intake.mjs';
 import {onRequest} from '../functions/api/inquiry.js';
@@ -10,8 +11,8 @@ const fixture=()=>({
  contact:{customerType:'private',name:'Test Applicant',email:'guest@example.invalid',phone:'+38640123456',contactMethod:'email'},
  pickup:{pickupCountry:'SI',pickupCity:'Ljubljana',pickupPostal:'1000',pickupSiteType:'commercial'},
  delivery:{deliveryCountry:'DE',deliveryCity:'Berlin',deliveryPostal:'10115',deliverySiteType:'commercial'},
- cargo:{palletType:'eur',stackable:'yes',loadingEquipmentAvailable:'yes',tailLift:'no',oversized:'no',regulated:'no',
-  items:[{quantity:2,length:100,width:100,height:100,dimensionUnit:'cm',unitWeightKg:100}],weightKg:8},
+ cargo:{description:'Steel machine parts',palletType:'eur',stackable:'yes',loadingEquipmentAvailable:'yes',tailLift:'no',oversized:'no',regulated:'no',
+  items:[{quantity:2,length:100,width:100,height:100,dimensionUnit:'cm',unitWeightKg:100,packaging:'pallet'}],weightKg:8},
  schedule:{flexible:true,urgent:false},
  additionalRequirements:{privacy:true,marketing:false}
 });
@@ -35,6 +36,32 @@ test('guest intake verifies each section and recalculates item totals',()=>{
   corrupt(data);
   assert.throws(()=>validateGuestInquiry(data,now));
  }
+});
+
+test('cargo content and packaged weight are required while uncertainty stays visible',()=>{
+ const data=fixture();
+ data.cargo.description='Wine';
+ data.cargo.regulated='unknown';
+ data.cargo.temperatureRequirements='Keep between 12 and 16 °C';
+ data.cargo.cargoNotes='private appointment code';
+ data.cargo.items.push({...data.cargo.items[0],quantity:1,packaging:'crate',unitWeightKg:25,estimated:true});
+ const validated=validateGuestInquiry(data,now);
+ assert.equal(validated.cargo.weightKg,225);
+ assert.equal(validated.cargo.temperatureRequirements,data.cargo.temperatureRequirements);
+ assert.equal(validated.additionalRequirements.manualAssessment,true);
+ const preview=cargoPublicDraft(validated.cargo,1,{cargoItem:'Cargo item',cargoPerItem:'per item',cargoEstimated:'(estimated)',cargoTemperature:'Temperature requirements'});
+ assert.match(preview,/Wine/);
+ assert.match(preview,/Crate/);
+ assert.match(preview,/Not sure/);
+ assert.match(preview,/estimated/);
+ assert.doesNotMatch(preview,/private appointment code/);
+ for(const description of ['Paleta','2 pallets','Cargo','...']) {
+  data.cargo.description=description;
+  assert.throws(()=>validateGuestInquiry(data,now),/Unspecified cargo/);
+ }
+ data.cargo.description='Wine';
+ delete data.cargo.items[0].unitWeightKg;
+ assert.throws(()=>validateGuestInquiry(data,now),/Missing field/);
 });
 
 test('guest endpoint requires approved origin, Turnstile and a confirmed database receipt',async t=>{
@@ -164,7 +191,7 @@ test('V10 cargo fields are optional for older submissions and only accepted in t
  assert.throws(()=>validateGuestInquiry({...data,cargo:{...current,unloadingEquipmentAvailable:'unknown'}},now));
 
  const moving={...data,transportCategory:'moving',cargo:{
-  propertyType:'Apartment',volumeM3:'6',itemCount:'8',floor:'2',elevator:'yes',loadingAssistance:'no',
+  description:'Used furniture',propertyType:'Apartment',volumeM3:'6',itemCount:'8',floor:'2',elevator:'yes',loadingAssistance:'no',
   deliveryFloor:'0',deliveryElevator:'no',packing:'no',assembly:'no',disassembly:'no',regulated:'no',oversized:'no',
   pickupCarryingHelp:'no',deliveryCarryingHelp:'yes',unloadingEquipmentAvailable:'yes'
  }};

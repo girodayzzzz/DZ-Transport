@@ -1,3 +1,4 @@
+import {IntakeFieldError} from '../../src/lib/guest-intake.mjs';
 import {httpsOrigin} from '../../src/lib/site-origin.mjs';
 const maxBytes=32768;
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -60,7 +61,9 @@ export function guestIntake({flag,action,validate,rpc,args,afterSave,accountRpc}
    token=input.turnstileToken;
    if (typeof token!=='string' || !token || token.length>2048) return fail(400,'invalid_input');
    payload=validate(input);
-  } catch {
+  } catch (error) {
+   if(action==='guest-inquiry' && error instanceof IntakeFieldError)
+    return reply(400,{ok:false,code:'invalid_input',requestId,field:error.field,item:error.item});
    return fail(400,'invalid_input');
   }
   try {
