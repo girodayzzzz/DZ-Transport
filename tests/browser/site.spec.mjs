@@ -708,3 +708,76 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
  for(const {data} of receipts) expect(data.reference).toMatch(/^DZT-\d{8}-[A-Z0-9]{6}$/);
  expect(receipts[0].data.reference).not.toBe(partnerReceipt.data.reference);
 });
+
+for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/','/en/inquiry/',390],[2,'/de/','/de/anfrage/',1366]]) {
+ test('workspace screenshot · inquiry handoff and route editing · '+width,async({page},info)=>{
+  await useFiles(page);
+  await page.setViewportSize({width,height:820});
+  await page.goto(path(home));
+  const quick=page.locator('[data-quick-submit]');
+  await quick.click();
+  await expect(page.locator('[data-quick-error]')).toBeVisible();
+  await expect(byName(page,'transportCategory')).toBeFocused();
+  await byName(page,'transportCategory').selectOption('car');
+  await byName(page,'pickupCountry').selectOption('SI');
+  await byName(page,'deliveryCountry').selectOption('DE');
+  await byName(page,'pickupPlace').fill('Ljubljana');
+  await byName(page,'deliveryPlace').fill('10115');
+  await expect(page.locator('[data-quick-error]')).toBeHidden();
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:info.outputPath('portal-inquiry-home-'+width+'.png')});
+  await quick.click();
+  expect(new URL(page.url()).pathname).toBe(root+inquiry);
+  expect(page.url()).not.toContain('Ljubljana');
+  expect(page.url()).not.toContain('10115');
+  const progress=page.locator('[data-progress]');
+  await expect(progress).toHaveText(copy.step[locale]+' 2 '+copy.of[locale]+' 6');
+  await expect(page.locator('[data-quick-handoff]')).toBeVisible();
+  await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
+  await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
+  await expect(page.locator('[data-route-summary]')).toBeHidden();
+  await byName(page,'pickupPostal').fill('1000');
+  await byName(page,'deliveryCity').fill('Berlin');
+  for(const name of ['pickupSiteType','deliverySiteType']) await byName(page,name).selectOption('commercial');
+  const next=btn(page,copy.next[locale]);
+  await next.click();
+  await expect(progress).toHaveText(copy.step[locale]+' 3 '+copy.of[locale]+' 6');
+  await expect(page.locator('[data-route-pickup]')).toContainText('1000 Ljubljana');
+  await expect(page.locator('[data-route-delivery]')).toContainText('10115 Berlin');
+  await expect(page.getByRole('heading',{name:steps[2][locale],exact:true})).toBeFocused();
+  await byName(page,'make').fill('Ford');
+  await btn(page,copy.editRoute[locale]).click();
+  await expect(page.getByRole('heading',{name:steps[1][locale],exact:true})).toBeFocused();
+  await byName(page,'pickupCity').fill('Maribor');
+  await next.click();
+  await expect(byName(page,'make')).toHaveValue('Ford');
+  await expect(page.locator('[data-route-pickup]')).toContainText('1000 Maribor');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath('portal-inquiry-route-'+width+'.png')});
+ });
+}
+
+for(const [locale,home,inquiry,privacy,terms,cookies] of [
+ [0,'/','/povprasevanje/','/zasebnost/','/pogoji/','/piskotki/'],
+ [1,'/en/','/en/inquiry/','/en/privacy/','/en/terms/','/en/cookies/'],
+ [2,'/de/','/de/anfrage/','/de/datenschutz/','/de/bedingungen/','/de/cookies/']
+]) test('local map and policy links · '+locale,async({page})=>{
+ await useFiles(page);
+ await page.setViewportSize({width:390,height:840});
+ await page.goto(path(home));
+ const map=page.locator('.coverage-art img');
+ await map.scrollIntoViewIfNeeded();
+ await expect.poll(()=>map.evaluate(image=>image.complete && image.naturalWidth>0)).toBe(true);
+ expect(await map.evaluate(image=>image.currentSrc)).toBe(path('/images/europe-mobile.webp'));
+ await expect(page.locator('.coverage-art figcaption')).toBeVisible();
+ await page.goto(path(inquiry));
+ await expect(page.locator('form a[href="'+root+privacy+'"]')).toHaveCount(1);
+ for(const target of [privacy,terms,cookies]) {
+  const link=page.locator('footer a[href="'+root+target+'"]');
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.getByRole('heading',{level:1})).toBeVisible();
+  if(target===privacy) await expect(page.getByRole('heading',{name:['Dokazilo o dostavi','Proof of delivery','Zustellnachweis'][locale]})).toBeVisible();
+  if(target===cookies) await expect(page.getByRole('heading',{name:['Hiter vnos relacije','Quick route entry','Schnelle Streckeneingabe'][locale]})).toBeVisible();
+ }
+});

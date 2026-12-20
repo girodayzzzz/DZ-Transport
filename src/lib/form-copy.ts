@@ -1,4 +1,7 @@
 export const copy = {
+ editRoute:['Uredi relacijo','Edit route','Strecke bearbeiten'],
+ quickHandoff:['Vnesene podatke smo prenesli z naslovnice. Dopolnite manjkajoča polja za prevzem in dostavo.','We’ve carried over your details from the homepage. Complete the remaining pickup and delivery fields.','Wir haben Ihre Angaben von der Startseite übernommen. Ergänzen Sie die fehlenden Angaben zu Abholung und Zustellung.'],
+
  revisionTitle:['Dopolni povpraševanje','Update inquiry','Anfrage ergänzen'],
  revisionSave:['Pošlji dopolnitev v pregled','Submit changes for review','Änderungen zur Prüfung senden'],
  revisionUnavailable:['Dopolnitev ni na voljo za ta račun ali povpraševanje.','This inquiry cannot be updated from this account.','Diese Anfrage kann mit diesem Konto nicht bearbeitet werden.'],

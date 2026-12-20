@@ -58,7 +58,7 @@ The favicon and wordmark are original temporary artwork. Photography is illustra
 - Moving crew [Unsplash](https://images.unsplash.com/photo-1600518464441-9154a4dea21b)
 - Logistics yard [Unsplash](https://images.unsplash.com/photo-1565793298595-6a879b1d9492)
 - Metalworking [Unsplash](https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122)
-- Coverage illustration uses public-domain country outlines from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Dotted paths illustrate possible European connections.
+- Coverage illustration uses public-domain country outlines from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). The locally served desktop and mobile images use the existing Natural Earth outlines and city positions for Ljubljana, Munich, Vienna, Milan and Zagreb. Dashed lines illustrate connections between these cities.
 
 ## V2 launch configuration
 

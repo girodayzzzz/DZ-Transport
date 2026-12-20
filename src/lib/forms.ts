@@ -19,6 +19,7 @@ function initialize(form:HTMLFormElement) {
  const kind = form.dataset.workflow!;
  const query = new URLSearchParams(location.search);
  const revision=query.get('revision');
+ const routeSummary=form.querySelector<HTMLElement>('[data-route-summary]');
  const revisionMode=kind==='inquiry' && query.has('revision');
  let revisionReady=!revisionMode;
  let revisionReference:string|undefined;
@@ -216,13 +217,16 @@ function initialize(form:HTMLFormElement) {
    sessionStorage.removeItem('dzt-quick-route');
    if (query.has('quick') && stored) places=JSON.parse(stored);
   } catch {}
+  let transferredPlace=false;
   for (const place of ['pickup','delivery']) {
    const value=places?.[place+'Place'];
    const initial = typeof value==='string' ? value.trim().slice(0,120) : '';
    if (!initial) continue;
    const suffix = /^\d[\d -]*$|^[A-Z]{1,3}\d[A-Z\d]*[ -]?[A-Z\d]+$/i.test(initial) ? 'Postal' : 'City';
    (form.elements.namedItem(place+suffix) as HTMLInputElement).value=initial;
+   transferredPlace=true;
   }
+  get(form,'[data-quick-handoff]').hidden=!transferredPlace;
   const pattern=query.get('businessPattern');
   if (pattern==='once' || pattern==='recurring') (form.elements.namedItem('businessPattern') as HTMLSelectElement).value=pattern;
   if (query.has('urgent') && values().transportCategory === 'express') (form.elements.namedItem('urgent') as HTMLInputElement).checked=true;
@@ -387,6 +391,19 @@ function initialize(form:HTMLFormElement) {
   });
  }
 
+ function updateRouteSummary() {
+  if(!routeSummary) return;
+  const current=values();
+  const stop=(prefix:string)=>{
+   const country=form.elements.namedItem(prefix+'Country') as HTMLSelectElement;
+   const place=[current[prefix+'Postal'],current[prefix+'City']].filter(Boolean).join(' ');
+   return place && country.value ? place+' · '+country.selectedOptions[0].textContent : '';
+  };
+  const pickup=stop('pickup'),delivery=stop('delivery');
+  routeSummary.hidden=active<2 || active===steps.length-1 || !pickup || !delivery;
+  get(routeSummary,'[data-route-pickup]').textContent=pickup;
+  get(routeSummary,'[data-route-delivery]').textContent=delivery;
+ }
  function show(index:number) {
   active=index;
   steps.forEach((step,position)=>step.hidden=position!==index);
@@ -403,31 +420,19 @@ function initialize(form:HTMLFormElement) {
    challenge.hidden=send.hidden;
    if(!challenge.hidden) void startChallenge();
   }
+  updateRouteSummary();
   if (!send.hidden) summary();
-  get(steps[index],'h2').focus();
+  get(steps[index],'h2').focus({preventScroll:true});
+  form.scrollIntoView({block:'start',behavior:'instant'});
  }
 
  refresh();
- if(kind==='inquiry' && query.has('quick') && values().transportCategory) {
-  const overview=document.createElement('aside');
-  overview.className='notice';
-  const route=document.createElement('p');
-  const edit=document.createElement('button');
-  edit.type='button';
-  edit.className='text-button';
-  edit.textContent=strings.edit+' · '+markers[0].textContent;
-  edit.addEventListener('click',()=>show(0));
-  overview.append(route,edit);
-  steps[1].prepend(overview);
-  function updateOverview() {
-   const current=values();
-   const category=(form.elements.namedItem('transportCategory') as HTMLSelectElement).selectedOptions[0]?.textContent;
-   const locationLabel=(prefix:string)=>String(current[prefix+'City'] || current[prefix+'Postal'] ||
-    (form.elements.namedItem(prefix+'Country') as HTMLSelectElement).selectedOptions[0]?.textContent || '');
-   route.textContent=[category,[locationLabel('pickup'),locationLabel('delivery')].join(' → ')].filter(Boolean).join(' · ');
-  }
-  form.addEventListener('change',updateOverview);
-  updateOverview();
+ if(routeSummary) {
+  get(routeSummary,'[data-edit-route]').addEventListener('click',()=>show(1));
+  form.addEventListener('input',updateRouteSummary);
+  form.addEventListener('change',updateRouteSummary);
+ }
+ if(kind==='inquiry' && !revisionMode && query.has('quick') && values().transportCategory) {
   show(valid(0,false) ? 0 : valid(1,false) ? 1 : 2);
  }
  if(kind==='partner') void startChallenge();

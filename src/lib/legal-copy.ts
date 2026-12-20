@@ -100,6 +100,14 @@ export const privacy: Section[] = [
   ]
  ],
  [
+  ['Dokazilo o dostavi','Proof of delivery','Zustellnachweis'],
+  [
+   'Dodeljeni prevoznik lahko naloži dokazilo o dostavi za svoj prevoz. Če izbere fotografijo, se v brskalniku pretvori v PDF in na portal se pošlje PDF. Dokazilo je dostopno stranki in dodeljenemu prevozniku za isti prevoz ter pooblaščenim skrbnikom.',
+   'The assigned carrier can upload proof of delivery for its shipment. If the carrier selects a photo, the browser converts it to a PDF and sends that PDF to the portal. The proof is available to the customer and assigned carrier for that shipment and to authorized administrators.',
+   'Das zugewiesene Transportunternehmen kann für seine Beförderung einen Zustellnachweis hochladen. Bei Auswahl eines Fotos wandelt der Browser es in eine PDF-Datei um und sendet diese an das Portal. Der Nachweis steht dem Kunden, dem für diese Beförderung zugewiesenen Transportunternehmen und berechtigten Administratoren zur Verfügung.'
+  ]
+ ],
+ [
   ['Tehnični ponudniki in plačila','Technical providers and payments','Technische Dienste und Zahlungen'],
   [
    'Cloudflare Pages gosti spletno mesto in strežniške poti obrazcev. Ko je obrazec omogočen, Turnstile preveri zahtevo za preprečevanje zlorab, strežniška pot pa uporablja zgoščeni identifikator omrežja za omejevanje oddaj. Supabase je predviden za overjanje in hrambo podatkov portala in obrazcev. Stripe Checkout in Connect za plačila prevozov uporabljata testne podatke. Če je nakup naročnine za prevoznike omogočen, Stripe Billing obdela kontaktne, obračunske in plačilne podatke. DZ Transport hrani povezavo z računom Stripe, stanje naročnine in plačano obdobje. Podatke kartice prevoznik vnese v Stripe. Pred javnim vklopom je treba potrditi dejanske ponudnike, njihove vloge, lokacije obdelave in varovala za morebitne prenose zunaj EGP.',

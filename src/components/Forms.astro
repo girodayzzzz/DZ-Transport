@@ -22,7 +22,7 @@ const formAuth = portal ? JSON.stringify({url:portal.url,key:portal.key}) : unde
 const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,t(lang,value)]));
 ---
 {isPilot && <p class="notice">{t(lang,['Uporabite samo sintetične podatke za test.','Use synthetic test data only.','Verwenden Sie ausschließlich synthetische Testdaten.'])}</p>}
-<form id={isPartner ? 'partner-application' : undefined} class="inquiry-form" method="post" data-workflow={kind} data-endpoint={postTo} data-turnstile={siteKey || undefined} data-form-auth={formAuth} data-inquiry-login={formAuth ? url(lang,'login')+'?next=inquiry' : undefined} data-confirmation={url(lang,'confirmation')} data-support={url(lang,'contact')} data-claim-resend={claimResend} data-request-page={!isPartner && useSupabase && import.meta.env.PUBLIC_DZ_PORTAL==='true' ? url(lang,'load') : undefined} data-copy={JSON.stringify(strings)} novalidate>
+<form id={isPartner ? 'partner-application' : undefined} class:list={['inquiry-form',!isPartner&&'inquiry-journey']} method="post" data-workflow={kind} data-endpoint={postTo} data-turnstile={siteKey || undefined} data-form-auth={formAuth} data-inquiry-login={formAuth ? url(lang,'login')+'?next=inquiry' : undefined} data-confirmation={url(lang,'confirmation')} data-support={url(lang,'contact')} data-claim-resend={claimResend} data-request-page={!isPartner && useSupabase && import.meta.env.PUBLIC_DZ_PORTAL==='true' ? url(lang,'load') : undefined} data-copy={JSON.stringify(strings)} novalidate>
   {!postTo && <p class="notice">{strings.unavailable}</p>}
   <noscript><p class="notice">{t(lang,['Za izpolnjevanje obrazca omogočite JavaScript.','Enable JavaScript to use this form.','Aktivieren Sie JavaScript, um das Formular zu verwenden.'])}</p></noscript>
   {!isPartner && (
@@ -31,6 +31,13 @@ const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,
       <ol>{steps.map((name,index)=><li data-marker aria-current={index===0?'step':undefined}>{t(lang,name)}</li>)}</ol>
       <progress max="6" value="1" aria-label={strings.step}></progress>
     </div>
+    <aside class="inquiry-route-summary" data-route-summary hidden>
+      <dl>
+        <div><dt>{t(lang,pickup)}</dt><dd data-route-pickup></dd></div>
+        <div><dt>{t(lang,delivery)}</dt><dd data-route-delivery></dd></div>
+      </dl>
+      <button type="button" class="button secondary" data-edit-route>{strings.editRoute}</button>
+    </aside>
   )}
   {isPartner ? (
     <section data-step>
@@ -43,6 +50,7 @@ const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,
       <section data-step><h2 tabindex="-1">{t(lang,steps[0])}</h2><div class="form-grid" data-group="type"><Field field={transport} {lang}/></div></section>
       <section data-step hidden>
         <h2 tabindex="-1">{t(lang,steps[1])}</h2>
+        <p data-quick-handoff hidden>{strings.quickHandoff}</p>
         <fieldset class="form-grid" data-group="pickup" data-title={t(lang,pickup)}><legend>{t(lang,pickup)}</legend>{location('pickup').map(field=><Field {field} {lang}/>)}</fieldset>
         <fieldset class="form-grid" data-group="delivery" data-title={t(lang,delivery)}><legend>{t(lang,delivery)}</legend>{location('delivery').map(field=><Field {field} {lang}/>)}</fieldset>
       </section>
