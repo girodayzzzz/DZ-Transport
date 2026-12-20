@@ -2387,7 +2387,7 @@ test('workspace screenshot · Manager queue separates stops, opens the full refe
  await showDashboard(page,'managerWork');
  const card=page.locator('#managerWork .manager-queue-cards > li');
  await expect(card).toHaveCount(1);
- await expect(card.getByRole('heading')).toHaveText('Poljane nad Škofjo Loko → Poljane nad Škofjo Loko');
+ await expect(card.getByRole('heading')).toHaveText('Poljane nad Škofjo Loko · HR → SI');
  await expect(card.locator('.manager-queue-route')).toContainText('4223 · HR');
  await expect(card.locator('.manager-queue-route')).toContainText('4223 · SI');
  await expect(card.getByText(labels.workspaceQueueLocationCheck)).toBeVisible();
@@ -2398,7 +2398,7 @@ test('workspace screenshot · Manager queue separates stops, opens the full refe
  await reference.locator('summary').click();
  await expect(reference.locator('code')).toHaveText(loadId);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
- await page.screenshot({path:info.outputPath('portal-manager-published-queue.png'),animations:'disabled'});
+ await card.screenshot({path:info.outputPath('portal-manager-published-queue.png'),animations:'disabled'});
  await card.getByRole('button',{name:labels.journeyNudge}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/manager_route_nudge'))?.data).toEqual({p_inquiry:loadId,p_send:false});
  await card.getByRole('button',{name:labels.workReviewInquiry}).click();

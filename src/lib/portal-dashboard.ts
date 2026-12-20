@@ -1855,7 +1855,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }),
     row=>{
      const route=byId.get(row.id);
-     return route ? stop(route.origin).town+' → '+stop(route.destination).town : text(String(row.kind));
+     if(!route) return text(String(row.kind));
+     const origin=stop(route.origin),destination=stop(route.destination);
+     if(origin.country && destination.country && origin.country!==destination.country
+      && placeSearchKey(origin.town)===placeSearchKey(destination.town))
+      return origin.town+' · '+origin.country+' → '+destination.country;
+     return origin.town+' → '+destination.town;
     },[['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['updated_at','workUpdated']],(parent,row)=>{
     const key=row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
     const open=el('button',labels[key]);
