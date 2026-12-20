@@ -241,7 +241,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     list_load_questions:[],load_publication:published?loadId:null,
     manager_guest_details:publication?{details:{
      pickup:{pickupCity:'Murska Sobota',pickupPostal:'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
-     delivery:{deliveryCity:'Maribor',deliveryPostal:'2000',deliveryCountry:'SI'},
+     delivery:{deliveryCity:publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
      cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
     }}:null,
@@ -933,7 +933,7 @@ test('finder return requires an approved role and only accepts a named local des
 });
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page},info)=>{
- const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier'});
+ const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier',partner:true,workspaceFixture:true});
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderSignInHelp);
  expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
@@ -941,8 +941,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
- await expect(page).toHaveURL(origin+links.customer);
- await open('carrier');
+ await expect(page).toHaveURL(origin+links.carrier);
  await page.getByRole('navigation',{name:labels.dashboardNavigation}).getByRole('link',{name:labels.findTransport,exact:true}).click();
  await expect(page).toHaveURL(origin+links.findTransport);
  const board=page.locator('#marketplaceLoads');
@@ -1063,6 +1062,20 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await queue.getByRole('button',{name:labels.journeyNudgeQueue}).click();
  await expect(queue.getByText(labels.journeyNudgeResult.replace('{count}','2'))).toBeVisible();
  expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge')).map(call=>call.data.p_send)).toEqual([false,true]);
+});
+
+test('Manager flags a matching pickup and delivery locality without modifying the submitted route',async({page})=>{
+ const {open}=await setup(page,{v7:true,manager:true,publication:'same-stop'});
+ await page.setViewportSize({width:390,height:844});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'managerWork');
+ await page.locator('#managerWork').getByRole('button',{name:labels.publicationReview}).click();
+ const drawer=page.getByRole('dialog');
+ await expect(drawer.getByText(labels.shipmentRouteReview)).toBeVisible();
+ await expect(drawer.locator('[name=delivery_city]')).toHaveValue('Murska Sobota');
 });
 
 test('a confirmed-registration email opens the Manager record after sign-in',async({page})=>{
