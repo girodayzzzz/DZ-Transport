@@ -42,6 +42,11 @@ export async function mountPortal(root:HTMLElement) {
   const listing=query.get('listing');
   const offer=query.get('offer');
   const request=workspaceLoginTarget(query);
+  if(request?.portal==='operator') for(const anchor of document.querySelectorAll<HTMLAnchorElement>('a[data-language]')) {
+   const translated=new URL(anchor.href);
+   translated.searchParams.set('next','operator');
+   anchor.href=translated.href;
+  }
   if(reference && requestReference(reference)) try {
    sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',offer:recordUuid(offer)?offer:undefined}));
   } catch {}
@@ -98,7 +103,7 @@ export async function mountPortal(root:HTMLElement) {
    input.name=field.name;
    input.required=!field.optional;
    if(field.value!==undefined) input.value=field.value;
-   if((page==='login' || page==='register') && input instanceof HTMLInputElement && input.type==='password') {
+   if(['login','register','reset'].includes(page) && input instanceof HTMLInputElement && input.type==='password') {
     const group=el('div');
     group.className='auth-password';
     const control=el('div');
@@ -177,6 +182,7 @@ export async function mountPortal(root:HTMLElement) {
      if(recordUuid(target.revision)) returnRevision=target.revision;
      return 'inquiry';
     }
+    if(target?.portal==='operator' && configuration.operator && (home==='operator' || home==='manager')) return 'operator';
     if((isWorkspaceRecord(target?.record) || target?.record==='notifications') && (target.portal==='manager' ? home==='manager' : home!=='manager' && (target.portal==='customer'
      || (target.portal==='carrier' && configuration.partner && (await approvedRole(client,user.id,'partner')).data?.id)))) {
      workspaceRecord=target.record;
@@ -208,10 +214,18 @@ export async function mountPortal(root:HTMLElement) {
   section.append(feedback,authLink('login',labels.login));
   body.append(section);
  }
- const googleButton=(remember?:HTMLInputElement|null)=>configuration.google ? form(body,[],labels.google,async ()=>{
-  sessionState.setOAuthPreference(remember?.checked===true,returnToFinder);
-  ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
- }) : null;
+ const googleButton=(remember?:HTMLInputElement|null)=>{
+  if(!configuration.google) return null;
+  const alternate=form(body,[],labels.google,async ()=>{
+   sessionState.setOAuthPreference(remember?.checked===true,returnToFinder);
+   ensure(await auth.signInWithOAuth({provider:'google',options:{redirectTo:absolute(links.callback)}}));
+  });
+  const separator=el('p',labels.authMethodDivider);
+  separator.className='auth-method-divider';
+  alternate.prepend(separator);
+  alternate.querySelector('button')!.className='button secondary';
+  return alternate;
+ };
 
  try {
   show('');
@@ -427,7 +441,21 @@ export async function mountPortal(root:HTMLElement) {
   }
   const {data,error}=await auth.getUser();
   if(error || !data.user?.email_confirmed_at) {
-   if(page==='findTransport') {
+   if(page==='operator') {
+    const entry=root.querySelector<HTMLTemplateElement>('[data-operator-entry]');
+    if(entry) {
+     show('');
+     root.classList.add('auth-portal');
+     const view=entry.content.cloneNode(true) as DocumentFragment;
+     const heading=root.previousElementSibling?.querySelector('h1') ?? el('h1');
+     heading.textContent=labels.operatorEntryTitle;
+     view.querySelector('.auth-card')!.prepend(heading);
+     body.append(view);
+    } else {
+     show(labels.authRequired);
+     body.append(authLink('login',labels.login));
+    }
+   } else if(page==='findTransport') {
     show(labels.finderSignInHelp);
     const actions=el('div');
     actions.className='actions';

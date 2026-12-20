@@ -4,6 +4,7 @@ export const isWorkspaceRecord=value=>typeof value==='string' &&
 export function workspaceLoginTarget(params) {
  const portal=params.get('next');
  const record=params.get('record');
+ if(portal==='operator' && !record) return {portal};
  if(record==='notifications' && ['customer','carrier'].includes(portal)) return {portal,record};
  if(!isWorkspaceRecord(record)) return null;
  if(/^(manager-inquiry|registration)-/.test(record)) return portal==='manager' ? {portal,record} : null;
