@@ -1303,8 +1303,8 @@ test('the owner can compare offers and cancel from the private part of a request
  expect(calls.find(call=>call.path.endsWith('/cancel_marketplace_request'))?.data).toEqual({p_load:loadId});
 });
 
-test('mobile offers show the price, support comparison, and link to the confirmed booking',async({page})=>{
- const {open,calls}=await setup(page,{v7:true,marketplace:true,comparison:true,booking:true});
+test('workspace screenshot · mobile offer comparison and confirmed booking',async({page},info)=>{
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,comparison:true,booking:true,workspaceFixture:true});
  await page.setViewportSize({width:390,height:844});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
@@ -1326,6 +1326,7 @@ test('mobile offers show the price, support comparison, and link to the confirme
  await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerLowestFirst');
  await expect(cards.first().getByRole('heading',{name:'Second Carrier'})).toBeVisible();
  await expect(cards.first().locator('.offer-price strong')).toHaveText('€400.00');
+ await offers.screenshot({path:info.outputPath('portal-offer-comparison.png'),animations:'disabled'});
  await cards.first().locator('summary').getByText(labels.accept,{exact:true}).click();
  await cards.first().getByRole('checkbox',{name:bookingCopy(1).bookingConfirm}).check();
  await cards.first().getByRole('button',{name:labels.accept,exact:true}).click();
