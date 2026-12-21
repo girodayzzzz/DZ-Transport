@@ -2227,7 +2227,7 @@ test('Manager can mark all notifications as read, including beyond the visible p
  const panel=page.locator('#notifications');
  const all=panel.getByRole('button',{name:dictionary.notificationMarkAll});
  await expect(panel.locator('.workspace-notifications > li')).toHaveCount(100);
- const notificationNav=page.locator('.dashboard-sections').getByRole('link',{name:new RegExp(dictionary.notificationBell)});
+ const notificationNav=page.locator('.dashboard-sections a[href="#view-workMessages"]');
  await expect(notificationNav).toHaveAttribute('data-unread','101');
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/mark_portal_notifications_read')).length).toBe(0);
  await all.click();
