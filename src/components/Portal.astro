@@ -24,7 +24,7 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
 ---
 <Layout {lang} {page}>
  {!authFlow && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authFlow ? <div class="auth-shell">
    <div class="auth-card">
     {authPage && <nav class="auth-switch" aria-label={labels.account}>

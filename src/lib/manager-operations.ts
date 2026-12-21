@@ -3,6 +3,18 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Field} from './portal';
 
 export const managerOperationsCopy={
+ managerQueueIntro:['Preglej odprte primere in odpri naslednje opravilo.','Review open cases and take the next action.','Prüfen Sie offene Fälle und öffnen Sie die nächste Aufgabe.'],
+ managerOpenQueue:['Odpri čakalno vrsto','Open work queue','Warteschlange öffnen'],
+ managerQueueSort:['Razvrsti','Sort by','Sortieren nach'],
+ managerQueueOldest:['Najstarejša oddaja','Oldest submission','Älteste Einreichung'],
+ managerQueueRecent:['Zadnja sprememba','Most recently updated','Zuletzt geändert'],
+ managerQueueReset:['Ponastavi','Reset filters','Filter zurücksetzen'],
+ managerQueueResults:['Prikazani primeri: {count}','Cases shown: {count}','Angezeigte Fälle: {count}'],
+ managerQueueEmpty:['Za izbrane filtre ni odprtih primerov.','No open cases match these filters.','Zu diesen Filtern gibt es keine offenen Fälle.'],
+ managerQueueLimit:['Prikaz zajema največ 50 primerov iz čakalne vrste. Za določen primer vnesi referenco.','The queue returns up to 50 cases. Search by reference to find a specific case.','Die Warteschlange liefert bis zu 50 Fälle. Suchen Sie einen bestimmten Fall über seine Referenz.'],
+ managerOverviewFinance:['Finančni pregled','Financial summary','Finanzübersicht'],
+ managerEntryTitle:['Prijava v DZ Transport Manager','Sign in to DZ Transport Manager','Bei DZ Transport Manager anmelden'],
+ managerEntryIntro:['Odpri čakalno vrsto, povpraševanja in upravljanje prevozov. Za dostop potrebuješ odobren skrbniški račun in večfaktorsko preverjanje (MFA).','Open the work queue, inquiries and transport management. Access requires an approved administrator account and multi-factor authentication (MFA).','Öffnen Sie die Warteschlange, Anfragen und die Transportverwaltung. Der Zugang erfordert ein genehmigtes Administratorkonto und eine Mehrfaktor-Authentifizierung (MFA).'],
  managerNextAction:['Za ukrepanje','Needs attention','Handlungsbedarf'],
  managerNewItems:['Nova povpraševanja','New inquiries','Neue Anfragen'],
  managerCorrectionItems:['Prejete dopolnitve','Updates to review','Ergänzungen prüfen'],

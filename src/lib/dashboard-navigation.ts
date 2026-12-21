@@ -49,6 +49,8 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   delete groups.bookingCases;
  }
  if(page==='manager') {
+  groups.overview=groups.overview.filter(id=>id!=='managerWork');
+  groups.managerWork=['managerWork'];
   groups.customerDirectory=['customerDirectory'];
   groups.userDirectory=['userDirectory'];
   groups.managerTasks=['managerTasks'];
@@ -60,12 +62,12 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
  }
  const sections=Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available=Object.entries(groups).filter(([,ids])=>sections.some(section=>ids.includes(section.id)));
- const primary=page==='manager' ? ['overview','customerDirectory','userDirectory','workTransports','workPartners','bookingCases','workFinances','operator']
+ const primary=page==='manager' ? ['overview','managerWork','workTransports','bookingCases','workPartners','userDirectory','managerTasks','managerReports','workFinances','operator']
   : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages','workPartners','workFinances']
   : ['overview','myContactProfile','myInquiries','workOffers','workTransports','workMessages'];
  const titles:Record<string,string>=page==='manager'
-  ? {workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
-  : page==='carrier' ? {workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox',workOffers:'myCarrierOffers',workPartners:'companyProfile',workFinances:'carrierFinance'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
+  ? {managerWork:'workQueue',workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
+  : page==='carrier' ? {managerWork:'workQueue',workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox',workOffers:'myCarrierOffers',workPartners:'companyProfile',workFinances:'carrierFinance'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
  const nav=document.createElement('nav');
  nav.className='dashboard-sections workspace-navigation';
  nav.id='view-workAll';
