@@ -449,7 +449,9 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await next.click();
  await fillRequired(page);
  await byName(page,'pickupCity').fill('Murska Sobota');
+ await byName(page,'pickupPostal').fill('9000');
  await byName(page,'deliveryCity').fill('Maribor');
+ await byName(page,'deliveryPostal').fill('2000');
  await byName(page,'pickupCountry').selectOption('SI');
  await byName(page,'deliveryCountry').selectOption('SI');
  await next.click();
@@ -477,7 +479,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await fillRequired(page);
  await byName(page,'contactMethod').selectOption(locale===0?'phone':'email');
  await next.click();
- await expect(page.locator('[data-summary]')).toContainText('Murska Sobota → Maribor');
+ await expect(page.locator('[data-summary]')).toContainText('Murska Sobota · 9000 · SI → Maribor · 2000 · SI');
  await btn(page,copy.edit[locale]+' '+steps[4][locale]).click();
  await expect(byName(page,'email')).toHaveValue('transport@example.invalid');
  await next.click();
@@ -788,12 +790,38 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   await expect(page.locator('[data-route-delivery]')).toContainText('10115 Berlin');
   await expect(page.getByRole('heading',{name:steps[2][locale],exact:true})).toBeFocused();
   await byName(page,'make').fill('Ford');
+  await byName(page,'model').fill('Transit');
   await btn(page,copy.editRoute[locale]).click();
   await expect(page.getByRole('heading',{name:steps[1][locale],exact:true})).toBeFocused();
   await byName(page,'pickupCity').fill('Maribor');
+  const review=page.locator('[data-group=pickup] .route-field-review');
+  await expect(review).toBeVisible();
+  await expect(review).toContainText('Ljubljana');
+  await next.click();
+  const confirm=byName(page,'routeConfirmed');
+  await expect(confirm).toBeFocused();
+  await expect(progress).toHaveText(copy.step[locale]+' 2 '+copy.of[locale]+' 6');
+  await page.screenshot({path:info.outputPath('portal-inquiry-mismatch-'+width+'.png')});
+  if(locale===0) {
+   const listId=await byName(page,'pickupPostal').getAttribute('list');
+   await expect(page.locator('#'+listId+' option[value="2000"]')).toHaveCount(1);
+   await byName(page,'pickupPostal').fill('2000');
+  } else if(locale===1) {
+   await confirm.press('Space');
+   await expect(confirm).toBeChecked();
+   await byName(page,'deliveryPostal').fill('10117');
+   await expect(confirm).not.toBeChecked();
+   await next.click();
+   await expect(confirm).toBeFocused();
+   await confirm.press('Space');
+  } else {
+   await byName(page,'pickupPostal').fill('2000');
+   await expect(confirm).toBeHidden();
+  }
   await next.click();
   await expect(byName(page,'make')).toHaveValue('Ford');
-  await expect(page.locator('[data-route-pickup]')).toContainText('1000 Maribor');
+  await expect(byName(page,'model')).toHaveValue('Transit');
+  await expect(page.locator('[data-route-pickup]')).toContainText((locale===1?'1000':'2000')+' Maribor');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:info.outputPath('portal-inquiry-route-'+width+'.png')});
  });

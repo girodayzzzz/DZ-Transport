@@ -166,6 +166,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/database/carrier-route-digests.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/marketplace-publication.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-journey.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/guest-paid-journey.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/customer-directory.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/workspace-directories.sql
           psql -v ON_ERROR_STOP=1 -f tests/database/inquiry-revisions.sql
