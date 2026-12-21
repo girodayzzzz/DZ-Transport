@@ -37,6 +37,10 @@ const user={id:'cccccccc-cccc-4ccc-bccc-cccccccccccc',email:'customer@example.in
  email_confirmed_at:'2026-11-26T12:00:00Z',app_metadata:{},user_metadata:{},aud:'authenticated'};
 const secret='synthetic-test-password';
 
+function publicationPickupDate() {
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
+}
+
 async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,workflowLists=false}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
@@ -266,7 +270,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
      published,
-     ...(published?{pickup_date:['country-mismatch','expired-pickup'].includes(publication)?'2020-12-16':'2032-01-08'}:{}),
+     ...(published?{pickup_date:['country-mismatch','expired-pickup'].includes(publication)?'2020-12-16':publicationPickupDate()}:{}),
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
@@ -279,7 +283,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      pickup:{pickupCity:publication==='postcode-mismatch'?'Golnik':'Murska Sobota',pickupPostal:publication==='postcode-mismatch'?'8311':'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:publication==='postcode-mismatch'?'Golnik':publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='postcode-mismatch'?'4204':publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
-     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
+     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publicationPickupDate()}
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
@@ -1121,7 +1125,7 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await expect(queue.getByText(labels.journeyNudgePreview.replace('{count}','2'))).toBeVisible();
  expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge') && call.data.p_send)).toHaveLength(0);
  await queue.getByRole('checkbox',{name:labels.journeyNudgeConfirm}).check();
- await queue.getByRole('button',{name:labels.journeyNudgeQueue}).click();
+ await queue.getByRole('button',{name:labels.journeyNudgeQueue}).evaluate(button=>{button.click();button.click();});
  await expect(queue.getByText(labels.journeyNudgeResult.replace('{count}','2'))).toBeVisible();
  expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge')).map(call=>call.data.p_send)).toEqual([false,true]);
 });
@@ -1666,8 +1670,10 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
   }
   await page.screenshot({path:testInfo.outputPath('portal-'+role+'-'+viewport+'.png'),fullPage:true,animations:'disabled'});
   if(role==='manager') {
+   const more=page.locator('.dashboard-sections .dashboard-more > summary');
+   await more.press('Enter');
    const directory=page.getByRole('link',{name:dictionary.customerDirectory,exact:true});
-   await directory.focus();
+   await expect(directory).toBeVisible();
    await directory.press('Enter');
    const search=page.getByRole('searchbox',{name:dictionary.customerSearch});
    await search.fill('Fixture Logistics');
@@ -1724,10 +1730,15 @@ test('admin queue keeps its search when a record is opened and closed',async({pa
  await page.getByLabel(copy.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:copy.login,exact:true}).click();
  const queue=page.locator('#managerWork');
+ await page.getByRole('link',{name:copy.workQueue,exact:true}).press('Enter');
+ await queue.getByRole('button',{name:copy.managerQueueFilters}).press('Enter');
+ const status=queue.locator('select[name=kind]');
+ await status.selectOption('incoming');
  await queue.getByLabel(copy.reference).fill(loadReference);
  const search=queue.getByRole('button',{name:copy.search,exact:true});
  await search.click();
- await expect.poll(()=>calls.filter(call=>call.path.endsWith('/portal_admin_work')).at(-1)?.data.p_reference).toBe(loadReference);
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/portal_admin_work')).at(-1)?.data)
+  .toMatchObject({p_reference:loadReference,p_kind:'incoming'});
  await expect(search).toBeEnabled();
  await expect(queue.getByText('2 Tage',{exact:true})).toBeVisible();
  const action=queue.getByRole('button',{name:copy.workReviewInquiry});
@@ -1740,6 +1751,8 @@ test('admin queue keeps its search when a record is opened and closed',async({pa
  await page.keyboard.press('Escape');
  await expect(panel).not.toBeVisible();
  await expect(queue.getByLabel(copy.reference)).toHaveValue(loadReference);
+ await expect(status).toHaveValue('incoming');
+ await expect(queue.getByText('2 Tage',{exact:true})).toBeVisible();
  await expect(action).toBeFocused();
 });
 

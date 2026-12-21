@@ -1890,10 +1890,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       const {cargo,schedule}=submission.status==='fulfilled' ? submission.value.data?.details ?? {} : {};
       const publication=listing.status==='fulfilled' ? listing.value : null;
       const pickupDate=String(target.dataset.offerQueue==='true' ? publication?.pickup_date ?? '' : schedule?.pickupDate ?? '');
-      if(publication && !pickupDate && schedule?.flexible===true) {
-       const reminder=target.closest('.transport-card')?.querySelector<HTMLFormElement>('[data-route-reminder]');
-       if(reminder) reminder.hidden=false;
-      }
       if(/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
        const pickup=new Date(pickupDate+'T00:00:00Z');
        if(!Number.isNaN(pickup.valueOf())) {
@@ -1906,7 +1902,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         if(days!==null && target.dataset.offerQueue==='true') {
          const card=target.closest('.transport-card');
          const reminder=card?.querySelector<HTMLFormElement>('[data-route-reminder]');
-         if(reminder) reminder.hidden=days<0;
+         if(reminder && days<0) reminder.hidden=true;
          if(days>=0) {
           const period=new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(days);
           const timing=el('p',days===0?labels.managerPickupToday:labels.managerPickupIn.replace('{days}',period));
@@ -2045,8 +2041,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        delivery.replaceChildren(result);
       });
      });
+     // The queue RPC already excludes closed listings. The nudge RPC rechecks
+     // eligibility before previewing or enqueueing, including after a date changes.
      notify.dataset.routeReminder='';
-     notify.hidden=true;
      notify.querySelector('button')!.className='button secondary';
      parent.append(delivery);
     }
