@@ -441,7 +441,22 @@ export async function mountPortal(root:HTMLElement) {
   }
   const {data,error}=await auth.getUser();
   if(error || !data.user?.email_confirmed_at) {
-   if(page==='operator') {
+   if(page==='manager') {
+    show('');
+    const entry=el('article');
+    entry.className='manager-entry';
+    const login=authLink('login',labels.login);
+    login.className='button primary';
+    const record=location.hash.slice(1);
+    if(isWorkspaceRecord(record)) login.href+='?'+new URLSearchParams({next:page,record});
+    const support=authLink('support',labels.support);
+    support.className='button secondary';
+    const actions=el('div');
+    actions.className='actions';
+    actions.append(login,support);
+    entry.append(el('h2',labels.managerEntryTitle),el('p',labels.managerEntryIntro),actions);
+    body.append(entry);
+   } else if(page==='operator') {
     const entry=root.querySelector<HTMLTemplateElement>('[data-operator-entry]');
     if(entry) {
      show('');

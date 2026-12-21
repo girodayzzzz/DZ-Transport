@@ -139,7 +139,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return unwrap(await client.from(table).select(columns).in(key,ids).order('created_at',{ascending:false}).limit(1000)) as unknown as Row[];
  };
  const managerFilter={term:'',status:'all',page:0};
- const managerQueue={reference:'',kind:'all'};
+ const managerQueue={reference:'',kind:'all',sort:'oldest'};
  const listFilters=new Map<string,{term:string;status:string}>();
  let pendingQueueRecord:{id:string;title:string}|undefined;
  let openQueueRecord: (()=>void) | undefined;
@@ -1594,16 +1594,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    overview.append(results);
   }
   const counts=(stats as Row[])[0];
+  const overviewActions=el('div');
+  overviewActions.className='manager-overview-actions';
   if(counts) {
-   if(Number(counts.new_inquiries)>0) link(overview,'#inquiries','dashboardManagerRequests').className='button primary';
-   else if(Number(counts.pending_partners)>0) link(overview,'#application','dashboardManagerCarriers').className='button primary';
    countsPanel(overview,[
    ['newInquiry',counts.new_inquiries],['openOffers',counts.open_offers],['activeTransports',counts.active_transports],
    ['completed',counts.completed_transports],['pendingPartners',counts.pending_partners]
    ]);
   }
-  table(overview,financials as Row[],[['currency','currency'],['revenue_minor','revenue'],['carrier_minor','carrierCost'],
-   ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
+  if(Array.isArray(financials) && financials.length) {
+   const finance=el('details');
+   finance.append(el('summary',labels.managerOverviewFinance));
+   table(finance,financials as Row[],[['currency','currency'],['revenue_minor','revenue'],['carrier_minor','carrierCost'],
+    ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
+   overview.append(finance);
+  }
   const partnerOptions=applications.filter(row=>row.state==='approved' && row.applicant_id)
    .map(row=>[String(row.applicant_id),String(companies.find(company=>company.owner_id===row.applicant_id)?.name ?? row.applicant_id)] as [string,string]);
   const applicantIds=applications.map(row=>row.applicant_id).filter(recordUuid);
@@ -1647,8 +1652,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    },true);
   const panel=section('inquiries');
   const queue=section('managerWork');
-  overview.before(queue);
+  const queueIntro=el('p',labels.managerQueueIntro);
+  queueIntro.className='manager-queue-intro';
+  queue.append(queueIntro);
   const workResults=el('div');
+  const queueStatus=el('p');
+  queueStatus.setAttribute('role','status');
+  queueStatus.className='manager-queue-status';
   const drawer=workspacePanel(body,labels.workClose,'workspace-drawer');
   const issueText=(issue:ReturnType<typeof managerRouteIssues>[number])=>issue.kind==='country' ? labels.workspaceQueueLocationCheck
    : labels[issue.side!]+ ' · '+issue.postal+' · '+labels.workspaceRoutePostcodeWarning.replace('{town}',issue.towns!.join(' / '));
@@ -1687,10 +1697,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
   const marketplaceApproval=!workResponse.error;
   const workRpc=marketplaceApproval?'portal_admin_marketplace_work':'portal_admin_work';
+  const refreshQueue=()=>loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort);
   const workForm=form(queue,[field('reference','reference',{optional:true,max:60,value:managerQueue.reference}),
    field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers']:[]),
-    'routeReview','applications','allocation',...(paymentsEnabled?['paymentIssues']:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])})],
-   labels.search,async data=>loadWork(read(data,'kind'),read(data,'reference')));
+    'routeReview','applications','allocation',...(paymentsEnabled?['paymentIssues']:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])}),
+   field('sort','managerQueueSort',{value:managerQueue.sort,options:options(['managerQueueOldest','managerQueueRecent'])
+    .map(([value,label])=>[value==='managerQueueRecent'?'recent':'oldest',label])})],
+   labels.search,async data=>loadWork(read(data,'kind'),read(data,'reference'),read(data,'sort')));
+  workForm.className='manager-queue-filters';
   const reviewFilter=el('button',labels.workspaceNeedsRouteReview);
   reviewFilter.type='button';
   reviewFilter.className='button secondary';
@@ -1700,8 +1714,35 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    selection.value=managerQueue.kind==='routeReview'?'all':'routeReview';
    workForm.requestSubmit();
   });
-  workForm.before(reviewFilter);
-  workForm.after(workResults);
+  const reset=el('button',labels.managerQueueReset);
+  reset.type='button';
+  reset.className='button secondary';
+  const setQueueFields=(kind:string,reference:string,sort:string)=>{
+   (workForm.elements.namedItem('kind') as HTMLSelectElement).value=kind;
+   (workForm.elements.namedItem('reference') as HTMLInputElement).value=reference;
+   (workForm.elements.namedItem('sort') as HTMLSelectElement).value=sort;
+  };
+  reset.addEventListener('click',()=>{
+   setQueueFields('all','','oldest');
+   workForm.requestSubmit();
+  });
+  workForm.querySelector('button')?.after(reset);
+  const queueControls=el('div');
+  queueControls.className='manager-queue-controls';
+  const filterToggle=el('button',labels.managerQueueFilters);
+  filterToggle.type='button';
+  filterToggle.className='button secondary manager-queue-filter-toggle';
+  filterToggle.setAttribute('aria-expanded','false');
+  workForm.id='manager-queue-filters';
+  filterToggle.setAttribute('aria-controls',workForm.id);
+  workForm.dataset.managerFiltersCollapsed='';
+  filterToggle.addEventListener('click',()=>{
+   const collapsed=workForm.toggleAttribute('data-manager-filters-collapsed');
+   filterToggle.setAttribute('aria-expanded',String(!collapsed));
+  });
+  queueControls.append(reviewFilter,filterToggle);
+  workForm.before(queueControls);
+  workForm.after(queueStatus,workResults);
   const pageSize=20;
   const records=el('div');
   const pager=el('div');
@@ -1747,24 +1788,26 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   let queueObserver:IntersectionObserver|undefined;
   let queueVersion=0;
-  await loadWork(managerQueue.kind,managerQueue.reference,marketplaceApproval?workResponse:undefined);
   const attention=el('article');
   attention.id='managerAttention';
-  queue.before(attention);
+  overview.after(attention);
   const taskPanel=section('managerTasks');
   const taskList=el('div');
   taskPanel.append(taskList);
   const refreshTasks=()=>mountInquiryTasks(taskList,operationUI,openManagedInquiry);
-  await Promise.all([
+  const report=section('managerResponse');
+  const metricsRequest=client.rpc('manager_inquiry_metrics',{p_days:30});
+  const [metrics]=await Promise.all([
+   metricsRequest,
+   marketplaceApproval ? loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort,workResponse) : refreshQueue(),
    mountManagerAttention(attention,operationUI,openManagedInquiry,created=>elapsedLabel(created,document.documentElement.lang,true) || labels.marketplaceUnderHour),
-   refreshTasks()
+   refreshTasks(),
+   mountManagerResponse(report,operationUI,openManagedInquiry)
   ]);
+  if(!queue.hidden) link(overviewActions,'#managerWork','managerOpenQueue').className='button primary';
   if(!attention.childElementCount) attention.remove();
-  const shortcuts=el('div');
-  shortcuts.className='manager-workspace-shortcuts';
-  if(taskList.childElementCount) link(shortcuts,'#managerTasks','managerTasks').className='button secondary';
+  if(taskList.childElementCount) link(overviewActions,'#managerTasks','managerTasks').className='button secondary';
   else taskPanel.remove();
-  const metrics=await client.rpc('manager_inquiry_metrics',{p_days:30});
   if(!metrics.error && metrics.data) {
    const panel=section('journeyMetrics');
    overview.after(panel);
@@ -1791,28 +1834,33 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    panel.append(results);
    render(metrics.data as Row);
   }
-  const response=section('managerResponse');
-  await mountManagerResponse(response,operationUI,openManagedInquiry);
-  if(response.hidden) response.remove();
-  if(!response.hidden || body.querySelector('#journeyMetrics')) link(shortcuts,'#view-managerReports','managerReports').className='button secondary';
-  if(shortcuts.childElementCount) overview.querySelector('h2')?.after(shortcuts);
-  async function loadWork(kind:string,reference:string,initial?:typeof workResponse) {
+  if(report.hidden) report.remove();
+  if(!report.hidden || body.querySelector('#journeyMetrics')) link(overviewActions,'#view-managerReports','managerReports').className='button secondary';
+  if(overviewActions.childElementCount) overview.querySelector('h2')?.after(overviewActions);
+  async function loadWork(kind:string,reference:string,sort:string,initial?:typeof workResponse) {
    const version=++queueVersion;
+   queueStatus.textContent=labels.working;
+   workResults.setAttribute('aria-busy','true');
    const response=initial ?? await client.rpc(workRpc,{p_kind:kind==='routeReview'?'all':kind,p_reference:reference.trim()});
    if(version!==queueVersion) return;
    if(response.error) {
     if(response.error.code==='PGRST202') {queue.hidden=true;return;}
-    workResults.replaceChildren(el('p',labels.error));return;
+    workResults.removeAttribute('aria-busy');
+    queueStatus.textContent=labels.error;return;
    }
-   Object.assign(managerQueue,{kind,reference});
-   reviewFilter.setAttribute('aria-pressed',String(kind==='routeReview'));
    const data=Array.isArray(response.data) ? response.data as Row[] : [];
    const publications=data.filter(row=>row.kind==='publishedWithoutOffers').map(row=>row.id);
-   const publicationTimes=publications.length ? await client.rpc('manager_publication_times',{p_inquiries:publications}) : null;
-   const published=new Map((Array.isArray(publicationTimes?.data) ? publicationTimes.data as Row[] : []).map(row=>[row.inquiry_id,row.published_at]));
    const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','allocation'].includes(String(row.kind)));
-   const routes=await relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)));
+   const [publicationTimes,routes]=await Promise.all([
+    publications.length ? client.rpc('manager_publication_times',{p_inquiries:publications}) : null,
+    relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)))
+   ]).catch(()=>[null,null] as const);
+   const published=new Map((Array.isArray(publicationTimes?.data) ? publicationTimes.data as Row[] : []).map(row=>[row.inquiry_id,row.published_at]));
    if(version!==queueVersion) return;
+   workResults.removeAttribute('aria-busy');
+   if(!routes) {queueStatus.textContent=labels.error;return;}
+   Object.assign(managerQueue,{kind,reference,sort});
+   reviewFilter.setAttribute('aria-pressed',String(kind==='routeReview'));
    queueObserver?.disconnect();
    workResults.replaceChildren();
    const byId=new Map(routes.map(row=>[row.id,row]));
@@ -1820,10 +1868,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const routeIssues=new Map(routes.map(row=>[row.id,managerRouteIssues(readManagerStop(row.origin),readManagerStop(row.destination))]));
    const flagged=(id:Row[string])=>(routeIssues.get(id)?.length ?? 0)>0;
    const records=data.filter(row=>(paymentsEnabled || row.kind!=='paymentIssues') && (kind!=='routeReview' || flagged(row.id)));
-   if(kind==='routeReview' && !records.length) {
-    workResults.append(el('p',labels.workspaceRouteReviewEmpty));
-    return;
-   }
+   queueStatus.textContent=records.length ? labels.managerQueueResults.replace('{count}',new Intl.NumberFormat(document.documentElement.lang).format(records.length))
+    : labels[kind==='routeReview'?'workspaceRouteReviewEmpty':'managerQueueEmpty'];
+   if(!records.length) return;
+   if(data.length===50) workResults.append(el('p',labels.managerQueueLimit));
    const showDate=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'});
    const previews=queueObserver=new IntersectionObserver(entries=>{
     for(const entry of entries) {
@@ -1865,7 +1913,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const workCards=cards(workResults,records
     .sort((a,b)=>{
      const time=(row:Row)=>Date.parse(String(row.submitted_at ?? row.updated_at)) || Number.MAX_SAFE_INTEGER;
-     return Number(flagged(b.id))-Number(flagged(a.id)) || time(a)-time(b);
+     const recent=(row:Row)=>Date.parse(String(row.updated_at)) || 0;
+     return Number(flagged(b.id))-Number(flagged(a.id)) ||
+      (sort==='recent'?recent(b)-recent(a):time(a)-time(b)) || String(a.id).localeCompare(String(b.id));
     })
    .map(row=>{
      const publicationQueue=['awaitingPublication','publishedWithoutOffers'].includes(String(row.kind));
@@ -1910,6 +1960,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const refLabel=row.kind==='applications' ? labels.application : row.kind==='paymentIssues' ? labels.workspaceTransportRef : labels.workspaceInquiryRef;
     header.append(workspaceReference(refLabel,String(row.reference)));
     heading.after(header);
+    parent.toggleAttribute('data-route-review',flagged(row.id));
     if(route) {
      const category=types.find(type=>type[0]===route.description)?.[language+1];
      const origin=readManagerStop(route.origin),destination=readManagerStop(route.destination);
@@ -2960,7 +3011,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const request=(columns:string)=>{
    const pending=client.from('notifications').select(columns,{count:'exact'})
     .eq('recipient_id',userId).is('read_at',null).order('created_at',{ascending:false}).limit(100);
-   return noticeHub ? pending.eq('event','transport_message') : pending;
+   return noticeHub ? pending.eq('event','transport_message') : page==='manager' ? pending.neq('event','transport_message') : pending;
   };
   let result=await request(noticeColumns);
   if(result.error?.code==='42703') result=await request(noticeBase);
@@ -2997,8 +3048,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const tasks=el('ul');
   attention.append(tasks);
   const primary=page==='customer' && overview?.querySelector(':scope > .button.primary');
- if(primary) primary.after(attention);
- else overview?.insertBefore(attention,overview.children[1] ?? null);
+  if(primary) primary.after(attention);
+  else if(page==='manager') overview?.append(attention);
+  else overview?.insertBefore(attention,overview.children[1] ?? null);
   const panel=section('notifications');
   panel.hidden=conversationOnly;
   const separate=noticeHub && !conversationOnly;
@@ -3007,6 +3059,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    load:loadUrl,history:'#notifications'
   }) : undefined;
   if(!separate) panel.append(el('p',labels.workAlertNote));
+  const markAll=page==='manager' && !separate ? el('button',labels.notificationMarkAll) : undefined;
+  const markAllFeedback=markAll ? el('p') : undefined;
+  if(markAll && markAllFeedback) {
+   markAll.type='button';
+   markAll.className='button secondary';
+   markAll.hidden=true;
+   markAllFeedback.className='manager-notification-feedback';
+   markAllFeedback.setAttribute('role','status');
+   panel.append(markAll,markAllFeedback);
+   markAll.addEventListener('click',async()=>{
+    if(markAll.disabled) return;
+    markAll.disabled=true;
+    markAllFeedback.textContent='';
+    try {
+     await rpc('mark_portal_notifications_read',{});
+     channel?.postMessage('read');
+     await refreshNotices();
+    } catch {markAllFeedback.textContent=labels.notificationMarkFailed;}
+    finally {markAll.disabled=false;}
+   });
+  }
   const list=el('ul');
   list.className='workspace-notifications';
   if(!separate) panel.append(list);
@@ -3021,9 +3094,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   reloadNotifications=refreshNotices;
 
   function render({data,count}:Awaited<ReturnType<typeof queryNotifications>>) {
+   if(markAll) markAll.hidden=count===0;
    chat?.renderUnread(data);
-   const chatUnread=noticeHub ? count : data.filter(row=>row.event==='transport_message').length;
-   body.dataset.portalUnread=chatUnread ? String(chatUnread) : '';
+   const unread=noticeHub || page==='manager' ? count : data.filter(row=>row.event==='transport_message').length;
+   body.dataset.portalUnread=unread ? String(unread) : '';
    body.dispatchEvent(new Event('portal-unread'));
    const state=JSON.stringify([data,count]);
    if(signature===state) return;
@@ -3082,7 +3156,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     notice.append(mark);
     list.append(notice);
    }
-   if(!data.length) list.append(el('li',labels.empty));
+   if(!data.length) list.append(el('li',labels[markAll?'notificationNoUnread':'empty']));
   }
   async function poll() {
    if(busy || document.hidden || !panel.isConnected) return;

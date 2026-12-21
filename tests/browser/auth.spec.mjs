@@ -141,6 +141,21 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
+  if(noticeState.managerItems && url.pathname==='/rest/v1/notifications') {
+   const items=noticeState.managerItems.filter(item=>!item.read_at &&
+    (url.searchParams.get('event')!=='neq.transport_message' || item.event!=='transport_message'));
+   const batch=items.slice(0,Number(url.searchParams.get('limit') ?? 100));
+   const range=batch.length ? '0-'+(batch.length-1) : '*';
+   return route.fulfill({headers:{...headers,'access-control-expose-headers':'content-range','content-range':range+'/'+items.length},json:batch});
+  }
+  if(noticeState.managerItems && url.pathname.endsWith('/rpc/mark_portal_notifications_read')) {
+   if(noticeState.failOnce) {
+    noticeState.failOnce=false;
+    return respond({code:'503',message:'Temporary failure'},503);
+   }
+   for(const item of noticeState.managerItems) if(item.event!=='transport_message') item.read_at=new Date().toISOString();
+   return route.fulfill({status:204,headers});
+  }
   if(carrierApplication && url.pathname==='/rest/v1/partner_applications') {
    const application={id:'pending-application',state:carrierApplication};
    return respond(url.searchParams.get('select')==='state' && request.headers()['accept']?.includes('application/json') ? [application] : application);
@@ -336,8 +351,10 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='portal_admin_marketplace_work') {
     if(!publication) return respond({code:'PGRST202'},404);
     const kind=published?'publishedWithoutOffers':'awaitingPublication';
-    return respond(data.p_kind!=='all' && data.p_kind!==kind?[]:[
-     {kind,id:loadId,reference:publication==='country-mismatch'?loadId:loadReference,status:published?'awaiting_carrier_offer':'new_inquiry',
+    const reference=publication==='country-mismatch'?loadId:loadReference;
+    const excluded=(data.p_kind!=='all' && data.p_kind!==kind) || (data.p_reference && data.p_reference!==reference);
+    return respond(excluded?[]:[
+     {kind,id:loadId,reference,status:published?'awaiting_carrier_offer':'new_inquiry',
       submitted_at:new Date(Date.now()-3*3600000).toISOString(),updated_at:new Date().toISOString()}
     ]);
    }
@@ -2195,6 +2212,79 @@ test('carrier queries earlier transactions with date and state filters and retai
 });
 
 
+test('Manager can mark all notifications as read, including beyond the visible page',async({page})=>{
+ const managerItems=Array.from({length:101},(_,index)=>({
+  id:'notice-'+index,event:'status_changed',created_at:'2026-12-20T10:00:00Z',read_at:null
+ }));
+ const chat={...managerItems[0],id:chatId,event:'transport_message'};
+ const {open,dictionary,calls}=await setup(page,{v7:true,manager:true,workspaceFixture:true,
+  noticeState:{managerItems:[...managerItems,chat],failOnce:true}});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'notifications');
+ const panel=page.locator('#notifications');
+ const all=panel.getByRole('button',{name:dictionary.notificationMarkAll});
+ await expect(panel.locator('.workspace-notifications > li')).toHaveCount(100);
+ const notificationNav=page.locator('.dashboard-sections a[href="#view-workMessages"]');
+ await expect(notificationNav).toHaveAttribute('data-unread','101');
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/mark_portal_notifications_read')).length).toBe(0);
+ await all.click();
+ await expect(panel.getByRole('status')).toHaveText(dictionary.notificationMarkFailed);
+ await expect(all).toBeEnabled();
+ await all.click();
+ await expect(panel.getByText(dictionary.notificationNoUnread)).toBeVisible();
+ await expect(all).toBeHidden();
+ await expect(notificationNav).toHaveAttribute('data-unread','');
+ await expect(page.locator('#overview').getByRole('link',{name:dictionary.workUnread})).toHaveCount(0);
+ expect(managerItems.every(item=>item.read_at)).toBe(true);
+ expect(chat.read_at).toBeNull();
+ await page.reload();
+ await expect(panel.getByText(dictionary.notificationNoUnread)).toBeVisible();
+});
+
+test('signed-out Manager shows a localized entry without querying private data and preserves a record link',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{lang:'de',v7:true,manager:true,workspaceFixture:true});
+ await page.setViewportSize({width:320,height:800});
+ await open('manager','#manager-inquiry-'+loadId);
+ const entry=page.locator('.manager-entry');
+ await expect(entry.getByRole('heading',{name:dictionary.managerEntryTitle})).toBeVisible();
+ await expect(entry.getByRole('link',{name:dictionary.login})).toHaveJSProperty('href',
+  origin+base+'/de/anmelden/?next=manager&record=manager-inquiry-'+loadId);
+ await expect(page.locator('#managerWork')).toHaveCount(0);
+ expect(calls.some(call=>call.path.startsWith('/rest/v1/'))).toBe(false);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('Manager opens the dedicated queue, searches by reference and resets the filters',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,manager:true,workspaceFixture:true,publication:true});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ const queue=page.locator('#managerWork');
+ await expect(page.locator('#overview')).toBeVisible();
+ await expect(queue).toBeHidden();
+ await page.locator('#overview').getByRole('link',{name:dictionary.managerOpenQueue}).click();
+ await expect(page.locator('.dashboard-sections').getByRole('link',{name:dictionary.workQueue})).toHaveAttribute('aria-current','location');
+ await page.setViewportSize({width:390,height:850});
+ const filters=queue.locator('form.manager-queue-filters');
+ const filterToggle=queue.getByRole('button',{name:dictionary.managerQueueFilters});
+ await expect(filters).toBeHidden();
+ await filterToggle.press('Enter');
+ await expect(filterToggle).toHaveAttribute('aria-expanded','true');
+ await filters.getByLabel(dictionary.reference,{exact:true}).fill('not-found');
+ await filters.getByLabel(dictionary.managerQueueSort).selectOption('recent');
+ await filters.getByRole('button',{name:dictionary.search,exact:true}).click();
+ await expect(queue.locator('.manager-queue-status')).toHaveText(dictionary.managerQueueEmpty);
+ expect(calls.filter(call=>call.path.endsWith('/portal_admin_marketplace_work')).at(-1)?.data).toMatchObject({p_reference:'not-found'});
+ await filters.getByRole('button',{name:dictionary.managerQueueReset}).click();
+ await expect(queue.locator('.manager-queue-cards > li')).toHaveCount(1);
+ await expect(filters.getByLabel(dictionary.managerQueueSort)).toHaveValue('oldest');
+ await expect(filters.getByLabel(dictionary.reference,{exact:true})).toBeEmpty();
+});
+
 for(const width of [320,390,1366]) test('workspace screenshot · manager operations · '+width,async({page},info)=>{
  const {open,dictionary,calls}=await setup(page,{lang:width===320?'de':width===390?'en':'sl',v7:true,workspaceFixture:true,manager:true,managerOperations:true});
  await page.setViewportSize({width,height:900});
@@ -2211,6 +2301,11 @@ for(const width of [320,390,1366]) test('workspace screenshot · manager operati
  await expect(category).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-manager-operations-'+width+'.png'),fullPage:true});
+ await overview.getByRole('link',{name:dictionary.managerOpenQueue}).click();
+ await expect(page.locator('#managerWork .manager-queue-cards > li')).toHaveCount(1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-manager-queue-'+width+'.png'),fullPage:true});
+ await showDashboard(page,'overview');
  const action=attention.getByRole('article').filter({hasText:'Ptuj → Maribor'}).getByRole('button',{name:dictionary.managerOpenInquiry});
  await action.focus();
  await page.keyboard.press('Enter');
