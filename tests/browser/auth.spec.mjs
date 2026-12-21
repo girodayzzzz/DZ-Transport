@@ -47,7 +47,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let profile=profileFixture;
  let operationTask=operatorFixture?.task ?? null;
  let requestedDeal=false;
- let published=publication==='country-mismatch';
+ let published=['country-mismatch','expired-pickup'].includes(publication);
  let confirmed=false;
  let signupMetadata={};
  let cancellation=null;
@@ -266,6 +266,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
      published,
+     ...(published?{pickup_date:['country-mismatch','expired-pickup'].includes(publication)?'2020-12-16':'2032-01-08'}:{}),
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
@@ -278,7 +279,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      pickup:{pickupCity:publication==='postcode-mismatch'?'Golnik':'Murska Sobota',pickupPostal:publication==='postcode-mismatch'?'8311':'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:publication==='postcode-mismatch'?'Golnik':publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='postcode-mismatch'?'4204':publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
-     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publication==='country-mismatch'?'2020-12-16':'2032-01-08'}
+     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
@@ -350,7 +351,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    }
    if(key==='portal_admin_marketplace_work') {
     if(!publication) return respond({code:'PGRST202'},404);
-    const kind=published?'publishedWithoutOffers':'awaitingPublication';
+    const kind=publication==='expired-pickup'?'expiredPickup':published?'publishedWithoutOffers':'awaitingPublication';
     const reference=publication==='country-mismatch'?loadId:loadReference;
     const excluded=(data.p_kind!=='all' && data.p_kind!==kind) || (data.p_reference && data.p_reference!==reference);
     return respond(excluded?[]:[
@@ -2526,6 +2527,10 @@ test('workspace screenshot · Manager resolves a postal mismatch before publicat
  const publish=drawer.getByRole('button',{name:labels.approvePublish});
  const check=drawer.getByRole('checkbox',{name:labels.workspaceConfirmRoute});
  await expect(check).toBeVisible();
+ const checklist=drawer.locator('.manager-publication-checks');
+ await expect(checklist.getByRole('heading',{name:labels.managerPublicationChecklist})).toBeVisible();
+ await checklist.getByRole('button',{name:/Kostanjevica na Krki/}).click();
+ await expect(drawer.locator('[name=pickup_postal]')).toBeFocused();
  await drawer.locator('input[name=confirmCargo]').check();
  await publish.click();
  expect(calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'))).toHaveLength(0);
@@ -2535,4 +2540,24 @@ test('workspace screenshot · Manager resolves a postal mismatch before publicat
  await publish.click();
  await expect.poll(()=>calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request')).length).toBe(1);
  expect(calls.find(call=>call.path.endsWith('/approve_publish_marketplace_request')).data.p_details.pickup_postal).toBe('4204');
+});
+
+
+test('Manager can review an expired pickup without notifying carriers',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,publication:'expired-pickup'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'managerWork');
+ const queue=page.locator('#managerWork');
+ await queue.locator('[name=kind]').selectOption('expiredPickup');
+ await queue.getByRole('button',{name:labels.search,exact:true}).click();
+ const card=queue.locator('.manager-queue-cards > li');
+ await expect(card).toContainText(labels.expiredPickup);
+ await expect(card).toContainText(labels.workspaceQueuePickupPast);
+ await expect(card.getByRole('button',{name:labels.journeyNudge})).toHaveCount(0);
+ await card.getByRole('button',{name:labels.workspaceReviewDate}).click();
+ await expect(page.getByRole('dialog').locator('.manager-publication-checks')).toContainText(labels.managerPublicationDatePast);
+ expect(calls.some(call=>call.path.endsWith('/manager_route_nudge'))).toBe(false);
 });

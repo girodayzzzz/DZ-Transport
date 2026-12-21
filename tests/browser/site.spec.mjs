@@ -65,6 +65,42 @@ async function routeAndCargo(page,category,cities) {
  await expect(page.locator('[data-cargo]:visible')).toHaveAttribute('data-cargo',grouping[category]);
 }
 
+for(const [locale,route,width] of [['sl','/povprasevanje/',320],['en','/en/inquiry/',390],['de','/de/anfrage/',1366]]) {
+ test('workspace screenshot · inquiry route review · '+locale,async({page},info)=>{
+  await useFiles(page,{configured:!pilotBuild});
+  await page.setViewportSize({width,height:900});
+  await page.goto(path(route));
+  await byName(page,'transportCategory').selectOption('car');
+  await page.locator('[data-next]').click();
+  await fillRequired(page);
+  for(const stop of ['pickup','delivery']) {
+   await byName(page,stop+'Country').selectOption('SI');
+   await byName(page,stop+'City').fill('Golnik');
+   await byName(page,stop+'Postal').fill(stop==='pickup'?'8311':'4204');
+  }
+  await expect(page.locator('[data-group=pickup] .notice')).toContainText('Kostanjevica na Krki');
+  await expect(page.locator('[data-group=pickup] datalist option[value="4204"]')).toHaveCount(1);
+  await page.locator('[data-next]').click();
+  const confirm=byName(page,'routeConfirmed');
+  await expect(confirm).toBeFocused();
+  await page.screenshot({path:info.outputPath('portal-inquiry-route-'+locale+'.png'),fullPage:true});
+  await page.keyboard.press('Space');
+  await expect(confirm).toBeChecked();
+  await byName(page,'deliveryCity').fill('Maribor');
+  await expect(confirm).not.toBeChecked();
+  await byName(page,'deliveryPostal').fill('2000');
+  await page.reload();
+  await expect(byName(page,'pickupPostal')).toHaveValue('8311');
+  await expect(confirm).not.toBeChecked();
+  await page.locator('[data-group=pickup] .route-field-review button').click();
+  await expect(byName(page,'pickupPostal')).toHaveValue('4204');
+  await expect(confirm).toBeHidden();
+  await page.locator('[data-next]').click();
+  await expect(page.locator('[data-cargo]:visible')).toHaveAttribute('data-cargo','vehicle');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ });
+}
+
 test('localized desktop, tablet and mobile menus and quick quote transfer',async({page})=>{
  await useFiles(page);
  for(const width of [1440,1024,768,430,390,375,320]){
@@ -630,6 +666,8 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
  }
  if(mode==='retry') {
   await expect(page.getByRole('alert').filter({hasText:/Submission could not be confirmed/})).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-summary]')).toContainText('Murska Sobota');
   await btn(page,'Fixture verification').click();
   await btn(page,'Submit inquiry').evaluate(button=>{button.click();button.click();});
   await expect.poll(()=>receipts.length).toBe(2);

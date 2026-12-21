@@ -7,6 +7,7 @@ import {copy, steps, pickup, delivery} from '../lib/form-copy';
 import {transport, location, cargo, regulated, temperature, schedule, customer, companyFields, recurringFields, cargoItem, oversized, partner, consents} from '../lib/form-schema.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
 import {endpoint} from '../lib/form-core.mjs';
+import {inquiryRouteCopy} from '../lib/inquiry-route-form';
 import Field from './Field.astro';
 const {lang, kind} = Astro.props;
 const isPartner = kind === 'partner';
@@ -19,7 +20,7 @@ const postTo = useSupabase ? new URL(isPartner ? '/api/partner-application' : '/
 const claimResend=!isPartner && interactive && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true' ? url(lang,'claimInquiry')+'?resend=1' : undefined;
 const portal = !isPartner && useSupabase ? portalConfiguration(import.meta.env,interactive,isPilot) : null;
 const formAuth = portal ? JSON.stringify({url:portal.url,key:portal.key}) : undefined;
-const strings = Object.fromEntries(Object.entries(copy).map(([key,value])=>[key,t(lang,value)]));
+const strings = Object.fromEntries(Object.entries({...copy,...inquiryRouteCopy}).map(([key,value])=>[key,t(lang,value)]));
 ---
 {isPilot && <p class="notice">{t(lang,['Uporabite samo sintetične podatke za test.','Use synthetic test data only.','Verwenden Sie ausschließlich synthetische Testdaten.'])}</p>}
 <form id={isPartner ? 'partner-application' : undefined} class:list={['inquiry-form',!isPartner&&'inquiry-journey']} method="post" data-workflow={kind} data-endpoint={postTo} data-turnstile={siteKey || undefined} data-form-auth={formAuth} data-inquiry-login={formAuth ? url(lang,'login')+'?next=inquiry' : undefined} data-confirmation={url(lang,'confirmation')} data-support={url(lang,'contact')} data-claim-resend={claimResend} data-request-page={!isPartner && useSupabase && import.meta.env.PUBLIC_DZ_PORTAL==='true' ? url(lang,'load') : undefined} data-copy={JSON.stringify(strings)} novalidate>

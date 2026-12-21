@@ -1,4 +1,4 @@
-import {managerRouteIssues,readManagerStop} from './manager-route-review.mjs';
+import {managerRouteIssues,pickupLeadDays,readManagerStop} from './manager-route-review.mjs';
 import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
 import {deliveryPhotoToPdf} from './delivery-photo';
 import {mountWorkspaceListFilter} from './workspace-list-filter';
@@ -1699,7 +1699,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const workRpc=marketplaceApproval?'portal_admin_marketplace_work':'portal_admin_work';
   const refreshQueue=()=>loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort);
   const workForm=form(queue,[field('reference','reference',{optional:true,max:60,value:managerQueue.reference}),
-   field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers']:[]),
+   field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers','expiredPickup']:[]),
     'routeReview','applications','allocation',...(paymentsEnabled?['paymentIssues']:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])}),
    field('sort','managerQueueSort',{value:managerQueue.sort,options:options(['managerQueueOldest','managerQueueRecent'])
     .map(([value,label])=>[value==='managerQueueRecent'?'recent':'oldest',label])})],
@@ -1849,8 +1849,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     queueStatus.textContent=labels.error;return;
    }
    const data=Array.isArray(response.data) ? response.data as Row[] : [];
-   const publications=data.filter(row=>row.kind==='publishedWithoutOffers').map(row=>row.id);
-   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','allocation'].includes(String(row.kind)));
+   const publications=data.filter(row=>['publishedWithoutOffers','expiredPickup'].includes(String(row.kind))).map(row=>row.id);
+   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','expiredPickup','allocation'].includes(String(row.kind)));
    const [publicationTimes,routes]=await Promise.all([
     publications.length ? client.rpc('manager_publication_times',{p_inquiries:publications}) : null,
     relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)))
@@ -1864,7 +1864,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    queueObserver?.disconnect();
    workResults.replaceChildren();
    const byId=new Map(routes.map(row=>[row.id,row]));
-   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
    const routeIssues=new Map(routes.map(row=>[row.id,managerRouteIssues(readManagerStop(row.origin),readManagerStop(row.destination))]));
    const flagged=(id:Row[string])=>(routeIssues.get(id)?.length ?? 0)>0;
    const records=data.filter(row=>(paymentsEnabled || row.kind!=='paymentIssues') && (kind!=='routeReview' || flagged(row.id)));
@@ -1879,10 +1878,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      previews.unobserve(entry.target);
      const target=entry.target.querySelector<HTMLElement>('[data-inquiry]');
      if(!target) continue;
-     void Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry})).then(({data,error})=>{
-      if(error || !data?.details || !target.isConnected) return;
-      const {cargo,schedule}=data.details;
-      const pickupDate=String(schedule?.pickupDate ?? '');
+     const publishedListing=async()=>{
+      if(target.dataset.offerQueue!=='true') return null;
+      const id=await rpc('load_publication',{p_inquiry:target.dataset.inquiry});
+      return typeof id==='string' ? await rpc('marketplace_load_detail',{p_load:id}) as Row|null : null;
+     };
+     void Promise.allSettled([
+      client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry}),publishedListing()
+     ]).then(([submission,listing])=>{
+      if(!target.isConnected) return;
+      const {cargo,schedule}=submission.status==='fulfilled' ? submission.value.data?.details ?? {} : {};
+      const publication=listing.status==='fulfilled' ? listing.value : null;
+      const pickupDate=String(target.dataset.offerQueue==='true' ? publication?.pickup_date ?? '' : schedule?.pickupDate ?? '');
+      if(publication && !pickupDate && schedule?.flexible===true) {
+       const reminder=target.closest('.transport-card')?.querySelector<HTMLFormElement>('[data-route-reminder]');
+       if(reminder) reminder.hidden=false;
+      }
       if(/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
        const pickup=new Date(pickupDate+'T00:00:00Z');
        if(!Number.isNaN(pickup.valueOf())) {
@@ -1891,13 +1902,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         const line=el('p',labels.requestPickupDate+' · ');
         line.append(date);
         target.append(line);
-        if(pickupDate<today && target.dataset.offerQueue==='true') {
-         target.append(el('p',labels.workspaceQueuePickupPast));
+        const days=pickupLeadDays(pickupDate);
+        if(days!==null && target.dataset.offerQueue==='true') {
          const card=target.closest('.transport-card');
-         const review=card?.querySelector<HTMLButtonElement>('[data-review-inquiry]');
-         if(review && !flagged(target.dataset.inquiry!)) review.textContent=labels.workspaceReviewDate;
          const reminder=card?.querySelector<HTMLFormElement>('[data-route-reminder]');
-         if(reminder) reminder.hidden=true;
+         if(reminder) reminder.hidden=days<0;
+         if(days>=0) {
+          const period=new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(days);
+          const timing=el('p',days===0?labels.managerPickupToday:labels.managerPickupIn.replace('{days}',period));
+          if(days<=2) {
+           timing.className='manager-queue-warning';
+           if(days>0) timing.textContent=labels.managerPickupSoon+' · '+period;
+          }
+          target.append(timing);
+         } else {
+          target.append(el('p',labels.workspaceQueuePickupPast));
+          const review=card?.querySelector<HTMLButtonElement>('[data-review-inquiry]');
+          if(review && !flagged(target.dataset.inquiry!)) review.textContent=labels.workspaceReviewDate;
+         }
         }
        }
       }
@@ -1918,13 +1940,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       (sort==='recent'?recent(b)-recent(a):time(a)-time(b)) || String(a.id).localeCompare(String(b.id));
     })
    .map(row=>{
-     const publicationQueue=['awaitingPublication','publishedWithoutOffers'].includes(String(row.kind));
+     const publicationQueue=['awaitingPublication','publishedWithoutOffers','expiredPickup'].includes(String(row.kind));
      const shortWait=Date.now()-Date.parse(String(row.submitted_at))<3600000;
      const wait=publicationQueue && shortWait ? labels.marketplaceUnderHour
       : elapsedLabel(row.submitted_at,document.documentElement.lang,true) || '—';
-     const publishedWait=row.kind==='publishedWithoutOffers'
+     const publishedWait=['publishedWithoutOffers','expiredPickup'].includes(String(row.kind))
       ? elapsedLabel(published.get(row.id),document.documentElement.lang,true) || labels.journeyNoData : null;
-     const responsible=flagged(row.id) ? labels.manager : publicationQueue ? labels[row.kind==='awaitingPublication'?'manager':'carrier'] : null;
+     const responsible=flagged(row.id) || row.kind==='expiredPickup' ? labels.manager : publicationQueue ? labels[row.kind==='publishedWithoutOffers'?'carrier':'manager'] : null;
      return {...row,wait,publishedWait,responsible};
     }),
     row=>{
@@ -1936,7 +1958,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       return origin.town+' · '+origin.country+' → '+destination.country;
      return origin.town+' → '+destination.town;
     },[['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['updated_at','workUpdated']],(parent,row)=>{
-    const key=flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
+    const key=row.kind==='expiredPickup'?'workspaceReviewDate':flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
     const open=el('button',labels[key]);
     open.type='button';
     open.dataset.reviewInquiry='';
@@ -1984,7 +2006,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      extra.className='manager-queue-extra';
      extra.hidden=true;
      extra.dataset.inquiry=String(row.id);
-     extra.dataset.offerQueue=String(row.kind==='publishedWithoutOffers');
+     extra.dataset.offerQueue=String(['publishedWithoutOffers','expiredPickup'].includes(String(row.kind)));
      parent.append(extra);
      previews.observe(parent);
     }
@@ -2002,7 +2024,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         await refresh();
        }
       } else {
-       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':undefined);
+       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,row.kind==='expiredPickup'?'publication':flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':undefined);
       }
      } catch {show(labels.error);}
      finally {open.disabled=false;}
@@ -2024,6 +2046,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       });
      });
      notify.dataset.routeReminder='';
+     notify.hidden=true;
      notify.querySelector('button')!.className='button secondary';
      parent.append(delivery);
     }
@@ -2287,6 +2310,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       if(pickup?.pickupCity && pickup.pickupPostal && delivery && pickup.pickupCountry===delivery.deliveryCountry
        && placeSearchKey(String(pickup.pickupCity))===placeSearchKey(String(delivery.deliveryCity))
        && pickup.pickupPostal===delivery.deliveryPostal) review.append(el('p',labels.shipmentRouteReview));
+      if(receipt?.details.routeReview?.confirmed===true) review.append(el('p',labels.managerRouteCustomerChecked));
       renderShipmentData(review,receipt?.details);
       await managerRevision(revisionPanel,row,renderShipmentData);
       revisionJump.hidden=revisionPanel.hidden;
@@ -2386,6 +2410,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       {town:placeName(read(data,'pickup')) || read(data,'pickup_city'),postal:read(data,'pickup_postal'),country:read(data,'origin')},
       {town:placeName(read(data,'delivery')) || read(data,'delivery_city'),postal:read(data,'delivery_postal'),country:read(data,'destination')}
      );
+     const publicationDates=(pickup:string,delivery:string)=>{
+      if((pickupLeadDays(pickup) ?? 0)<0) return {field:'pickup_date',message:labels.managerPublicationDatePast};
+      if((pickupLeadDays(delivery) ?? 0)<0) return {field:'delivery_date',message:labels.managerPublicationDatePast};
+      if(pickup && delivery && delivery<pickup) return {field:'delivery_date',message:labels.managerPublicationDateOrder};
+      return null;
+     };
      const publishing=form(fields,[
       field('visibility','publishChoice',{options:options(['privateListing','publicListing'])}),
       field('category','cargo',{options:[['','—'],...options(['vehicle','pallet','cargo','moving','express','special'])]}),
@@ -2401,6 +2431,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       const p_details:Record<string,string|string[]>=Object.fromEntries(publicFields.map(([key])=>[key,read(data,key)]));
       if(String(p_details.summary).length>1500) throw Error(labels.shipmentSummaryLimit);
       if(approval && !concreteCargo(p_details.summary)) throw Error(labels.publicationMissing+' '+labels.loadCargoDetails);
+      if(publicationDates(String(p_details.pickup_date),String(p_details.delivery_date))) return;
       const images=data.getAll('photos').filter((file):file is File=>file instanceof File && file.size>0);
       if(images.length>3) throw Error(labels.error);
       if(images.length || data.has('clearPhotos')) p_details.photos=await Promise.all(images.map(requestPhoto));
@@ -2474,6 +2505,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const routeConfirmation=approval ? publishing.querySelector<HTMLInputElement>('[name=confirmRoute]') : null;
      const routeWarning=el('p',labels.workspaceNeedsRouteReview);
      routeWarning.className='manager-queue-warning';
+     const checklist=el('div');
+     checklist.className='manager-publication-checks';
+     editor.insertBefore(checklist,fields);
      let lastRoute='';
      const renderPreview=()=>{
       const endpoint=(town:string,postal:string,place:string,country:string)=>
@@ -2500,11 +2534,35 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        }
       }
       preview.append(previewImages);
-      if(approval && !publishedId) {
-       const missing=[['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
-        .filter(([key])=>!input(key).value.trim()).map(([,label])=>labels[label]);
-       if(!missing.includes(labels.requestPublicSummary) && !concreteCargo(input('summary').value)) missing.push(labels.loadCargoDetails);
-       if(missing.length) preview.append(el('p',labels.publicationMissing+' '+missing.join(', ')));
+      checklist.replaceChildren();
+      const dateIssue=publicationDates(input('pickup_date').value,input('delivery_date').value);
+      for(const key of ['pickup_date','delivery_date']) {
+       (input(key) as HTMLInputElement).setCustomValidity(dateIssue?.field===key?dateIssue.message:'');
+      }
+      if(approval && !publishedId || dateIssue) {
+       const missing=approval && !publishedId ? [['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
+        .filter(([key])=>!input(key).value.trim()).map(([key,label])=>({field:key,message:labels[label]})) : [];
+       if(approval && input('summary').value.trim() && !concreteCargo(input('summary').value)) missing.push({field:'summary',message:labels.loadCargoDetails});
+       if(dateIssue) missing.push(dateIssue);
+       const reviews=publicationRouteIssues(new FormData(publishing)).map(issue=>({
+        field:issue.kind==='country'?'destination':issue.side==='origin'?'pickup_postal':'delivery_postal',message:issueText(issue)
+       }));
+       if(missing.length || reviews.length) {
+        checklist.append(el('h3',labels.managerPublicationChecklist));
+        for(const [caption,entries] of [[labels.managerPublicationRequired,missing],[labels.managerPublicationReview,reviews]] as const) {
+         if(!entries.length) continue;
+         const group=el('section');
+         group.append(el('h4',caption));
+         for(const entry of entries) {
+          const edit=el('button',entry.message);
+          edit.type='button';
+          edit.className='text-button';
+          edit.addEventListener('click',()=>input(entry.field).focus());
+          group.append(edit);
+         }
+         checklist.append(group);
+        }
+       }
       }
      };
      publishing.addEventListener('input',renderPreview);
@@ -4174,11 +4232,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   map.height=500;
   map.className='marketplace-map';
   map.setAttribute('role','img');
-  const marker=(id:Row[string],country:Row[string])=>placeName(id ? String(id) : undefined) ?? countryName(country);
-  map.setAttribute('aria-label',labels.pickupPoint+' '+marker(load.pickup_place,load.origin_country)+
-   ' · '+labels.deliveryPoint+' '+marker(load.delivery_place,load.destination_country));
-  drawTransportMap(map,[],{origin:String(load.origin_country),destination:String(load.destination_country),
-   pickup:load.pickup_place?String(load.pickup_place):undefined,delivery:load.delivery_place?String(load.delivery_place):undefined});
+  const publicPlace=(id:Row[string],city:Row[string],country:Row[string])=>{
+   if(id && String(id).startsWith(String(country)+'-') && placeName(String(id))) return String(id);
+   if(!city) return undefined;
+   const matches=countryPlaces(String(country)).filter(([,name])=>placeSearchKey(name)===placeSearchKey(String(city)));
+   return matches.length===1 ? matches[0][0] : undefined;
+  };
+  const pickup=publicPlace(load.pickup_place,load.pickup_city,load.origin_country);
+  const delivery=publicPlace(load.delivery_place,load.delivery_city,load.destination_country);
+  map.setAttribute('aria-label',labels.pickupPoint+' '+(placeName(pickup) ?? countryName(load.origin_country))+
+   ' · '+labels.deliveryPoint+' '+(placeName(delivery) ?? countryName(load.destination_country)));
+  drawTransportMap(map,[],{origin:String(load.origin_country),destination:String(load.destination_country),pickup,delivery});
   const mapPanel=el('details');
   mapPanel.className='load-detail-map';
   mapPanel.append(el('summary',labels.loadRouteMap),map,el('p',labels.loadRouteNote));
