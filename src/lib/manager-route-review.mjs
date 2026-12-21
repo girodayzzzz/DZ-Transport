@@ -25,3 +25,29 @@ export function managerRouteIssues(origin,destination) {
  }
  return issues;
 }
+
+export function inquiryRoute(pickup={},delivery=pickup) {
+ const stop=(fields,prefix)=>({
+  town:String(fields[prefix+'City'] ?? '').trim(),
+  postal:String(fields[prefix+'Postal'] ?? '').trim(),
+  country:String(fields[prefix+'Country'] ?? '').trim()
+ });
+ const origin=stop(pickup,'pickup'), destination=stop(delivery,'delivery');
+ const fingerprint=JSON.stringify([origin,destination]);
+ return {origin,destination,fingerprint,issues:managerRouteIssues(origin,destination)};
+}
+
+export function postalSuggestions(stop) {
+ if(stop.country!=='SI') return {towns:[],postcodes:[]};
+ const town=normalizeTown(stop.town);
+ return {towns:postalNames[stop.postal] ?? [],postcodes:town
+  ? Object.keys(postalNames).filter(postal=>postalNames[postal].some(name=>normalizeTown(name)===town)) : []};
+}
+
+export function pickupLeadDays(date,now=new Date()) {
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+ const parsed=new Date(date+'T00:00:00Z');
+ if(!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0,10)!==date) return null;
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(now);
+ return (parsed.valueOf()-Date.parse(today+'T00:00:00Z'))/86400000;
+}

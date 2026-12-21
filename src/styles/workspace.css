@@ -884,3 +884,13 @@
 }
 
 .manager-notification-feedback:empty {margin:0}
+
+.manager-publication-checks:not(:empty) {
+ margin-block: .75rem;
+ padding: .8rem;
+ border: 1px solid var(--workspace-line);
+ border-radius: .65rem;
+ background: var(--workspace-tint);
+}
+.manager-publication-checks :is(h3,h4) {margin-block: .2rem .4rem}
+.manager-publication-checks .text-button {display:block;text-align:start;overflow-wrap:anywhere;min-height:44px}

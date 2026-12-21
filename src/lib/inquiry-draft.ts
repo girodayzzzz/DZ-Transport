@@ -1,21 +1,27 @@
-/** A short-lived, tab-local draft used only for the explicit sign-in return. */
+/** Short-lived, tab-local inquiry drafts. */
 const key='dzt-inquiry-auth-draft';
+const recoveryKey='dzt-inquiry-recovery';
 type InputValue=string|boolean;
 type Inputs=Record<string,InputValue[]>;
 type Draft={path:string;owner?:string;fields:Inputs;fingerprint:string;meta:object;expires:number};
 
-export function saveInquiryDraft(draft:Omit<Draft,'expires'>) {
+export function saveInquiryDraft(draft:Omit<Draft,'expires'>,recovery=false) {
  try {
-  sessionStorage.setItem(key,JSON.stringify({...draft,expires:Date.now()+15*60_000}));
+  sessionStorage.setItem(recovery?recoveryKey:key,JSON.stringify({...draft,expires:Date.now()+15*60_000}));
   return true;
  } catch {return false;}
 }
 
-export function takeInquiryDraft(path:string,owner:string) {
+export function takeInquiryDraft(path:string,owner:string,recovery=false) {
  try {
-  const value=JSON.parse(sessionStorage.getItem(key) ?? 'null') as Draft|null;
-  sessionStorage.removeItem(key);
-  if(value?.path===path && value.expires>Date.now() && (!value.owner || value.owner===owner)) return value;
+  const storageKey=recovery?recoveryKey:key;
+  const value=JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as Draft|null;
+  const matchesOwner=recovery ? value?.owner===owner : !value?.owner || value.owner===owner;
+  if(value?.path===path && value.expires>Date.now() && matchesOwner) {
+   sessionStorage.removeItem(storageKey);
+   return value;
+  }
+  if(value && value.expires<=Date.now()) sessionStorage.removeItem(storageKey);
  } catch {}
  return null;
 }
@@ -23,7 +29,7 @@ export function takeInquiryDraft(path:string,owner:string) {
 export function inquiryDraftFields(form:HTMLFormElement) {
  const fields:Inputs={};
  for(const input of form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('input,select,textarea')) {
-  if(!input.name || input.name==='_gotcha' || input.name==='cf-turnstile-response' || input.type==='hidden' || input.type==='file') continue;
+  if(!input.name || input.name==='_gotcha' || ['cf-turnstile-response','routeConfirmed'].includes(input.name) || input.type==='hidden' || input.type==='file') continue;
   (fields[input.name] ??= []).push(input instanceof HTMLInputElement && input.type==='checkbox'?input.checked:input.value);
  }
  return fields;
@@ -43,4 +49,8 @@ export function restoreInquiryFields(form:HTMLFormElement,fields:Inputs) {
    else if(typeof value==='string') input.value=value;
   });
  }
+}
+
+export function clearInquiryRecovery() {
+ try {sessionStorage.removeItem(recoveryKey);} catch {}
 }

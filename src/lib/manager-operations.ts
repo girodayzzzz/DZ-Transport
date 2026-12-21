@@ -3,6 +3,15 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Field} from './portal';
 
 export const managerOperationsCopy={
+ managerRouteCustomerChecked:['Naročnik je ob oddaji potrdil pregled vnesene relacije.','The customer confirmed the submitted route details.','Der Auftraggeber hat die eingegebenen Streckendaten bestätigt.'],
+ managerPickupSoon:['Prevzem v naslednjih dveh koledarskih dneh','Pickup within the next two calendar days','Abholung innerhalb der nächsten zwei Kalendertage'],
+ managerPickupToday:['Prevzem danes','Pickup today','Abholung heute'],
+ managerPickupIn:['Do prevzema: {days}','Pickup in {days}','Abholung in {days}'],
+ managerPublicationChecklist:['Pregled pred objavo','Checks before publication','Prüfung vor Veröffentlichung'],
+ managerPublicationRequired:['Obvezno pred objavo','Required before publication','Vor Veröffentlichung erforderlich'],
+ managerPublicationReview:['Potreben ročni pregled','Review before publishing','Vor Veröffentlichung prüfen'],
+ managerPublicationDateOrder:['Datum dostave je pred datumom prevzema.','The delivery date is before pickup.','Das Zustelldatum liegt vor der Abholung.'],
+ managerPublicationDatePast:['Termin je že potekel.','The date has already passed.','Der Termin liegt in der Vergangenheit.'],
  managerQueueIntro:['Preglej odprte primere in odpri naslednje opravilo.','Review open cases and take the next action.','Prüfen Sie offene Fälle und öffnen Sie die nächste Aufgabe.'],
  managerOpenQueue:['Odpri čakalno vrsto','Open work queue','Warteschlange öffnen'],
  managerQueueFilters:['Filtri čakalne vrste','Queue filters','Filter für die Warteschlange'],

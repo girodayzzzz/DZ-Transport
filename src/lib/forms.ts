@@ -1,4 +1,5 @@
-import {inquiryDraftFields,restoreInquiryFields,saveInquiryDraft,takeInquiryDraft} from './inquiry-draft';
+import {mountInquiryRoute} from './inquiry-route-form';
+import {clearInquiryRecovery,inquiryDraftFields,restoreInquiryFields,saveInquiryDraft,takeInquiryDraft} from './inquiry-draft';
 import {recordUuid,requestPageHref} from './request-reference.mjs';
 import {guestClaimCopy} from './guest-claim-copy';
 import {loadTurnstile} from './turnstile';
@@ -42,6 +43,37 @@ function initialize(form:HTMLFormElement) {
  const accountEntry=revisionMode || query.get('from')==='account';
  let accountOwner:string|undefined;
  let expectedAccount=accountEntry;
+ let recoveryOwner:string|undefined=authConfiguration || accountEntry ? undefined : 'guest';
+ let interacted=false;
+ const routeEditor=kind==='inquiry' ? mountInquiryRoute(form,strings) : undefined;
+ const saveRecovery=()=>{
+  if(kind==='inquiry' && recoveryOwner && !finished && (interacted || fingerprint)) {
+   saveInquiryDraft({path:draftPath,owner:recoveryOwner,fields:inquiryDraftFields(form),fingerprint,meta},true);
+  }
+ };
+ if(kind==='inquiry') {
+  form.addEventListener('input',()=>{interacted=true;});
+  form.addEventListener('change',()=>{interacted=true;});
+  window.addEventListener('pagehide',saveRecovery);
+ }
+ function restoreDraft(draft:ReturnType<typeof takeInquiryDraft>) {
+  if(!draft) return;
+  restoreInquiryFields(form,draft.fields);
+  interacted=true;
+  fingerprint=draft.fingerprint;
+  meta=draft.meta;
+  refresh();
+  const invalidStep=steps.findIndex((_,index)=>Boolean(valid(index,false)));
+  show(invalidStep<0?steps.length-1:invalidStep);
+  const message=document.createElement('p');
+  message.className='notice';
+  message.setAttribute('role','status');
+  message.textContent=strings.routeDraftRestored;
+  form.prepend(message);
+ }
+ function restoreRecovery() {
+  if(!interacted && recoveryOwner && !query.has('quick')) restoreDraft(takeInquiryDraft(draftPath,recoveryOwner,true));
+ }
  const login=document.createElement('a');
  login.hidden=true;
  login.textContent=strings.inquirySignIn;
@@ -74,8 +106,12 @@ function initialize(form:HTMLFormElement) {
    const {data:{session},error:sessionError}=await client.auth.getSession();
    if(sessionError) expectedAccount=true;
    const user=session?.user;
-   if(!user?.email_confirmed_at) return;
+   if(!user?.email_confirmed_at) {
+    if(!sessionError && !session && !accountEntry) {recoveryOwner='guest';restoreRecovery();}
+    return;
+   }
    accountOwner=user.id;
+   recoveryOwner=user.id;
    expectedAccount=true;
    if(revisionMode) {
     if(!recordUuid(revision)) return;
@@ -107,16 +143,10 @@ function initialize(form:HTMLFormElement) {
    }
    if(accountEntry) {
     const draft=takeInquiryDraft(draftPath,user.id);
-    if(draft) {
-     restoreInquiryFields(form,draft.fields);
-     contactFields.forEach(field=>touched.add(field));
-     fingerprint=draft.fingerprint;
-     meta=draft.meta;
-     refresh();
-     const invalidStep=steps.findIndex((_,index)=>Boolean(valid(index,false)));
-     show(invalidStep<0?steps.length-1:invalidStep);
-    }
+    if(draft) restoreDraft(draft);
    }
+   if(revisionReady) restoreRecovery();
+   if(interacted) contactFields.forEach(field=>touched.add(field));
    const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone,account_type').eq('id',user.id).maybeSingle();
    const phone=profile?.contact_phone || user.phone;
    const values:Record<string,string|undefined>={name:profile?.display_name,email:user.email,phone:phone && phoneValid(phone)?phone:undefined,company:profile?.business_name,
@@ -260,6 +290,7 @@ function initialize(form:HTMLFormElement) {
  }
 
  function refresh() {
+  routeEditor?.update();
   if(revisionMode && next) next.disabled=!revisionReady;
   send.disabled=!revisionReady || !endpoint || working || finished || Boolean(siteKey && !token);
   const current = values();
@@ -300,7 +331,8 @@ function initialize(form:HTMLFormElement) {
   let first:Control|undefined;
   for (const input of entries) {
    let message='';
-   if (input.name===dateField && dateIssue) message=strings[dateIssue];
+   if (input.name==='routeConfirmed' && !input.disabled && !(input as HTMLInputElement).checked) message=strings.routeReviewRequired;
+   else if (input.name===dateField && dateIssue) message=strings[dateIssue];
    else if (input.validity.valueMissing || (input.required && input.type!=='checkbox' && !input.value.trim())) message=strings.required;
    else if (input.name==='description' && !concreteCargo(input.value)) message=strings.cargoSpecific;
    else if (input.validity.typeMismatch && input.type==='email') message=strings.email;
@@ -330,7 +362,8 @@ function initialize(form:HTMLFormElement) {
   const current=values();
   const route=document.createElement('p');
   route.className='notice';
-  route.textContent=[current.pickupCity,current.deliveryCity].join(' → ');
+  const stop=(prefix:string)=>[current[prefix+'City'],current[prefix+'Postal'],current[prefix+'Country']].filter(Boolean).join(' · ');
+  route.textContent=[stop('pickup'),stop('delivery')].join(' → ');
   container.replaceChildren(route);
   if(form.dataset.requestPage && form.dataset.claimResend) {
    const nextSteps=document.createElement('p');
@@ -427,6 +460,7 @@ function initialize(form:HTMLFormElement) {
  }
 
  refresh();
+ if(!authConfiguration) restoreRecovery();
  if(routeSummary) {
   get(routeSummary,'[data-edit-route]').addEventListener('click',()=>show(1));
   form.addEventListener('input',updateRouteSummary);
@@ -439,6 +473,7 @@ function initialize(form:HTMLFormElement) {
  form.addEventListener('change',refresh);
  form.addEventListener('input',event=>{
   const field=event.target as Control;
+  routeEditor?.update();
   updateTotals();
   if (field.hasAttribute('aria-invalid')) setError(field,'');
  });
@@ -474,13 +509,15 @@ function initialize(form:HTMLFormElement) {
    return;
   }
   const grouped=sections();
-  const serialized=JSON.stringify(grouped);
+  const routeReview=routeEditor?.confirmation();
+  const serialized=JSON.stringify([grouped,routeReview]);
   if (serialized!==fingerprint) {
    fingerprint=serialized;
    meta={kind,reference:reference(),submittedAt:new Date().toISOString(),language:document.documentElement.lang};
   }
-  const data=payload(meta,grouped,current);
+  const data={...payload(meta,grouped,current),...(routeReview ? {routeReview} : {})};
   const outbound=siteKey ? {...data,turnstileToken:token,...(revisionMode?{revision,revisionVersion}:{})} : {...data,_subject:'DZ Transport | '+data.reference,inquiryDetails:emailDetails(data)};
+  saveRecovery();
   working=true;
   send.disabled=true;
   if (previous) previous.disabled=true;
@@ -532,6 +569,7 @@ function initialize(form:HTMLFormElement) {
    });
    if (!accepted) throw new Error('Rejected');
    finished=true;
+   if(kind==='inquiry') clearInquiryRecovery();
    if(revisionMode && revisionReference && form.dataset.requestPage) {
     location.assign(requestPageHref(form.dataset.requestPage,revisionReference)+'#inquiry-revision');
     return;
@@ -589,7 +627,8 @@ function initialize(form:HTMLFormElement) {
     if(rejectedControl) {
      const index=steps.findIndex(step=>step.contains(rejectedControl!));
      if(index>=0) show(index);
-     setError(rejectedControl,rejectedControl.name==='description'?strings.cargoSpecific:strings.invalid);
+     setError(rejectedControl,rejectedControl.name==='description'?strings.cargoSpecific:
+      rejectedControl.name==='routeConfirmed'?strings.routeReviewRequired:strings.invalid);
      rejectedControl.focus();
     } else {
      error.tabIndex=-1;

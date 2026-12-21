@@ -2526,6 +2526,10 @@ test('workspace screenshot · Manager resolves a postal mismatch before publicat
  const publish=drawer.getByRole('button',{name:labels.approvePublish});
  const check=drawer.getByRole('checkbox',{name:labels.workspaceConfirmRoute});
  await expect(check).toBeVisible();
+ const checklist=drawer.locator('.manager-publication-checks');
+ await expect(checklist.getByRole('heading',{name:labels.managerPublicationChecklist})).toBeVisible();
+ await checklist.getByRole('button',{name:/Kostanjevica na Krki/}).click();
+ await expect(drawer.locator('[name=pickup_postal]')).toBeFocused();
  await drawer.locator('input[name=confirmCargo]').check();
  await publish.click();
  expect(calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'))).toHaveLength(0);

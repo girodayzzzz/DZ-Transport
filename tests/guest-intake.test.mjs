@@ -77,6 +77,14 @@ test('guest endpoint requires approved origin, Turnstile and a confirmed databas
  assert.equal((await onRequest({request:request(),env:{}})).status,404);
  assert.equal((await onRequest({request:request(),env:{...env,DZ_SITE_ORIGIN:''}})).status,404);
  assert.equal((await onRequest({request:request({Origin:'https://invalid.example'}),env})).status,403);
+ const unchecked=fixture();
+ Object.assign(unchecked.pickup,{pickupCity:'Golnik',pickupPostal:'8311'});
+ const rejectedRoute=await onRequest({request:new Request(origin+'/api/inquiry',{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},
+  body:JSON.stringify({...unchecked,turnstileToken:'test-turnstile-token'})
+ }),env});
+ assert.equal(rejectedRoute.status,400);
+ assert.equal((await rejectedRoute.json()).field,'routeConfirmed');
  let outcome='invalid';
  let databaseCalls=0;
  t.mock.method(globalThis,'fetch',async (url,options)=>{
@@ -325,4 +333,33 @@ test('structured intake attaches a confirmed account from authorization, never f
  assert.deepEqual(await response.json(),{ok:true,reference:'DZT-20261126-ABC123',
   requestReference:'12345678-1234-1234-1234-123456789abc',accountSubmission:true});
  assert.equal(saved,1);
+});
+
+test('intake requires confirmation for each changed route and records it privately',()=>{
+ for(const [pickup,delivery,kind] of [
+  [['Golnik','8311','SI'],['Golnik','4204','SI'],'postcode'],
+  [['Poljane nad Škofjo Loko','4223','HR'],['Poljane nad Škofjo Loko','4223','SI'],'country']
+ ]) {
+  const data=fixture();
+  const stop=([town,postal,country])=>({town,postal,country});
+  const set=(name,values)=>{
+   const {town,postal,country}=stop(values);
+   Object.assign(data[name],{[name+'City']:town,[name+'Postal']:postal,[name+'Country']:country});
+  };
+  set('pickup',pickup);
+  set('delivery',delivery);
+  assert.throws(()=>validateGuestInquiry(data,now),{field:'routeConfirmed'});
+  data.routeReview=JSON.stringify([stop(pickup),stop(delivery)]);
+  const result=validateGuestInquiry(data,now);
+  assert.equal(result.routeReview.confirmed,true);
+  assert.equal(result.routeReview.issues[0].kind,kind);
+  assert.deepEqual(result.pickup,data.pickup);
+  set('delivery',['Ljubljana','1000','DE']);
+  if(kind==='postcode') assert.throws(()=>validateGuestInquiry(data,now),{field:'routeConfirmed'});
+  set('pickup',['Golnik','4204','SI']);
+  set('delivery',['Golnik','4204','SI']);
+  assert.equal(validateGuestInquiry(data,now).routeReview,undefined);
+  set('delivery',['Unlisted settlement','9999','SI']);
+  assert.equal(validateGuestInquiry(data,now).routeReview,undefined);
+ }
 });

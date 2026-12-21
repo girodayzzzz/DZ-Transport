@@ -311,3 +311,11 @@ legend{padding-inline:.3rem;font-weight:760}
 .coverage-art {margin:0;min-width:0}
 .coverage-art img {display:block;border-radius:.85rem;border:1px solid #d5e0ed}
 .coverage-art figcaption {margin-top:.55rem;color:#dce7f3;font-size:.86rem}
+
+.inquiry-journey .route-confirmation {margin-block:.75rem}
+.inquiry-journey .route-confirmation label {display:flex;align-items:flex-start;gap:.55rem}
+.inquiry-journey .route-confirmation input {width:auto;margin-top:.25em}
+.inquiry-journey .route-confirmation .field-error {color:#942918}
+.inquiry-journey .route-field-review {margin-block:.35rem 0}
+.inquiry-journey .route-field-review p {margin:0}
+.inquiry-journey .route-field-review .text-button {padding-inline:0;text-align:start}
