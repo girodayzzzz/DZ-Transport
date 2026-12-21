@@ -1999,7 +1999,10 @@ test('workspace account menu switches between approved roles with the keyboard',
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
- await expect(page.locator('#managerWork')).toBeVisible();
+ const managerNav=page.getByRole('navigation',{name:dictionary.dashboardNavigation});
+ await expect(managerNav.getByRole('link',{name:dictionary.overview,exact:true})).toHaveAttribute('aria-current','location');
+ await expect(page.locator('#overview')).toBeVisible();
+ await expect(page.locator('#managerWork')).toBeHidden();
  const account=page.locator('header .header-account');
  const summary=account.locator('summary');
  await summary.focus();
