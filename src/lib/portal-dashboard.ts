@@ -1727,7 +1727,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    workForm.requestSubmit();
   });
   workForm.querySelector('button')?.after(reset);
-  workForm.before(reviewFilter);
+  const queueControls=el('div');
+  queueControls.className='manager-queue-controls';
+  const filterToggle=el('button',labels.managerQueueFilters);
+  filterToggle.type='button';
+  filterToggle.className='button secondary manager-queue-filter-toggle';
+  filterToggle.setAttribute('aria-expanded','false');
+  workForm.id='manager-queue-filters';
+  filterToggle.setAttribute('aria-controls',workForm.id);
+  workForm.dataset.managerFiltersCollapsed='';
+  filterToggle.addEventListener('click',()=>{
+   const collapsed=workForm.toggleAttribute('data-manager-filters-collapsed');
+   filterToggle.setAttribute('aria-expanded',String(!collapsed));
+  });
+  queueControls.append(reviewFilter,filterToggle);
+  workForm.before(queueControls);
   workForm.after(queueStatus,workResults);
   const pageSize=20;
   const records=el('div');
@@ -1791,11 +1805,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    mountManagerResponse(report,operationUI,openManagedInquiry)
   ]);
   if(!queue.hidden) link(overviewActions,'#managerWork','managerOpenQueue').className='button primary';
-  if(overviewActions.childElementCount) overview.querySelector('h2')?.after(overviewActions);
   if(!attention.childElementCount) attention.remove();
-  const shortcuts=el('div');
-  shortcuts.className='manager-workspace-shortcuts';
-  if(taskList.childElementCount) link(shortcuts,'#managerTasks','managerTasks').className='button secondary';
+  if(taskList.childElementCount) link(overviewActions,'#managerTasks','managerTasks').className='button secondary';
   else taskPanel.remove();
   if(!metrics.error && metrics.data) {
    const panel=section('journeyMetrics');
@@ -1824,8 +1835,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    render(metrics.data as Row);
   }
   if(report.hidden) report.remove();
-  if(!report.hidden || body.querySelector('#journeyMetrics')) link(shortcuts,'#view-managerReports','managerReports').className='button secondary';
-  if(shortcuts.childElementCount) overview.querySelector('h2')?.after(shortcuts);
+  if(!report.hidden || body.querySelector('#journeyMetrics')) link(overviewActions,'#view-managerReports','managerReports').className='button secondary';
+  if(overviewActions.childElementCount) overview.querySelector('h2')?.after(overviewActions);
   async function loadWork(kind:string,reference:string,sort:string,initial?:typeof workResponse) {
    const version=++queueVersion;
    queueStatus.textContent=labels.working;
@@ -3037,8 +3048,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const tasks=el('ul');
   attention.append(tasks);
   const primary=page==='customer' && overview?.querySelector(':scope > .button.primary');
- if(primary) primary.after(attention);
- else overview?.insertBefore(attention,overview.children[1] ?? null);
+  if(primary) primary.after(attention);
+  else if(page==='manager') overview?.append(attention);
+  else overview?.insertBefore(attention,overview.children[1] ?? null);
   const panel=section('notifications');
   panel.hidden=conversationOnly;
   const separate=noticeHub && !conversationOnly;

@@ -62,7 +62,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
  }
  const sections=Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
  const available=Object.entries(groups).filter(([,ids])=>sections.some(section=>ids.includes(section.id)));
- const primary=page==='manager' ? ['overview','managerWork','workTransports','bookingCases','workPartners','userDirectory','managerTasks','managerReports','workFinances','operator']
+ const primary=page==='manager' ? ['overview','managerWork','workTransports','bookingCases','workPartners','userDirectory']
   : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages','workPartners','workFinances']
   : ['overview','myContactProfile','myInquiries','workOffers','workTransports','workMessages'];
  const titles:Record<string,string>=page==='manager'
@@ -75,7 +75,8 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
  const {disclosure,links:secondary}=workspaceDisclosure(labels.dashboardMore);
  const links=new Map<string,HTMLAnchorElement>();
  const external={findTransport:finder,operator,myContactProfile:profile};
- for(const key of new Set([...primary,...available.map(([key])=>key),'workAll'])) {
+ const managerLinks=page==='manager' && operator ? ['operator'] : [];
+ for(const key of new Set([...primary,...available.map(([key])=>key),...managerLinks,'workAll'])) {
   const url=external[key as keyof typeof external];
   if(!url && key!=='workAll' && !available.some(([group])=>group===key)) continue;
   const anchor=document.createElement('a');

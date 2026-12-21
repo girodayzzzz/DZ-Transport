@@ -794,7 +794,7 @@
  color:#722f00;
 }
 .manager-queue-cards .manager-queue-warning + .manager-queue-warning {margin-top:.3rem}
-#managerWork > button[aria-pressed="true"] {background:var(--workspace-ink);color:#fff}
+#managerWork .manager-queue-controls > button[aria-pressed="true"] {background:var(--workspace-ink);color:#fff}
 
 /* Manager operations workspace */
 .manager-workspace {
@@ -874,4 +874,11 @@
   border-block: 0;
   padding: .15rem 0;
  }
+}
+
+.manager-queue-controls {display:flex;flex-wrap:wrap;gap:.45rem}
+.manager-workspace .manager-queue-filter-toggle {display:none}
+@media (max-width: 600px) {
+ .manager-workspace .manager-queue-filter-toggle {display:inline-flex}
+ .portal.manager-workspace #managerWork > .manager-queue-filters[data-manager-filters-collapsed] {display:none}
 }

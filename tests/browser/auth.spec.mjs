@@ -2221,7 +2221,12 @@ test('Manager opens the dedicated queue, searches by reference and resets the fi
  await expect(queue).toBeHidden();
  await page.locator('#overview').getByRole('link',{name:dictionary.managerOpenQueue}).click();
  await expect(page.locator('.dashboard-sections').getByRole('link',{name:dictionary.workQueue})).toHaveAttribute('aria-current','location');
+ await page.setViewportSize({width:390,height:850});
  const filters=queue.locator('form.manager-queue-filters');
+ const filterToggle=queue.getByRole('button',{name:dictionary.managerQueueFilters});
+ await expect(filters).toBeHidden();
+ await filterToggle.press('Enter');
+ await expect(filterToggle).toHaveAttribute('aria-expanded','true');
  await filters.getByLabel(dictionary.reference,{exact:true}).fill('not-found');
  await filters.getByLabel(dictionary.managerQueueSort).selectOption('recent');
  await filters.getByRole('button',{name:dictionary.search,exact:true}).click();

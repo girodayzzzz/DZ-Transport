@@ -5,6 +5,7 @@ import type {Field} from './portal';
 export const managerOperationsCopy={
  managerQueueIntro:['Preglej odprte primere in odpri naslednje opravilo.','Review open cases and take the next action.','Prüfen Sie offene Fälle und öffnen Sie die nächste Aufgabe.'],
  managerOpenQueue:['Odpri čakalno vrsto','Open work queue','Warteschlange öffnen'],
+ managerQueueFilters:['Filtri čakalne vrste','Queue filters','Filter für die Warteschlange'],
  managerQueueSort:['Razvrsti','Sort by','Sortieren nach'],
  managerQueueOldest:['Najstarejša oddaja','Oldest submission','Älteste Einreichung'],
  managerQueueRecent:['Zadnja sprememba','Most recently updated','Zuletzt geändert'],
