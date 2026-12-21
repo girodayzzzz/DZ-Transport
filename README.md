@@ -75,3 +75,7 @@ The static Astro preview retains the public site and disables live submissions a
 - [Manager guide](ADMIN-GUIDE.md), [free-tier limits](FREE-TIER-LIMITS.md) and [backup and restore](BACKUP-AND-RESTORE.md)
 
 See the [V4 repository audit and delivery status](docs/V4-AUDIT.md) and [Google OAuth setup](GOOGLE-OAUTH-SETUP.md) for the staged customer onboarding rollout.
+
+The Manager route review uses a bundled projection of [GeoNames postal codes for Slovenia](https://download.geonames.org/export/zip/SI.zip),
+distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2026-12-21 snapshot contains postal codes and postal locality names only.
+Review flags are advisory because settlements and postal locality names can differ.
