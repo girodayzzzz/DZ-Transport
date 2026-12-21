@@ -1699,7 +1699,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const workRpc=marketplaceApproval?'portal_admin_marketplace_work':'portal_admin_work';
   const refreshQueue=()=>loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort);
   const workForm=form(queue,[field('reference','reference',{optional:true,max:60,value:managerQueue.reference}),
-   field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers']:[]),
+   field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers','expiredPickup']:[]),
     'routeReview','applications','allocation',...(paymentsEnabled?['paymentIssues']:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])}),
    field('sort','managerQueueSort',{value:managerQueue.sort,options:options(['managerQueueOldest','managerQueueRecent'])
     .map(([value,label])=>[value==='managerQueueRecent'?'recent':'oldest',label])})],
@@ -1849,8 +1849,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     queueStatus.textContent=labels.error;return;
    }
    const data=Array.isArray(response.data) ? response.data as Row[] : [];
-   const publications=data.filter(row=>row.kind==='publishedWithoutOffers').map(row=>row.id);
-   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','allocation'].includes(String(row.kind)));
+   const publications=data.filter(row=>['publishedWithoutOffers','expiredPickup'].includes(String(row.kind))).map(row=>row.id);
+   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','expiredPickup','allocation'].includes(String(row.kind)));
    const [publicationTimes,routes]=await Promise.all([
     publications.length ? client.rpc('manager_publication_times',{p_inquiries:publications}) : null,
     relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)))
@@ -1940,13 +1940,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       (sort==='recent'?recent(b)-recent(a):time(a)-time(b)) || String(a.id).localeCompare(String(b.id));
     })
    .map(row=>{
-     const publicationQueue=['awaitingPublication','publishedWithoutOffers'].includes(String(row.kind));
+     const publicationQueue=['awaitingPublication','publishedWithoutOffers','expiredPickup'].includes(String(row.kind));
      const shortWait=Date.now()-Date.parse(String(row.submitted_at))<3600000;
      const wait=publicationQueue && shortWait ? labels.marketplaceUnderHour
       : elapsedLabel(row.submitted_at,document.documentElement.lang,true) || '—';
-     const publishedWait=row.kind==='publishedWithoutOffers'
+     const publishedWait=['publishedWithoutOffers','expiredPickup'].includes(String(row.kind))
       ? elapsedLabel(published.get(row.id),document.documentElement.lang,true) || labels.journeyNoData : null;
-     const responsible=flagged(row.id) ? labels.manager : publicationQueue ? labels[row.kind==='awaitingPublication'?'manager':'carrier'] : null;
+     const responsible=flagged(row.id) || row.kind==='expiredPickup' ? labels.manager : publicationQueue ? labels[row.kind==='publishedWithoutOffers'?'carrier':'manager'] : null;
      return {...row,wait,publishedWait,responsible};
     }),
     row=>{
@@ -1958,7 +1958,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       return origin.town+' · '+origin.country+' → '+destination.country;
      return origin.town+' → '+destination.town;
     },[['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['updated_at','workUpdated']],(parent,row)=>{
-    const key=flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
+    const key=row.kind==='expiredPickup'?'workspaceReviewDate':flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
     const open=el('button',labels[key]);
     open.type='button';
     open.dataset.reviewInquiry='';
@@ -2006,7 +2006,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      extra.className='manager-queue-extra';
      extra.hidden=true;
      extra.dataset.inquiry=String(row.id);
-     extra.dataset.offerQueue=String(row.kind==='publishedWithoutOffers');
+     extra.dataset.offerQueue=String(['publishedWithoutOffers','expiredPickup'].includes(String(row.kind)));
      parent.append(extra);
      previews.observe(parent);
     }
@@ -2024,7 +2024,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         await refresh();
        }
       } else {
-       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':undefined);
+       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,row.kind==='expiredPickup'?'publication':flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':undefined);
       }
      } catch {show(labels.error);}
      finally {open.disabled=false;}
@@ -2431,7 +2431,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       const p_details:Record<string,string|string[]>=Object.fromEntries(publicFields.map(([key])=>[key,read(data,key)]));
       if(String(p_details.summary).length>1500) throw Error(labels.shipmentSummaryLimit);
       if(approval && !concreteCargo(p_details.summary)) throw Error(labels.publicationMissing+' '+labels.loadCargoDetails);
-      if(approval && publicationDates(String(p_details.pickup_date),String(p_details.delivery_date))) return;
+      if(publicationDates(String(p_details.pickup_date),String(p_details.delivery_date))) return;
       const images=data.getAll('photos').filter((file):file is File=>file instanceof File && file.size>0);
       if(images.length>3) throw Error(labels.error);
       if(images.length || data.has('clearPhotos')) p_details.photos=await Promise.all(images.map(requestPhoto));
@@ -2535,14 +2535,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       }
       preview.append(previewImages);
       checklist.replaceChildren();
-      if(approval && !publishedId) {
-       const missing=[['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
-        .filter(([key])=>!input(key).value.trim()).map(([key,label])=>({field:key,message:labels[label]}));
-       if(input('summary').value.trim() && !concreteCargo(input('summary').value)) missing.push({field:'summary',message:labels.loadCargoDetails});
-       const dateIssue=publicationDates(input('pickup_date').value,input('delivery_date').value);
-       for(const key of ['pickup_date','delivery_date']) {
-        (input(key) as HTMLInputElement).setCustomValidity(dateIssue?.field===key?dateIssue.message:'');
-       }
+      const dateIssue=publicationDates(input('pickup_date').value,input('delivery_date').value);
+      for(const key of ['pickup_date','delivery_date']) {
+       (input(key) as HTMLInputElement).setCustomValidity(dateIssue?.field===key?dateIssue.message:'');
+      }
+      if(approval && !publishedId || dateIssue) {
+       const missing=approval && !publishedId ? [['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
+        .filter(([key])=>!input(key).value.trim()).map(([key,label])=>({field:key,message:labels[label]})) : [];
+       if(approval && input('summary').value.trim() && !concreteCargo(input('summary').value)) missing.push({field:'summary',message:labels.loadCargoDetails});
        if(dateIssue) missing.push(dateIssue);
        const reviews=publicationRouteIssues(new FormData(publishing)).map(issue=>({
         field:issue.kind==='country'?'destination':issue.side==='origin'?'pickup_postal':'delivery_postal',message:issueText(issue)

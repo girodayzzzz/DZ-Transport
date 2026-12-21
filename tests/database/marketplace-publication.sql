@@ -240,6 +240,29 @@ begin
  exception when raise_exception then null;
  end;
 end $$;
+do $$ begin
+ if exists(select from public.portal_admin_marketplace_work('expiredPickup')) then
+  raise exception 'Carrier received the Manager expired pickup queue';
+ end if;
+end $$;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000002","aal":"aal1"}';
+do $$ begin
+ if exists(select from public.portal_admin_marketplace_work('expiredPickup')) then
+  raise exception 'Expired pickup queue bypassed MFA';
+ end if;
+end $$;
+set local request.jwt.claims='{"sub":"26000000-0000-0000-0000-000000000002","aal":"aal2"}';
+do $$ begin
+ if not exists(select from public.portal_admin_marketplace_work('expiredPickup')
+  where id='26100000-0000-0000-0000-000000000002')
+ or exists(select from public.portal_admin_marketplace_work('publishedWithoutOffers')
+  where id='26100000-0000-0000-0000-000000000002') then
+  raise exception 'Expired pickup is missing from the Manager review queue';
+ end if;
+ if public.manager_route_nudge('26100000-0000-0000-0000-000000000002',true)<>0 then
+  raise exception 'Expired pickup sent a carrier notification';
+ end if;
+end $$;
 -- One request can receive bids from more carriers than fit on one result page.
 reset role;
 insert into auth.users(id,email,email_confirmed_at,phone)

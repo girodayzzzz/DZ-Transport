@@ -4,6 +4,7 @@ import type {Field} from './portal';
 
 export const managerOperationsCopy={
  managerRouteCustomerChecked:['Naročnik je ob oddaji potrdil pregled vnesene relacije.','The customer confirmed the submitted route details.','Der Auftraggeber hat die eingegebenen Streckendaten bestätigt.'],
+ expiredPickup:['Pretečen prevzem','Expired pickup','Abholtermin abgelaufen'],
  managerPickupSoon:['Prevzem v naslednjih dveh koledarskih dneh','Pickup within the next two calendar days','Abholung innerhalb der nächsten zwei Kalendertage'],
  managerPickupToday:['Prevzem danes','Pickup today','Abholung heute'],
  managerPickupIn:['Do prevzema: {days}','Pickup in {days}','Abholung in {days}'],
