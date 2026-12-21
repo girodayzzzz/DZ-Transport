@@ -66,7 +66,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   : page==='carrier' ? ['overview','findTransport','workOffers','workTransports','workMessages','workPartners','workFinances']
   : ['overview','myContactProfile','myInquiries','workOffers','workTransports','workMessages'];
  const titles:Record<string,string>=page==='manager'
-  ? {managerWork:'workQueue',workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
+  ? {managerWork:'workQueue',workMessages:'notificationBell',workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
   : page==='carrier' ? {managerWork:'workQueue',workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox',workOffers:'myCarrierOffers',workPartners:'companyProfile',workFinances:'carrierFinance'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
  const nav=document.createElement('nav');
  nav.className='dashboard-sections workspace-navigation';

@@ -882,3 +882,5 @@
  .manager-workspace .manager-queue-filter-toggle {display:inline-flex}
  .portal.manager-workspace #managerWork > .manager-queue-filters[data-manager-filters-collapsed] {display:none}
 }
+
+.manager-notification-feedback:empty {margin:0}

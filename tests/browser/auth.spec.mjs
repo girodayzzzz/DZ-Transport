@@ -141,6 +141,21 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    contentType:'text/html',
    body:'<a href="'+origin+links.callback+'?code=synthetic-oauth-code">Approve fixture consent</a>'
   });
+  if(noticeState.managerItems && url.pathname==='/rest/v1/notifications') {
+   const items=noticeState.managerItems.filter(item=>!item.read_at &&
+    (url.searchParams.get('event')!=='neq.transport_message' || item.event!=='transport_message'));
+   const batch=items.slice(0,Number(url.searchParams.get('limit') ?? 100));
+   const range=batch.length ? '0-'+(batch.length-1) : '*';
+   return route.fulfill({headers:{...headers,'access-control-expose-headers':'content-range','content-range':range+'/'+items.length},json:batch});
+  }
+  if(noticeState.managerItems && url.pathname.endsWith('/rpc/mark_portal_notifications_read')) {
+   if(noticeState.failOnce) {
+    noticeState.failOnce=false;
+    return respond({code:'503',message:'Temporary failure'},503);
+   }
+   for(const item of noticeState.managerItems) if(item.event!=='transport_message') item.read_at=new Date().toISOString();
+   return route.fulfill({status:204,headers});
+  }
   if(carrierApplication && url.pathname==='/rest/v1/partner_applications') {
    const application={id:'pending-application',state:carrierApplication};
    return respond(url.searchParams.get('select')==='state' && request.headers()['accept']?.includes('application/json') ? [application] : application);
@@ -2196,6 +2211,38 @@ test('carrier queries earlier transactions with date and state filters and retai
  await expect(table.locator('tbody tr')).toHaveCount(20);
 });
 
+
+test('Manager can mark all notifications as read, including beyond the visible page',async({page})=>{
+ const managerItems=Array.from({length:101},(_,index)=>({
+  id:'notice-'+index,event:'status_changed',created_at:'2026-12-20T10:00:00Z',read_at:null
+ }));
+ const chat={...managerItems[0],id:chatId,event:'transport_message'};
+ const {open,dictionary,calls}=await setup(page,{v7:true,manager:true,workspaceFixture:true,
+  noticeState:{managerItems:[...managerItems,chat],failOnce:true}});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'notifications');
+ const panel=page.locator('#notifications');
+ const all=panel.getByRole('button',{name:dictionary.notificationMarkAll});
+ await expect(panel.locator('.workspace-notifications > li')).toHaveCount(100);
+ const notificationNav=page.locator('.dashboard-sections').getByRole('link',{name:new RegExp(dictionary.notificationBell)});
+ await expect(notificationNav).toHaveAttribute('data-unread','101');
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/mark_portal_notifications_read')).length).toBe(0);
+ await all.click();
+ await expect(panel.getByRole('status')).toHaveText(dictionary.notificationMarkFailed);
+ await expect(all).toBeEnabled();
+ await all.click();
+ await expect(panel.getByText(dictionary.notificationNoUnread)).toBeVisible();
+ await expect(all).toBeHidden();
+ await expect(notificationNav).toHaveAttribute('data-unread','');
+ await expect(page.locator('#overview').getByRole('link',{name:dictionary.workUnread})).toHaveCount(0);
+ expect(managerItems.every(item=>item.read_at)).toBe(true);
+ expect(chat.read_at).toBeNull();
+ await page.reload();
+ await expect(panel.getByText(dictionary.notificationNoUnread)).toBeVisible();
+});
 
 test('signed-out Manager shows a localized entry without querying private data and preserves a record link',async({page})=>{
  const {open,dictionary,calls}=await setup(page,{lang:'de',v7:true,manager:true,workspaceFixture:true});

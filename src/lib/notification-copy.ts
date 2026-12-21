@@ -1,6 +1,8 @@
 export const notificationCopy={
  notificationBell:['Obvestila','Notifications','Benachrichtigungen'],
  notificationHistory:['Vsa obvestila','All notifications','Alle Benachrichtigungen'],
+ notificationNoUnread:['Ni neprebranih obvestil.','No unread notifications.','Keine ungelesenen Benachrichtigungen.'],
+ notificationMarkFailed:['Obvestil ni bilo mogoče označiti. Poskusi znova.','Could not mark notifications as read. Try again.','Die Benachrichtigungen konnten nicht als gelesen markiert werden. Versuchen Sie es erneut.'],
  notificationMarkAll:['Označi vsa kot prebrana','Mark all as read','Alle als gelesen markieren'],
  notificationOlder:['Starejša obvestila','Older notifications','Ältere Benachrichtigungen'],
  notificationRead:['Prebrano','Read','Gelesen'],

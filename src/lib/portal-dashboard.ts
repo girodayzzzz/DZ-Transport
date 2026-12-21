@@ -3011,7 +3011,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const request=(columns:string)=>{
    const pending=client.from('notifications').select(columns,{count:'exact'})
     .eq('recipient_id',userId).is('read_at',null).order('created_at',{ascending:false}).limit(100);
-   return noticeHub ? pending.eq('event','transport_message') : pending;
+   return noticeHub ? pending.eq('event','transport_message') : page==='manager' ? pending.neq('event','transport_message') : pending;
   };
   let result=await request(noticeColumns);
   if(result.error?.code==='42703') result=await request(noticeBase);
@@ -3059,6 +3059,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    load:loadUrl,history:'#notifications'
   }) : undefined;
   if(!separate) panel.append(el('p',labels.workAlertNote));
+  const markAll=page==='manager' && !separate ? el('button',labels.notificationMarkAll) : undefined;
+  const markAllFeedback=markAll ? el('p') : undefined;
+  if(markAll && markAllFeedback) {
+   markAll.type='button';
+   markAll.className='button secondary';
+   markAll.hidden=true;
+   markAllFeedback.className='manager-notification-feedback';
+   markAllFeedback.setAttribute('role','status');
+   panel.append(markAll,markAllFeedback);
+   markAll.addEventListener('click',async()=>{
+    if(markAll.disabled) return;
+    markAll.disabled=true;
+    markAllFeedback.textContent='';
+    try {
+     await rpc('mark_portal_notifications_read',{});
+     channel?.postMessage('read');
+     await refreshNotices();
+    } catch {markAllFeedback.textContent=labels.notificationMarkFailed;}
+    finally {markAll.disabled=false;}
+   });
+  }
   const list=el('ul');
   list.className='workspace-notifications';
   if(!separate) panel.append(list);
@@ -3073,9 +3094,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   reloadNotifications=refreshNotices;
 
   function render({data,count}:Awaited<ReturnType<typeof queryNotifications>>) {
+   if(markAll) markAll.hidden=count===0;
    chat?.renderUnread(data);
-   const chatUnread=noticeHub ? count : data.filter(row=>row.event==='transport_message').length;
-   body.dataset.portalUnread=chatUnread ? String(chatUnread) : '';
+   const unread=noticeHub || page==='manager' ? count : data.filter(row=>row.event==='transport_message').length;
+   body.dataset.portalUnread=unread ? String(unread) : '';
    body.dispatchEvent(new Event('portal-unread'));
    const state=JSON.stringify([data,count]);
    if(signature===state) return;
@@ -3134,7 +3156,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     notice.append(mark);
     list.append(notice);
    }
-   if(!data.length) list.append(el('li',labels.empty));
+   if(!data.length) list.append(el('li',labels[markAll?'notificationNoUnread':'empty']));
   }
   async function poll() {
    if(busy || document.hidden || !panel.isConnected) return;
