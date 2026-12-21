@@ -789,3 +789,9 @@
  background: #f9fbfe;
  border-color: #bacce1;
 }
+.manager-queue-flags > .manager-route-review-tag {
+ background:#fff0d3;
+ color:#722f00;
+}
+.manager-queue-cards .manager-queue-warning + .manager-queue-warning {margin-top:.3rem}
+#managerWork > button[aria-pressed="true"] {background:var(--workspace-ink);color:#fff}

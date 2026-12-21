@@ -260,8 +260,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     public_load_questions:[{question:'Synthetic public question',answer:'Synthetic public answer'}],
     list_load_questions:[],load_publication:published?loadId:null,
     manager_guest_details:publication?{details:{
-     pickup:{pickupCity:'Murska Sobota',pickupPostal:'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
-     delivery:{deliveryCity:publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
+     pickup:{pickupCity:publication==='postcode-mismatch'?'Golnik':'Murska Sobota',pickupPostal:publication==='postcode-mismatch'?'8311':'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
+     delivery:{deliveryCity:publication==='postcode-mismatch'?'Golnik':publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='postcode-mismatch'?'4204':publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
      cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publication==='country-mismatch'?'2020-12-16':'2032-01-08'}
     }}:null,
@@ -282,8 +282,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:new Date().toISOString(),submitted_at:new Date(Date.now()-2.5*86400000).toISOString(),status:'under_review'}]:[],
     portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
     partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
-    transport_inquiries:[{id:loadId,reference:loadReference,origin:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · HR':'SI',
-     destination:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · SI':'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
+    transport_inquiries:[{id:loadId,reference:loadReference,origin:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · HR':publication==='postcode-mismatch'?'Golnik · 8311 · SI':'SI',
+     destination:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · SI':publication==='postcode-mismatch'?'Golnik · 4204 · SI':'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
      ...(publication?{description:'car',customer_id:null}:{})}],
     transport_orders:publication?[]:[{id:orderId,inquiry_id:loadId}],
     transport_assignments:[{order_id:orderId,instructions:'Fixture instructions'}],
@@ -2399,8 +2399,45 @@ test('workspace screenshot · Manager queue separates stops, opens the full refe
  await expect(reference.locator('code')).toHaveText(loadId);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  await card.screenshot({path:info.outputPath('portal-manager-published-queue.png'),animations:'disabled'});
- await card.getByRole('button',{name:labels.journeyNudge}).click();
- await expect.poll(()=>calls.find(call=>call.path.endsWith('/manager_route_nudge'))?.data).toEqual({p_inquiry:loadId,p_send:false});
- await card.getByRole('button',{name:labels.workReviewInquiry}).click();
+ const reviewFilter=page.locator('#managerWork').getByRole('button',{name:labels.workspaceNeedsRouteReview,exact:true});
+ await reviewFilter.click();
+ await expect(reviewFilter).toHaveAttribute('aria-pressed','true');
+ await expect(card).toHaveCount(1);
+ await expect(card.getByRole('button',{name:labels.journeyNudge})).toHaveCount(0);
+ expect(calls.some(call=>call.path.endsWith('/manager_route_nudge'))).toBe(false);
+ const review=card.getByRole('button',{name:labels.workspaceReviewRoute});
+ await review.click();
  await expect(page.getByRole('dialog')).toBeVisible();
+ await expect(page.getByRole('dialog')).toContainText(labels.workspaceQueueLocationCheck);
+ await page.keyboard.press('Escape');
+ await expect(review).toBeFocused();
+ await expect(reviewFilter).toHaveAttribute('aria-pressed','true');
+});
+
+
+test('workspace screenshot · Manager resolves a postal mismatch before publication',async({page},info)=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,publication:'postcode-mismatch'});
+ await page.setViewportSize({width:390,height:840});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'managerWork');
+ const card=page.locator('#managerWork .manager-queue-cards > li');
+ await expect(card).toContainText('Kostanjevica na Krki');
+ await card.getByRole('button',{name:labels.workspaceReviewRoute}).click();
+ const drawer=page.getByRole('dialog');
+ await drawer.locator('[data-marketplace-publication] > summary').click();
+ const publish=drawer.getByRole('button',{name:labels.approvePublish});
+ const check=drawer.getByRole('checkbox',{name:labels.workspaceConfirmRoute});
+ await expect(check).toBeVisible();
+ await drawer.locator('input[name=confirmCargo]').check();
+ await publish.click();
+ expect(calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'))).toHaveLength(0);
+ await page.screenshot({path:info.outputPath('portal-manager-route-review.png')});
+ await drawer.locator('[name=pickup_postal]').fill('4204');
+ await expect(check).toBeHidden();
+ await publish.click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request')).length).toBe(1);
+ expect(calls.find(call=>call.path.endsWith('/approve_publish_marketplace_request')).data.p_details.pickup_postal).toBe('4204');
 });
