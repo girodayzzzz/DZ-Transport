@@ -266,6 +266,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
      published,
+     ...(published?{pickup_date:publication==='country-mismatch'?'2020-12-16':'2032-01-08'}:{}),
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
@@ -278,7 +279,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      pickup:{pickupCity:publication==='postcode-mismatch'?'Golnik':'Murska Sobota',pickupPostal:publication==='postcode-mismatch'?'8311':'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:publication==='postcode-mismatch'?'Golnik':publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='postcode-mismatch'?'4204':publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
-     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publication==='country-mismatch'?'2020-12-16':'2032-01-08'}
+     cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:'2032-01-08'}
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',

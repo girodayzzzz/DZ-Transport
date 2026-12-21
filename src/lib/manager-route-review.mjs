@@ -12,7 +12,7 @@ export function readManagerStop(value) {
 
 export function managerRouteIssues(origin,destination) {
  const issues=[];
- if(origin.postal && origin.postal===destination.postal && origin.country && destination.country
+ if(origin.town && destination.town && origin.postal && origin.postal===destination.postal && origin.country && destination.country
   && origin.country!==destination.country && normalizeTown(origin.town)===normalizeTown(destination.town)) {
   issues.push({kind:'country'});
  }

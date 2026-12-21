@@ -1878,11 +1878,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      previews.unobserve(entry.target);
      const target=entry.target.querySelector<HTMLElement>('[data-inquiry]');
      if(!target) continue;
-     void Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry})).then(({data,error})=>{
-      if(error || !data?.details || !target.isConnected) return;
-      const {cargo,schedule}=data.details;
-      const pickupDate=String(schedule?.pickupDate ?? '');
-      if(!pickupDate && schedule?.flexible===true) {
+     const publishedListing=async()=>{
+      if(target.dataset.offerQueue!=='true') return null;
+      const id=await rpc('load_publication',{p_inquiry:target.dataset.inquiry});
+      return typeof id==='string' ? await rpc('marketplace_load_detail',{p_load:id}) as Row|null : null;
+     };
+     void Promise.allSettled([
+      client.rpc('manager_guest_details',{p_inquiry:target.dataset.inquiry}),publishedListing()
+     ]).then(([submission,listing])=>{
+      if(!target.isConnected) return;
+      const {cargo,schedule}=submission.status==='fulfilled' ? submission.value.data?.details ?? {} : {};
+      const publication=listing.status==='fulfilled' ? listing.value : null;
+      const pickupDate=String(target.dataset.offerQueue==='true' ? publication?.pickup_date ?? '' : schedule?.pickupDate ?? '');
+      if(publication && !pickupDate && schedule?.flexible===true) {
        const reminder=target.closest('.transport-card')?.querySelector<HTMLFormElement>('[data-route-reminder]');
        if(reminder) reminder.hidden=false;
       }

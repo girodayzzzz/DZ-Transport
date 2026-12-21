@@ -45,6 +45,7 @@ function initialize(form:HTMLFormElement) {
  let expectedAccount=accountEntry;
  let recoveryOwner:string|undefined=authConfiguration || accountEntry ? undefined : 'guest';
  let interacted=false;
+ let restoredContacts=false;
  const routeEditor=kind==='inquiry' ? mountInquiryRoute(form,strings) : undefined;
  const saveRecovery=()=>{
   if(kind==='inquiry' && recoveryOwner && !finished && (interacted || fingerprint)) {
@@ -59,6 +60,7 @@ function initialize(form:HTMLFormElement) {
  function restoreDraft(draft:ReturnType<typeof takeInquiryDraft>) {
   if(!draft) return;
   restoreInquiryFields(form,draft.fields);
+  restoredContacts=true;
   interacted=true;
   fingerprint=draft.fingerprint;
   meta=draft.meta;
@@ -146,7 +148,7 @@ function initialize(form:HTMLFormElement) {
     if(draft) restoreDraft(draft);
    }
    if(revisionReady) restoreRecovery();
-   if(interacted) contactFields.forEach(field=>touched.add(field));
+   if(restoredContacts) contactFields.forEach(field=>touched.add(field));
    const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone,account_type').eq('id',user.id).maybeSingle();
    const phone=profile?.contact_phone || user.phone;
    const values:Record<string,string|undefined>={name:profile?.display_name,email:user.email,phone:phone && phoneValid(phone)?phone:undefined,company:profile?.business_name,
