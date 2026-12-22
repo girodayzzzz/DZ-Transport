@@ -1940,7 +1940,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   if(report.hidden) report.remove();
   if(!report.hidden || body.querySelector('#journeyMetrics')) link(overviewActions,'#view-managerReports','managerReports').className='button secondary';
-  if(overviewActions.childElementCount) overview.querySelector('h2')?.after(overviewActions);
+  if(!today.childElementCount) today.remove();
+  if(overviewActions.childElementCount) (today.isConnected?today:overview.querySelector('h2'))?.after(overviewActions);
   async function loadWork(kind:string,reference:string,sort:string,scope:string,pos:number,initial?:typeof workResponse) {
    if(pos<0) return;
    const version=++queueVersion;
