@@ -938,3 +938,60 @@
  background: #f2f6fa;
 }
 .offer-review-summary[hidden] {display: none}
+
+.manager-today {
+ margin-block: 1rem;
+ padding: clamp(1rem, 3vw, 1.65rem);
+ border: 1px solid #e8c994;
+ border-radius: .9rem;
+ background: #fff8eb;
+}
+.manager-today > h3 {margin-bottom: .35rem; font-size: clamp(1.25rem, 3vw, 1.6rem)}
+.manager-today-list {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));
+ gap: .75rem;
+ margin: 0;
+ padding: 0;
+ list-style: none;
+}
+.manager-today-list > li {
+ display: flex;
+ flex-direction: column;
+ align-items: flex-start;
+ gap: .45rem;
+ min-width: 0;
+ padding: .85rem;
+ overflow-wrap: anywhere;
+ border: 1px solid #e2d3bb;
+ border-radius: .65rem;
+ background: #fff;
+}
+.manager-today-list :is(h4,p) {margin: 0}
+.manager-today-list .button {margin-top: auto; min-height: 44px}
+.manager-case-overview {
+ padding: clamp(.85rem, 3vw, 1.3rem);
+ border: 1px solid #cedae8;
+ border-radius: .75rem;
+ background: #eff5fb;
+ overflow-wrap: anywhere;
+}
+.manager-case-overview dl {display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: .4rem .8rem}
+.manager-case-overview dd {margin: 0; font-weight: 650}
+.manager-case-payments,.manager-case-events {display: grid; gap: .5rem; padding: 0; list-style: none}
+.manager-case-payments li,.manager-case-events li {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ flex-wrap: wrap;
+ min-width: 0;
+ gap: .35rem .8rem;
+ padding: .55rem .65rem;
+ border: 1px solid var(--line);
+ border-radius: .5rem;
+ background: white;
+}
+.manager-case-events time {color: var(--quiet); font-size: .85rem}
+@media (max-width: 420px) {
+ .manager-today-list .button,.manager-case-payments .button {width: 100%; text-align: center}
+}

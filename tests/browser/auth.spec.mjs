@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,workflowLists=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -233,6 +233,33 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='operator_support_send') committedReply=data.p_body;
    if(key==='operator_commissions' || key==='operator_current_rule') return respond([]);
    return respond(null);
+  }
+  if(!managerOverview && url.pathname.endsWith('/rpc/manager_work_page')) return respond({code:'PGRST202'},404);
+  if(managerOverview) {
+   const key=url.pathname.split('/').at(-1);
+   const item={id:loadId,inquiry_id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',
+    status:'new_inquiry',updated_at:'2026-12-19T10:00:00Z',submitted_at:'2026-12-19T09:00:00Z'};
+   if(key==='manager_today_work') return respond({total:1,items:[managerOverview==='older-payment'
+    ? {...item,id:orderId,kind:'paymentIssues',status:'payment_failed'}
+    : {...item,kind:'dueTask',due_on:'2026-12-19',assignee:'Fixture manager'}]});
+   if(managerOverview==='older-payment' && key==='transport_payments') {
+    return respond(url.searchParams.get('id')?.includes(orderId)?[{
+     id:orderId,inquiry_id:loadId,state:'payment_failed',gross_minor:10000,currency:'EUR',
+     commission_minor:null,created_at:'2026-12-15T10:00:00Z',refunded_minor:0
+    }]:[]);
+   }
+   if(managerOverview==='older-payment' && key==='v8_admin_payouts') return respond([]);
+   if(key==='manager_work_page') return respond(data.p_scope==='mine'?[{...item,kind:'incoming'}]:data.p_offset?
+    [{...item,kind:'corrections'}]:Array.from({length:21},(_,index)=>({...item,kind:'incoming',
+     id:index===0?loadId:'77000000-0000-0000-0000-'+String(index).padStart(12,'0'),reference:'Fixture '+index})));
+   if(key==='manager_case_activity') return respond({events:[
+    {kind:'casePublished',at_time:'2026-12-20T13:00:00Z',state:null},
+    {kind:'caseSubmitted',at_time:'2026-12-19T13:00:00Z',state:null}
+   ],payments:[],reminders:{total:3,accepted:1,exhausted:1,expired:0,last_queued:'2026-12-20T16:00:00Z',last_accepted:'2026-12-20T16:01:00Z'}});
+   if(key==='manager_carrier_coverage') return respond({totals:{mature:1,missed:1,first_offer_hours:null,answered_sample:0},
+    routes:[{origin_country:'SI',destination_country:'AT',sample:1,missed:1}],
+    categories:[{origin_country:'SI',destination_country:'AT',category:'pallet',sample:1,missed:1}],
+    cases:[{...item,first_published_at:'2026-12-19T10:00:00Z',first_offer:null}]});
   }
   if(managerOperations) {
    const key=url.pathname.split('/').at(-1);
@@ -2336,6 +2363,65 @@ test('Manager opens the dedicated queue, searches by reference and resets the fi
  await expect(queue.locator('.manager-queue-cards > li')).toHaveCount(1);
  await expect(filters.getByLabel(dictionary.managerQueueSort)).toHaveValue('oldest');
  await expect(filters.getByLabel(dictionary.reference,{exact:true})).toBeEmpty();
+});
+
+test('Manager can open an older payment from today’s actions',async({page})=>{
+ const {open,dictionary}=await setup(page,{v7:true,v8:true,workspaceFixture:true,manager:true,managerOverview:'older-payment'});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'overview');
+ const opener=page.locator('.manager-today').getByRole('button',{name:dictionary.workReviewPayment});
+ await expect(page.locator('#payment-'+orderId)).toHaveCount(0);
+ await opener.click();
+ const payment=page.getByRole('dialog').locator('#payment-'+orderId);
+ await expect(payment).toBeVisible();
+ await expect(payment).toContainText(paymentCopy(1).payment_failed);
+ await expect(payment.locator('summary').filter({hasText:paymentCopy(1).paymentCancel})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(opener).toBeFocused();
+});
+
+for(const width of [320,1366]) test('workspace screenshot · manager priority queue and coverage · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,manager:true,managerOverview:true});
+ await page.setViewportSize({width,height:900});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'overview');
+ const today=page.locator('.manager-today');
+ await expect(today.getByRole('heading',{name:dictionary.managerTodayHeading})).toBeVisible();
+ await expect(today.getByText('Fixture manager',{exact:false})).toBeVisible();
+ await page.screenshot({path:info.outputPath('portal-manager-priority-'+width+'.png'),fullPage:true});
+ const opener=today.getByRole('button',{name:dictionary.managerOpenInquiry});
+ await opener.focus();
+ await opener.press('Enter');
+ const panel=page.getByRole('dialog');
+ await expect(panel.getByRole('heading',{name:dictionary.caseOverview,exact:true})).toBeVisible();
+ await expect(panel.getByText(dictionary.caseReminderAccepted,{exact:true})).toBeVisible();
+ await expect(panel.locator('.manager-case-events')).toContainText(dictionary.casePublished);
+ await page.keyboard.press('Escape');
+ await expect(opener).toBeFocused();
+ await showDashboard(page,'managerWork');
+ const queue=page.locator('#managerWork');
+ await expect(queue.locator('.manager-queue-cards > li')).toHaveCount(20);
+ await queue.getByRole('button',{name:dictionary.dashboardNextPage}).click();
+ await expect(queue.locator('.manager-queue-cards > li')).toHaveCount(1);
+ expect(calls.filter(call=>call.path.endsWith('/manager_work_page')).at(-1)?.data.p_offset).toBe(20);
+ if(width===320) await queue.getByRole('button',{name:dictionary.managerQueueFilters}).click();
+ await queue.getByLabel(dictionary.managerQueueScope).selectOption('mine');
+ await queue.getByRole('button',{name:dictionary.search,exact:true}).click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_work_page')).at(-1)?.data)
+  .toMatchObject({p_scope:'mine',p_offset:0});
+ await showDashboard(page,'view-managerReports');
+ const report=page.locator('#managerResponse');
+ await expect(report.getByRole('heading',{name:dictionary.managerCoverageTitle})).toBeVisible();
+ await report.getByRole('button',{name:/Show listings.*Pallets/}).click();
+ await expect.poll(()=>calls.filter(call=>call.path.endsWith('/manager_carrier_coverage')).at(-1)?.data)
+  .toMatchObject({p_category:'pallet',p_origin:'SI',p_destination:'AT'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });
 
 for(const width of [320,390,1366]) test('workspace screenshot · manager operations · '+width,async({page},info)=>{
