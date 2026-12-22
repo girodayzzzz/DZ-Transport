@@ -20,12 +20,13 @@ function initialize(form:HTMLFormElement) {
  const kind = form.dataset.workflow!;
  const query = new URLSearchParams(location.search);
  const revision=query.get('revision');
+ const repeat=kind==='inquiry' && recordUuid(query.get('repeat')) ? query.get('repeat') : null;
  const routeSummary=form.querySelector<HTMLElement>('[data-route-summary]');
  const revisionMode=kind==='inquiry' && query.has('revision');
  let revisionReady=!revisionMode;
  let revisionReference:string|undefined;
  let revisionVersion:string|null=null;
- const draftPath=location.pathname+(revisionMode?'?revision='+revision:'');
+ const draftPath=location.pathname+(revisionMode?'?revision='+revision:repeat?'?repeat='+repeat:'');
  const steps = [...form.querySelectorAll<HTMLElement>('[data-step]')];
  const send = get<HTMLButtonElement>(form,'[data-send]');
  const error = get(form,'[data-form-error]');
@@ -40,7 +41,7 @@ function initialize(form:HTMLFormElement) {
  const endpoint = form.dataset.endpoint!;
  const siteKey=form.dataset.turnstile;
  const authConfiguration=form.dataset.formAuth;
- const accountEntry=revisionMode || query.get('from')==='account';
+ const accountEntry=revisionMode || Boolean(repeat) || query.get('from')==='account';
  let accountOwner:string|undefined;
  let expectedAccount=accountEntry;
  let recoveryOwner:string|undefined=authConfiguration || accountEntry ? undefined : 'guest';
@@ -83,6 +84,7 @@ function initialize(form:HTMLFormElement) {
  if(form.dataset.inquiryLogin) {
   const destination=new URL(form.dataset.inquiryLogin,location.origin);
   if(revisionMode && recordUuid(revision)) destination.searchParams.set('revision',revision!);
+  else if(repeat) destination.searchParams.set('repeat',repeat);
   login.href=destination.href;
  }
  if(revisionMode) {
@@ -109,6 +111,7 @@ function initialize(form:HTMLFormElement) {
    if(sessionError) expectedAccount=true;
    const user=session?.user;
    if(!user?.email_confirmed_at) {
+    if(repeat) login.hidden=false;
     if(!sessionError && !session && !accountEntry) {recoveryOwner='guest';restoreRecovery();}
     return;
    }
@@ -148,6 +151,45 @@ function initialize(form:HTMLFormElement) {
     if(draft) restoreDraft(draft);
    }
    if(revisionReady) restoreRecovery();
+   if(repeat && !revisionMode && !interacted) {
+    const {data}=await client.rpc('repeat_transport_inquiry',{p_inquiry:repeat});
+    if(!interacted) {
+     if(data?.transportCategory) populateRevision(data);
+     const notice=document.createElement('p');
+     notice.className='notice';
+     notice.setAttribute('role','status');
+     notice.textContent=data?.transportCategory?strings.repeatReady:strings.repeatUnavailable;
+     form.prepend(notice);
+    }
+   }
+   if(kind==='inquiry' && !revisionMode) {
+    const {savedLocations}=await import('./account-transport-preferences');
+    const {data}=await savedLocations(client);
+    if(data?.length) for(const key of ['pickup','delivery']) {
+     const group=get(form,'[data-group='+key+']');
+     const label=document.createElement('label');
+     label.className='saved-location-picker';
+     const picker=document.createElement('select');
+     picker.append(new Option(strings.savedLocationBlank,''));
+     for(const row of data) picker.append(new Option(row.label+' · '+row.city,row.id));
+     label.append(strings.savedLocationSelect,picker);
+     group.querySelector('legend')?.after(label);
+     picker.addEventListener('change',()=>{
+      const selected=data.find(row=>row.id===picker.value);
+      if(!selected) return;
+      for(const [suffix,field] of [['Country','country'],['City','city'],['Postal','postal'],
+       ['Address','address'],['SiteType','site_type']] as const) {
+       const input=form.elements.namedItem(key+suffix);
+       if(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) {
+        input.value=selected[field];
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+       }
+      }
+      picker.value='';
+      form.dispatchEvent(new Event('change'));
+     });
+    }
+   }
    if(restoredContacts) contactFields.forEach(field=>touched.add(field));
    const {data:profile}=await client.from('profiles').select('display_name,business_name,contact_phone,account_type').eq('id',user.id).maybeSingle();
    const phone=profile?.contact_phone || user.phone;

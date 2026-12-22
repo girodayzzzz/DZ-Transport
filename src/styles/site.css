@@ -336,3 +336,5 @@ legend{padding-inline:.3rem;font-weight:760}
 .inquiry-journey .route-field-review {margin-block:.35rem 0}
 .inquiry-journey .route-field-review p {margin:0}
 .inquiry-journey .route-field-review .text-button {padding-inline:0;text-align:start}
+
+.inquiry-journey .saved-location-picker{display:grid;gap:.3rem;grid-column:1\/-1}

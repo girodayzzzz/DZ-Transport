@@ -586,7 +586,7 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
  }
 });
 
-for(const mode of ['guest','account','reauth','retry']) test('pilot build submits structured forms · '+mode,async({page})=>{
+for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot build submits structured forms · '+mode,async({page})=>{
  const account=mode!=='guest';
  const saved=new Map();
  const receipts=[];
@@ -618,6 +618,14 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
     reference:requestReference,can_edit:receipts.length===1,current:receipts[0]?.data,
     latest:{state:receipts.length===1?'requested':'submitted',fields:['route'],request_note:'Please correct the pickup city'},
    }});
+   if(mode==='repeat' && key==='repeat_transport_inquiry') return route.fulfill({json:{
+    transportCategory:'car',pickup:{pickupCity:'Ljubljana',pickupCountry:'SI',pickupPostal:'1000'},
+    delivery:{deliveryCity:'Berlin',deliveryCountry:'DE',deliveryPostal:'10115'},
+    cargo:{make:'Fixture car'}
+   }});
+   if(mode==='repeat' && key==='saved_transport_locations') return route.fulfill({json:[
+    {id:inquiryId,label:'Warehouse fixture',city:'Maribor',country:'SI',postal:'2000',address:'Synthetic Road 8',site_type:'commercial'}
+   ]});
    if(key==='user_roles') return route.fulfill({json:manager && url.searchParams.get('role')==='eq.admin'?{id:owner}:null});
    if(key==='transport_inquiries') {
     const row=[...saved.values()][0];
@@ -665,6 +673,20 @@ for(const mode of ['guest','account','reauth','retry']) test('pilot build submit
    await route.fulfill({status:200,json:{ok:true,reference:data.reference,
     ...(kind==='inquiry'?{claimAvailable:!account,accountSubmission:account,requestReference}:{})}});
   });
+ }
+ if(mode==='repeat') {
+  await page.goto(path('/en/inquiry/?from=account&repeat='+inquiryId));
+  await expect(page.getByRole('status',{name:''}).filter({hasText:'in a new draft'})).toBeVisible();
+  await expect(byName(page,'transportCategory')).toHaveValue('car');
+  await btn(page,'Next').click();
+  await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
+  await page.locator('[data-group="pickup"] .saved-location-picker select').selectOption(inquiryId);
+  await expect(byName(page,'pickupCity')).toHaveValue('Maribor');
+  await expect(byName(page,'pickupAddress')).toHaveValue('Synthetic Road 8');
+  await expect(byName(page,'deliveryCity')).toHaveValue('Berlin');
+  expect(page.url()).not.toContain('Synthetic');
+  expect(receipts).toHaveLength(0);
+  return;
  }
  if(mode==='reauth' || mode==='retry') {
   await page.goto(path('/en/customer-portal/'));

@@ -2028,6 +2028,26 @@ test('workspace account menu switches between approved roles with the keyboard',
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+for(const width of [320,1366]) test('workspace screenshot · public carrier showcase · '+width,async({page},info)=>{
+ const {open,dictionary}=await setup(page);
+ await page.setViewportSize({width,height:900});
+ await page.route(project+'/rest/v1/rpc/marketplace_public_profile',route=>route.fulfill({json:{
+  name:'Fixture Logistics',carrier:true,completed_customer:0,completed_carrier:19
+ }}));
+ await page.route(project+'/rest/v1/rpc/marketplace_carrier_rating',route=>route.fulfill({json:{average:4.8,count:8}}));
+ await page.route(project+'/rest/v1/rpc/carrier_public_showcase',route=>route.fulfill({json:{
+  services:'Pallet delivery and collections',coverage:'Slovenia and Austria',fleet:'Two trucks with tail lifts',photos:[]
+ }}));
+ await open('publicProfile','?id='+loadId);
+ const profile=page.locator('.carrier-public-profile');
+ await expect(profile.getByRole('heading',{name:'Fixture Logistics'})).toBeVisible();
+ await expect(profile.getByText(dictionary.publicProfileCarrier)).toBeVisible();
+ await expect(profile).toContainText('4.8/5 (8)');
+ await expect(profile).toContainText('Two trucks with tail lifts');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-carrier-showcase-'+width+'.png'),fullPage:true});
+});
+
 test('carrier application status opens the account section after signing in',async({page})=>{
  const {open,dictionary,calls}=await setup(page,{partner:true,carrierApplication:'pending'});
  await open('account','#my-carrier-application');
