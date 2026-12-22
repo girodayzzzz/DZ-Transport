@@ -141,6 +141,41 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
 });
 
+for(const [prefix,inquiry,faq] of [
+ ['', 'povprasevanje', 'pogosta-vprasanja'],
+ ['/en', 'inquiry', 'faq'],
+ ['/de', 'anfrage', 'haeufige-fragen']
+]) for(const width of [320,390,1440]) test('workspace screenshot · public quote entry · '+prefix+' '+width,async({page},info)=>{
+ await useFiles(page);
+ await page.setViewportSize({width,height:900});
+ await page.goto(path(prefix+'/'));
+ await expect(page.locator('.hero form[data-quick]')).toBeVisible();
+ await expect(page.locator('.home-carrier .primary')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('homepage.png'),fullPage:true});
+
+ await page.goto(path(prefix+'/'+inquiry+'/'));
+ const choices=page.locator('.transport-choice');
+ await expect(choices).toHaveCount(4);
+ const category=byName(page,'transportCategory');
+ for(const [index,value] of ['car','pallet','moving','other'].entries()){
+  const choice=choices.nth(index);
+  await choice.focus();
+  await choice.press('Enter');
+  await expect(category).toHaveValue(value);
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.transport-choice[aria-pressed="true"]')).toHaveCount(1);
+ }
+ await category.selectOption('machinery');
+ await expect(page.locator('.transport-choice[aria-pressed="true"]')).toHaveCount(0);
+ await choices.first().click();
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('inquiry-category.png'),fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.locator('.quote-help a[href$="#quote-price"]').click();
+ await expect(page).toHaveURL(path(prefix+'/'+faq+'/#quote-price'));
+ await expect(page.locator('#quote-price')).toBeVisible();
+});
+
 test('mobile quote shortcut stays clear of the footer and legal pages',async({page})=>{
  await useFiles(page);
  await page.setViewportSize({width:390,height:820});
@@ -350,10 +385,10 @@ test('corridor direction and recurring business details use their localized inqu
  await useFiles(page);
  await page.goto(path('/de/'));
  await page.getByRole('link',{name:'Transport zwischen Slowenien und Italien'}).click();
- await page.getByRole('link',{name:'Nach Slowenien'}).click();
+ await page.getByRole('link',{name:'Italien → Slowenien'}).click();
  await expect(page.url()).toContain('pickupCountry=IT&deliveryCountry=SI');
  await page.goBack();
- await page.getByRole('link',{name:'Aus Slowenien'}).click();
+ await page.getByRole('link',{name:'Slowenien → Italien'}).click();
  await expect(page.url()).toContain('pickupCountry=SI&deliveryCountry=IT');
  await page.goto(path('/en/business/'));
  await page.getByRole('link',{name:'Recurring shipments'}).click();
@@ -420,10 +455,10 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   await page.setViewportSize({width,height:780});
   await page.goto(path(prefix+'/'));
   await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
-  await expect(page.locator('.hero .light')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
+  await expect(page.locator('.home-carrier .primary')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
   await expect(page.locator('.quick-note')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await page.locator('.hero .light').click();
+  await page.locator('.home-carrier .primary').click();
   await expect(page).toHaveURL(navigate(partner));
   await page.locator('a[href="#partner-application"]').click();
   await expect(page.locator('#partner-application')).toBeVisible();
@@ -530,7 +565,7 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
   for(const width of [1440,1200,1024,320]) {
    await page.setViewportSize({width,height:820});
    await page.goto(path(prefix+'/'));
-   await expect(page.locator('.hero .light')).toHaveAttribute('href',finderPath);
+   await expect(page.locator('.home-carrier .light')).toHaveAttribute('href',finderPath);
    if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
    await header.locator('summary').filter({hasText:group}).click();
    await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();

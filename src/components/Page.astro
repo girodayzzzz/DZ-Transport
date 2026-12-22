@@ -17,6 +17,16 @@ import Forms from './Forms.astro';
 const {lang,page}=Astro.props as {lang:Lang,page:Page};
 const selected=isTransportService(page)?page:null;
 const corridor=corridors[page as keyof typeof corridors];
+const regions=new Intl.DisplayNames([lang],{type:'region'});
+const directions=corridor ? [['SI',corridor.country],[corridor.country,'SI']] : [];
+const serviceExamples:Record<string,string[]> = {
+ vehicle:['Vozni osebni avtomobil iz Münchna v Ljubljano. Pri prevzemu je treba uskladiti predajo ključev.','A roadworthy car from Munich to Ljubljana. Key handover needs to be arranged at pickup.','Ein fahrbereiter Pkw von München nach Ljubljana. Die Schlüsselübergabe bei der Abholung ist abzustimmen.'],
+ pallet:['Dve evropaleti s kartoni, skupaj 480 kg. Ob dostavi je potrebna dvižna ploščad.','Two Euro pallets of cartons, 480 kg in total. Delivery requires a tail lift.','Zwei Europaletten mit Kartons, insgesamt 480 kg. Bei der Zustellung wird eine Ladebordwand benötigt.'],
+ cargo:['Štirje zaboji z rabljenimi strojnimi deli. Zabojev ni mogoče zlagati.','Four crates of used machine parts. The crates cannot be stacked.','Vier Kisten mit gebrauchten Maschinenteilen. Die Kisten sind nicht stapelbar.'],
+ moving:['Selitev iz drugega nadstropja brez dvigala. Potrebna je pomoč pri nošenju.','A move from the second floor with no lift. Carrying help is needed.','Ein Umzug aus dem zweiten Stock ohne Aufzug. Tragehilfe ist erforderlich.'],
+ express:['En zaboj rezervnih delov z najpoznejšo dostavo ob 14.00 naslednji delovni dan.','A crate of spare parts to be delivered by 2 p.m. the next working day.','Eine Kiste mit Ersatzteilen, die spätestens am nächsten Werktag um 14 Uhr zugestellt werden soll.'],
+ special:['Na paleto pritrjen stroj, 160 × 100 × 140 cm in 950 kg. Na prevzemu je na voljo viličar.','A pallet-mounted machine measuring 160 × 100 × 140 cm and weighing 950 kg. A forklift is available at pickup.','Eine auf einer Palette befestigte Maschine mit 160 × 100 × 140 cm und 950 kg. Bei der Abholung steht ein Gabelstapler zur Verfügung.']
+};
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const carrierEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
 const billing=billingCopy(position(lang));
@@ -30,7 +40,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
 ---
 <Layout {lang} {page}>
  {page==='home' ? <Home {lang}/> : <>
-  <section class:list={['page-hero',selected&&'with-photo',page==='inquiry'&&'inquiry-page-heading']}>
+  <section class:list={['page-hero',selected&&'with-photo',page==='inquiry'&&'inquiry-page-heading',page==='partners'&&'partner-page-heading']}>
    <div class="wrap">
     <div>
      {page!=='inquiry' && <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>}
@@ -38,7 +48,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      {selected && <a class="button primary" href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
      {page==='partners' && carrierEnabled && <div class="actions">
       <a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
-      <a class="button light" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a>
+      <a class="button light" href="#carrier-onboarding">{t(lang,['Možnosti za prevoznike','Carrier options','Optionen für Transportunternehmen'])}</a>
      </div>}
     </div>
     {selected && <img src={asset('images/'+page+'-800.webp')}
@@ -48,10 +58,18 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
   </section>
   <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width',page==='inquiry'&&'inquiry-page-body']}>
    {page==='services' && <><h2 class="sr-only">{t(lang,titles.services)}</h2><Cards {lang}/></>}
-   {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
+   {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<aside class="service-example"><h3>{t(lang,['Primer povpraševanja','Example inquiry','Beispielanfrage'])}</h3><p>{t(lang,serviceExamples[selected])}</p></aside><a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
    {selected && <TransportCases {lang} {quote} service={selected}/>}
    {page==='inquiry' && <>
     <Forms {lang} kind="inquiry"/>
+    <nav class="quote-help" aria-label={t(lang,['Pomoč pri povpraševanju','Inquiry help','Hilfe zur Anfrage'])}>
+     <p>{t(lang,['DZ Transport povezuje naročnike in prevoznike. Prevoz izvede prevoznik, ki ga izberete.','DZ Transport connects customers and carriers. Your chosen carrier performs the transport.','DZ Transport vermittelt zwischen Kunden und Transportunternehmen. Ihr ausgewähltes Transportunternehmen führt den Transport aus.'])}</p>
+     <div class="actions">
+      <a class="more" href={url(lang,'faq')+'#quote-price'}>{t(lang,['Kako dobim ponudbo?','How do I get a quote?','Wie erhalte ich ein Angebot?'])}</a>
+      <a class="more" href={url(lang,'faq')+'#inquiry-booking'}>{t(lang,['Kdaj je prevoz potrjen?','When is transport confirmed?','Wann ist der Transport bestätigt?'])}</a>
+      <a class="more" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz?','How does transport work?','Wie läuft der Transport ab?'])}</a>
+     </div>
+    </nav>
     {claimEnabled && <p>{t(lang,guestClaimCopy.claimExisting)} <a href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a></p>}
    </>}
    {page==='partners' && <>
@@ -62,9 +80,10 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
       <li><span>2</span><div><h3>{t(lang,['Oddaj prijavo','Apply','Bewerbung einreichen'])}</h3><p>{t(lang,['Po prijavi v nastavitvah računa oddaj podatke o podjetju, območju in storitvah.','After signing in, apply in account settings with your company, coverage and services.','Reiche nach der Anmeldung deine Firmenangaben, Einsatzgebiete und Leistungen in den Kontoeinstellungen ein.'])}</p></div></li>
       <li><span>3</span><div><h3>{t(lang,['Počakaj na odobritev','Wait for approval','Auf Freigabe warten'])}</h3><p>{t(lang,['Status prijave preveri v nastavitvah računa. Po odobritvi lahko iščeš prevoze.','Check your application status in account settings. Once approved, you can find transports.','Prüfe den Bewerbungsstatus in den Kontoeinstellungen. Nach der Freigabe kannst du Transporte finden.'])}</p></div></li>
      </ol>
-     <div class="carrier-onboarding-card actions">
-      <a class="button secondary" href={url(lang,'account')}>{t(lang,portalTitles.account)}</a>
-      <a class="button secondary" href={url(lang,'findTransport')}>{t(lang,['Že odobren? Najdi prevoz','Already approved? Find transport','Schon freigegeben? Transporte finden'])}</a>
+     <div class="carrier-paths">
+      <article><h3>{t(lang,['Novi prevozniki','New carriers','Neue Transportunternehmen'])}</h3><p>{t(lang,['Ustvarite račun, da lahko oddate prijavo za dostop do tržnice.','Create an account to apply for marketplace access.','Erstellen Sie ein Konto, um den Zugang zum Marktplatz zu beantragen.'])}</p><a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a></article>
+      <article><h3>{t(lang,['Oddana prijava','Application submitted','Bewerbung eingereicht'])}</h3><p>{t(lang,['Prijavite se z računom, s katerim ste oddali prijavo, in preverite njeno stanje.','Sign in with the account you used to apply and check your application status.','Melden Sie sich mit dem Konto Ihrer Bewerbung an und prüfen Sie deren Status.'])}</p><a class="button secondary" href={url(lang,'account')+'#my-carrier-application'}>{t(lang,['Preverite stanje prijave','Check application status','Bewerbungsstatus prüfen'])}</a></article>
+      <article><h3>{t(lang,['Odobreni prevozniki','Approved carriers','Freigegebene Transportunternehmen'])}</h3><p>{t(lang,['Preglejte odprte objave in oddajte ponudbe za prevoze, ki jih lahko izvedete.','Browse open listings and quote on work you can carry out.','Sehen Sie offene Aufträge und geben Sie Angebote für passende Transporte ab.'])}</p><a class="button secondary" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a></article>
      </div>
     </section>}
 
@@ -94,8 +113,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    {corridor && <div class="prose corridor-start">
     <h2>{t(lang,['Izberite smer prevoza','Choose your direction','Transportrichtung wählen'])}</h2>
     <div class="actions">
-     <a class="button primary" href={routeQuoteUrl(lang,'SI',corridor.country)}>{t(lang,['Iz Slovenije','From Slovenia','Aus Slowenien'])}</a>
-     <a class="button secondary" href={routeQuoteUrl(lang,corridor.country,'SI')}>{t(lang,['V Slovenijo','To Slovenia','Nach Slowenien'])}</a>
+     {directions.map(([pickup,delivery])=><a class:list={['button',pickup==='SI'?'primary':'secondary']} href={routeQuoteUrl(lang,pickup,delivery)}>{regions.of(pickup)} → {regions.of(delivery)}</a>)}
     </div>
     <h2>{t(lang,['Podatki za ponudbo','Details for your quote','Angaben für Ihr Angebot'])}</h2>
     <ul>
@@ -106,7 +124,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     <p>{t(lang,corridor.detail)}</p>
    </div>}
    {page==='process' && <><ol class="process vertical">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol><p class="notice">{t(lang,booking)}</p><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></>}
-   {page==='faq' && <div class="faq">{faq.map(([question,answer])=><details><summary>{t(lang,question)}</summary><p>{t(lang,answer)}</p></details>)}</div>}
+   {page==='faq' && <div class="faq">{faq.map(([question,answer,id])=><details><summary>{t(lang,question)}</summary><p {id}>{t(lang,answer)}</p></details>)}</div>}
    {legal && (!isProduction || !settings.legal.approvalReference) && <p class="notice">{t(lang,['Osnutek za pregled upravljavca pred javno objavo.','Draft for operator review before public launch.','Entwurf zur Prüfung durch den Betreiber vor der Veröffentlichung.'])}</p>}
    {sections.length>0 && <div class="prose">{sections.map(([heading,body])=><section><h2>{t(lang,heading)}</h2><p>{t(lang,body)}</p></section>)}</div>}
    {(legal||page==='contact') && <div class="prose">

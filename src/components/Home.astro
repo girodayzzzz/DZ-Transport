@@ -26,6 +26,8 @@ const quoteSteps=[
   <div class="hero-copy">
    <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>
    <p class="hero-desc">{t(lang,['Vozila, palete in selitve po Sloveniji in Evropi.','Vehicles, pallets and removals across Slovenia and Europe.','Fahrzeuge, Paletten und Umzüge in Slowenien und Europa.'])}</p>
+   <p class="hero-explainer">{t(lang,['Opišite prevoz, preglejte prejete ponudbe in sami izberite prevoznika.','Describe your shipment, review the quotes you receive and choose your carrier.','Beschreiben Sie Ihren Transport, prüfen Sie die eingegangenen Angebote und wählen Sie Ihr Transportunternehmen.'])}</p>
+   <a class="hero-guide" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz','How transport works','So läuft der Transport ab'])}</a>
   </div>
   <section class="quick" aria-labelledby="quick-title">
    <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
@@ -41,16 +43,14 @@ const quoteSteps=[
     <p class="quick-note">{t(lang,['Relacijo prenesemo v obrazec, kjer dodate podrobnosti.','We’ll carry this route into the form so you can add the details.','Wir übernehmen die Strecke ins Formular, wo Sie die Details ergänzen.'])}</p>
    </form>
   </section>
-  <a class="button light hero-carrier" href={url(lang,finder?'findTransport':'partners')}>{finder?t(lang,['Najdi tovor','Find loads','Fracht finden']):t(lang,['Za prevoznike','For carriers','Für Transportunternehmen'])}</a>
  </div>
 </section>
 <section class="section wrap quote-journey">
- <div class="section-title"><h2>{t(lang,['Od povpraševanja do prevzema','From inquiry to pickup','Von der Anfrage zur Abholung'])}</h2><a class="more" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz','How transport works','So läuft der Transport ab'])}</a></div>
+ <div class="section-title"><h2>{t(lang,['Od povpraševanja do prevzema','From inquiry to pickup','Von der Anfrage zur Abholung'])}</h2></div>
  <ol class="quote-steps">{quoteSteps.map(([title,description],index)=><li><span aria-hidden="true">{index+1}</span><div><h3>{t(lang,title)}</h3><p>{t(lang,description)}</p></div></li>)}</ol>
 </section>
 <section class="section wrap">
  <div class="section-title"><h2>{t(lang,titles.services)}</h2><p>{t(lang,intro.services)}</p></div>
- <div class="market-grid"><article><h3>{t(lang,['Domači prevozi','Domestic transport','Inlandstransporte'])}</h3><p>{t(lang,['Za prevoz po Sloveniji navedite kraj prevzema in dostave ter dostop za nakladanje.','For shipments within Slovenia, include pickup and delivery towns and loading access.','Für Transporte innerhalb Sloweniens nennen Sie Abhol- und Zielort sowie den Ladezugang.'])}</p></article><article><h3>{t(lang,['Mednarodni prevozi','International transport','Internationale Transporte'])}</h3><p>{t(lang,['Za prevoz čez mejo navedite obe državi, rok dostave in morebitne zahteve za predajo.','For cross-border shipments, give both countries, the delivery window and any handover requirements.','Bei grenzüberschreitenden Sendungen nennen Sie beide Länder, das Lieferzeitfenster und die Übergabeanforderungen.'])}</p></article></div>
  <Cards {lang}/>
 </section>
 <TransportCases {lang} {quote}/>
@@ -69,7 +69,16 @@ const quoteSteps=[
  </div>
 </section>
 <section class="section muted">
- <div class="wrap audiences"><article><h2>{t(lang,['Za zasebne stranke','Private customers','Privatkunden'])}</h2><p>{t(lang,['Uskladimo prevoz kupljenega vozila, dostavo pohištva ali selitev.','Arrange transport for a vehicle purchase, furniture delivery or household move.','Organisieren Sie den Transport eines gekauften Fahrzeugs, eine Möbellieferung oder einen Umzug.'])}</p><a class="more" href={url(lang,'inquiry')+'?customerType=private'}>{quote}</a></article>{(['business','partners'] as const).map(item=><article><h2>{t(lang,titles[item])}</h2><p>{t(lang,intro[item])}</p><a class="more" href={url(lang,item)}>{t(lang,item==='business'?['Rešitve za podjetja','Business transport solutions','Transportlösungen für Unternehmen']:['Prijava za sodelovanje','Apply for cooperation','Für Zusammenarbeit bewerben'])}</a></article>)}</div>
+ <div class="wrap audiences"><article><h2>{t(lang,['Za zasebne stranke','Private customers','Privatkunden'])}</h2><p>{t(lang,['Uskladimo prevoz kupljenega vozila, dostavo pohištva ali selitev.','Arrange transport for a vehicle purchase, furniture delivery or household move.','Organisieren Sie den Transport eines gekauften Fahrzeugs, eine Möbellieferung oder einen Umzug.'])}</p><a class="more" href={url(lang,'inquiry')+'?customerType=private'}>{quote}</a></article><article><h2>{t(lang,titles.business)}</h2><p>{t(lang,intro.business)}</p><a class="more" href={url(lang,'business')}>{t(lang,['Rešitve za podjetja','Business transport solutions','Transportlösungen für Unternehmen'])}</a></article></div>
+</section>
+<section class="section wrap">
+ <div class="home-carrier">
+  <div><h2>{t(lang,['Prevažate za stranke?','Do you carry freight?','Sie bieten Transporte an?'])}</h2><p>{t(lang,['Pridružite se kot prevoznik. Po odobritvi računa lahko pregledate odprta povpraševanja in oddate ponudbo.','Join as a carrier. Once approved, you can browse open inquiries and submit quotes.','Werden Sie Transportpartner. Nach der Freigabe können Sie offene Anfragen ansehen und Angebote abgeben.'])}</p></div>
+  <div class="actions">
+   <a class="button primary" href={url(lang,'partners')}>{t(lang,['Postanite prevozni partner','Become a transport partner','Transportpartner werden'])}</a>
+   {finder && <a class="button light" href={url(lang,'findTransport')}>{t(lang,['Najdi tovor','Find loads','Fracht finden'])}</a>}
+  </div>
+ </div>
 </section>
 <section class="final-cta"><div class="wrap"><h2>{t(lang,['Potrebujete prevoz?','Need to arrange transport?','Sie benötigen einen Transport?'])}</h2><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div></section>
 <script>

@@ -2028,6 +2028,20 @@ test('workspace account menu switches between approved roles with the keyboard',
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test('carrier application status opens the account section after signing in',async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{partner:true,carrierApplication:'pending'});
+ await open('account','#my-carrier-application');
+ const login=page.locator('[data-portal-body]').getByRole('link',{name:dictionary.login,exact:true});
+ await expect(login).toHaveAttribute('href',origin+links.login+'?next=carrierApplication');
+ await login.click();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.account+'#my-carrier-application');
+ await expect(page.locator('#my-carrier-application')).toContainText(dictionary.carrierApplicationPending);
+ expect(calls.some(call=>call.path.endsWith('/marketplace_card_listings'))).toBe(false);
+});
+
 test('pending carrier sees the application state and no marketplace actions',async({page})=>{
  const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,authNavigation:true,carrierApplication:'pending'});
  await page.setViewportSize({width:390,height:844});

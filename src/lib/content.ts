@@ -75,10 +75,14 @@ export const reasons = [
 ];
 export const booking = ['Oddaja povpraševanja sama po sebi ne pomeni potrjene rezervacije ali zavezujočega naročila.','Submitting an inquiry does not confirm a booking or create a binding transport order.','Eine Anfrage bestätigt keine Buchung und begründet keinen verbindlichen Transportauftrag.'];
 export const coverage = ['Domači in mednarodni prevozi so odvisni od relacije, vrste tovora, terminov in razpoložljivosti ustreznih prevoznikov.','Domestic and cross-border options depend on the route, cargo, dates and availability of suitable providers.','Inlands- und grenzüberschreitende Transporte hängen von Strecke, Ladung, Terminen und der Verfügbarkeit geeigneter Anbieter ab.'];
-export const faq = [
- [['Ali je povpraševanje že naročilo?','Is an inquiry a booking?','Ist die Anfrage bereits eine Buchung?'],booking],
+export const faq: [string[],string[],string?][] = [
+ [['Ali je povpraševanje že naročilo?','Is an inquiry a booking?','Ist die Anfrage bereits eine Buchung?'],[
+  booking[0]+' Izberete ponudbo in opravite korake, ki jih portal prikaže za potrditev prevoza.',
+  booking[1]+' Choose a quote and follow the steps shown in the portal to confirm the transport.',
+  booking[2]+' Wählen Sie ein Angebot und folgen Sie den Schritten im Portal, um den Transport zu bestätigen.'
+ ],'inquiry-booking'],
  [['Kje lahko organizirate prevoz?','Where can you arrange transport?','Wo können Sie Transporte organisieren?'],coverage],
- [['Kako dobim ceno?','How do I get a price?','Wie erhalte ich einen Preis?'],['Cena je odvisna od relacije, tovora in terminov. Ko prejmete ponudbe, lahko primerjate ceno in pogoje.','The price depends on your route, cargo and dates. When offers arrive, you can compare prices and terms.','Der Preis hängt von Strecke, Ladung und Terminen ab. Eingegangene Angebote können Sie nach Preis und Bedingungen vergleichen.']],
+ [['Kako dobim ceno?','How do I get a price?','Wie erhalte ich einen Preis?'],['Cena je odvisna od relacije, tovora in terminov. Ko prejmete ponudbe, lahko primerjate ceno in pogoje.','The price depends on your route, cargo and dates. When offers arrive, you can compare prices and terms.','Der Preis hängt von Strecke, Ladung und Terminen ab. Eingegangene Angebote können Sie nach Preis und Bedingungen vergleichen.'],'quote-price'],
  [['Ali lahko prijavim reguliran tovor?','Can I inquire about regulated cargo?','Kann ich regulierte Güter anfragen?'],['Da. Označite tovor kot reguliran ali nevaren. Izvedljivost in pogoje preverimo individualno.','Yes. Flag it as regulated or hazardous so we can assess feasibility and conditions individually.','Ja. Kennzeichnen Sie die Ladung als reguliert oder gefährlich, damit wir Machbarkeit und Bedingungen im Einzelfall prüfen können.']]
 ];
 export const serviceDetails: Record<string,string[][]> = {

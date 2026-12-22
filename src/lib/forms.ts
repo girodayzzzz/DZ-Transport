@@ -183,6 +183,16 @@ function initialize(form:HTMLFormElement) {
   }
  }
  const markers = [...form.querySelectorAll('[data-marker]')];
+ const categorySelect = form.querySelector<HTMLSelectElement>('select[name="transportCategory"]');
+ const categoryChoices = form.querySelectorAll<HTMLButtonElement>('[data-transport-choice]');
+ if(categorySelect) for(const choice of categoryChoices) {
+  choice.disabled=false;
+  choice.addEventListener('click',()=>{
+   categorySelect.value=choice.dataset.transportChoice ?? '';
+   categorySelect.dispatchEvent(new Event('input',{bubbles:true}));
+   categorySelect.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+ }
 
  function batchItems(panel:Element) {
   return [...panel.querySelectorAll<HTMLFieldSetElement>('.cargo-item')].map(item =>
@@ -296,6 +306,7 @@ function initialize(form:HTMLFormElement) {
   if(revisionMode && next) next.disabled=!revisionReady;
   send.disabled=!revisionReady || !endpoint || working || finished || Boolean(siteKey && !token);
   const current = values();
+  for(const choice of categoryChoices) choice.setAttribute('aria-pressed',String(choice.dataset.transportChoice===current.transportCategory));
   for (const panel of form.querySelectorAll<HTMLFieldSetElement>('[data-cargo], [data-company]')) {
    const enabled = panel.hasAttribute('data-company')
     ? current.customerType==='business'
@@ -448,6 +459,7 @@ function initialize(form:HTMLFormElement) {
   });
   get<HTMLProgressElement>(form,'progress').value=index+1;
   get(form,'[data-progress]').textContent=strings.step+' '+(index+1)+' '+strings.of+' '+steps.length;
+  get(form,'[data-current-step]').textContent=markers[index]?.textContent ?? '';
   previous!.hidden=index===0;
   next!.hidden=index===steps.length-1;
   send.hidden=!next!.hidden;
