@@ -2032,7 +2032,7 @@ test('carrier application status opens the account section after signing in',asy
  const {open,dictionary,calls}=await setup(page,{partner:true,carrierApplication:'pending'});
  await open('account','#my-carrier-application');
  const login=page.locator('[data-portal-body]').getByRole('link',{name:dictionary.login,exact:true});
- await expect(login).toHaveAttribute('href',links.login+'?next=carrierApplication');
+ await expect(login).toHaveAttribute('href',origin+links.login+'?next=carrierApplication');
  await login.click();
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
