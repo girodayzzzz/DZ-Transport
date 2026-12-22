@@ -234,6 +234,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='operator_commissions' || key==='operator_current_rule') return respond([]);
    return respond(null);
   }
+  if(!managerOverview && url.pathname.endsWith('/rpc/manager_work_page')) return respond({code:'PGRST202'},404);
   if(managerOverview) {
    const key=url.pathname.split('/').at(-1);
    const item={id:loadId,inquiry_id:loadId,reference:loadReference,origin:'Ptuj',destination:'Maribor',
@@ -2377,7 +2378,7 @@ test('Manager can open an older payment from today’s actions',async({page})=>{
  const payment=page.getByRole('dialog').locator('#payment-'+orderId);
  await expect(payment).toBeVisible();
  await expect(payment).toContainText(paymentCopy(1).payment_failed);
- await expect(payment.getByText(paymentCopy(1).paymentCancel,{exact:true})).toBeVisible();
+ await expect(payment.locator('summary').filter({hasText:paymentCopy(1).paymentCancel})).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(opener).toBeFocused();
 });
