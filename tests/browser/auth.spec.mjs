@@ -1509,10 +1509,10 @@ for(const lang of ['sl','en','de']) test('customer request receipt, first offer 
  expect(submissions()[0].data.p_request).toBe(submissions()[1].data.p_request);
  await entry.getByRole('link',{name:dictionary.inquiryViewRequest}).click();
  const request=page.locator('#inProgress li.transport-card').filter({hasText:'Murska Sobota → Maribor'});
- await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ await expect(request.getByText(dictionary.requestAwaitingReview)).toBeVisible();
  await expect(request.getByRole('link',{name:dictionary.inquiryOpenChat})).toHaveCount(0);
  await page.reload();
- await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ await expect(request.getByText(dictionary.requestAwaitingReview)).toBeVisible();
  expect(submissions()).toHaveLength(2);
 
  receiveOffer();
@@ -1656,7 +1656,7 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
   await page.getByRole('button',{name:dictionary.login,exact:true}).click();
   await expect(page).toHaveURL(new RegExp(v7Routes.sl[role]+'/$'));
   await expect(page.locator('#overview')).toBeVisible();
-  await expect(page.locator('#overview').getByRole('heading',{name:dictionary.workAttention})).toBeVisible();
+  await expect(page.locator('#overview').getByRole('heading',{name:role==='customer'?dictionary.accountNext:dictionary.workAttention})).toBeVisible();
   if(role==='manager') {
    await expect(page.locator('#managerWork')).toContainText(loadReference);
    await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
@@ -2026,6 +2026,27 @@ test('workspace account menu switches between approved roles with the keyboard',
  await expect(more).toBeFocused();
  await expect(nav.locator('details')).not.toHaveAttribute('open','');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+for(const width of [320,1366]) test('workspace screenshot · public carrier showcase · '+width,async({page},info)=>{
+ const {open,dictionary}=await setup(page);
+ await page.setViewportSize({width,height:900});
+ await page.route(project+'/rest/v1/rpc/marketplace_public_profile',route=>route.fulfill({json:{
+  name:'Fixture Logistics',carrier:true,completed_customer:0,completed_carrier:19
+ }}));
+ await page.route(project+'/rest/v1/rpc/marketplace_carrier_rating',route=>route.fulfill({json:{average:4.8,count:8}}));
+ await page.route(project+'/rest/v1/rpc/carrier_public_showcase',route=>route.fulfill({json:{
+  services:'Pallet delivery and collections',coverage:'Slovenia and Austria',fleet:'Two trucks with tail lifts',photos:[]
+ }}));
+ await open('publicProfile','?id='+loadId);
+ const profile=page.locator('.carrier-public-profile');
+ await expect(profile.getByRole('heading',{name:'Fixture Logistics'})).toBeVisible();
+ await expect(profile.getByText(dictionary.publicProfileCarrier)).toBeVisible();
+ await expect(profile).toContainText('4.8/5 (8)');
+ await expect(profile).toContainText('Two trucks with tail lifts');
+ await expect(page.locator('[data-portal-status]')).toBeEmpty();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-carrier-showcase-'+width+'.png'),fullPage:true});
 });
 
 test('carrier application status opens the account section after signing in',async({page})=>{

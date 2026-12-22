@@ -1,3 +1,4 @@
+import {portalUpgradeCopy} from './portal-upgrade-copy';
 import {operatorCopy} from './operator-copy';
 import {workspaceCopy} from './workspace-copy';
 import {claimTitle,guestClaimCopy} from './guest-claim-copy';
@@ -58,6 +59,7 @@ export const portalCopy = {
  routeAlertSaved:['Iskanje in nastavitev obvestil sta shranjena.','Search and alert preference saved.','Suche und Benachrichtigungseinstellung gespeichert.'],
 
  ...workspaceCopy,
+ ...portalUpgradeCopy,
  ...operatorCopy,
  profileSignupNotice:['Po potrditvi e-pošte bo vaš javni profil prikazal samodejno ustvarjeno prikazno ime. Ime in vidnost lahko uredite v nastavitvah računa.','After email verification, your public profile will show an automatically generated display name. You can edit the name and visibility in your account settings.','Nach Bestätigung Ihrer E-Mail-Adresse zeigt Ihr öffentliches Profil einen automatisch vergebenen Anzeigenamen. Name und Sichtbarkeit lassen sich in den Kontoeinstellungen ändern.'],
  profilePrivateSettings:['Zasebni podatki','Private information','Private Daten'],

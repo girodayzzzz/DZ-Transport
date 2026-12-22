@@ -894,3 +894,47 @@
 }
 .manager-publication-checks :is(h3,h4) {margin-block: .2rem .4rem}
 .manager-publication-checks .text-button {display:block;text-align:start;overflow-wrap:anywhere;min-height:44px}
+
+.carrier-public-profile {
+ border-radius: 1.15rem;
+ padding: clamp(1.15rem, 4vw, 2.4rem);
+ overflow-wrap: anywhere;
+}
+.carrier-public-profile h2 {font-size: clamp(1.6rem, 4vw, 2.65rem)}
+.profile-approval {
+ display: inline-block;
+ padding: .3rem .65rem;
+ border-radius: .4rem;
+ background: #e0f3e8;
+ color: #155336;
+ font-weight: 750;
+}
+.profile-metrics,.public-profile-facts,.carrier-profile-gallery {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr));
+ gap: .75rem;
+ margin-block: 1rem;
+}
+.profile-metrics p,.public-profile-facts > div,.saved-location-list > li {
+ background: #f2f6fa;
+ border: 1px solid var(--line);
+ border-radius: .6rem;
+ padding: .8rem 1rem;
+ margin: 0;
+}
+.public-profile-facts dt,.offer-review-summary dt {color: var(--navy); font-weight: 750}
+.public-profile-facts dd,.offer-review-summary dd {margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-line}
+.carrier-profile-gallery img {width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: .65rem}
+.saved-location-list {display: grid; gap: .65rem; list-style: none; padding: 0}
+.saved-location-list > li {overflow-wrap: anywhere; min-width: 0}
+.saved-location-list details > form {margin-block: .8rem}
+.request-updated {color: var(--quiet); font-size: .85rem}
+.offer-review-summary {
+ display: grid;
+ gap: .65rem;
+ padding: .8rem;
+ margin: .4rem 0;
+ border-left: 3px solid var(--orange);
+ background: #f2f6fa;
+}
+.offer-review-summary[hidden] {display: none}

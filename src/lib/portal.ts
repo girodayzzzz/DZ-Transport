@@ -1,6 +1,6 @@
 import {recordUuid,requestPageHref,requestReference} from './request-reference.mjs';
 import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referral.mjs';
-import {isWorkspaceRecord,workspaceLoginTarget} from './workspace-links.mjs';
+import {isWorkspaceRecord,requestWorkspaceTarget,workspaceLoginTarget} from './workspace-links.mjs';
 import {claimedInquiryKey,claimRequest,finishClaim,pendingClaim,readClaimLink,renderClaimResend} from './guest-claim';
 import {phoneValid} from './form-core.mjs';
 import {copy as formCopy} from './form-copy';
@@ -30,10 +30,12 @@ export async function mountPortal(root:HTMLElement) {
  let returnOffers=false;
  let returnListing='';
  let returnOffer='';
+ let returnAnchor='';
  let returnRevision='';
+ let returnRepeat='';
  const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
-  ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnOffers?'#request-offers':'')
-  : absolute(links[target])+(target==='inquiry' ? '?from=account'+(returnRevision?'&revision='+returnRevision:'') : workspaceRecord ? '#'+workspaceRecord : ''));
+  ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnAnchor?'#'+returnAnchor:returnOffers?'#request-offers':'')
+  : absolute(links[target])+(target==='inquiry' ? '?from=account'+(returnRevision?'&revision='+returnRevision:returnRepeat?'&repeat='+returnRepeat:'') : workspaceRecord ? '#'+workspaceRecord : ''));
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
  if(page==='login') {
@@ -48,11 +50,11 @@ export async function mountPortal(root:HTMLElement) {
    anchor.href=translated.href;
   }
   if(reference && requestReference(reference)) try {
-   sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',offer:recordUuid(offer)?offer:undefined}));
+   sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',target:requestWorkspaceTarget(query.get('target')),offer:recordUuid(offer)?offer:undefined}));
   } catch {}
   if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,offer:recordUuid(offer)?offer:undefined}));} catch {}
   if(query.get('next')==='inquiry') try {
-   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry',revision:query.get('revision')}));
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry',revision:query.get('revision'),repeat:query.get('repeat')}));
    sessionStorage.removeItem(requestReturnKey);
   } catch {}
   if(configuration.partner && query.get('next')==='carrierApplication') try {
@@ -170,6 +172,7 @@ export async function mountPortal(root:HTMLElement) {
     if(reference) {
      const stored=reference.startsWith('{') ? JSON.parse(reference) : {reference};
      if(recordUuid(stored.offer)) returnOffer=stored.offer;
+     returnAnchor=requestWorkspaceTarget(stored.target);
      if(recordUuid(stored.listing)) {returnListing=stored.listing;return 'load';}
      if(requestReference(stored.reference)) {
       returnRequest=stored.reference;
@@ -188,6 +191,7 @@ export async function mountPortal(root:HTMLElement) {
     }
     if(target?.portal==='inquiry') {
      if(recordUuid(target.revision)) returnRevision=target.revision;
+     else if(recordUuid(target.repeat)) returnRepeat=target.repeat;
      return 'inquiry';
     }
     if(target?.portal==='operator' && configuration.operator && (home==='operator' || home==='manager')) return 'operator';
@@ -285,19 +289,46 @@ export async function mountPortal(root:HTMLElement) {
    const profile=unwrap(await client.rpc('marketplace_public_profile',{p_profile:id}));
    if(!profile?.name) {show(labels.publicProfileUnavailable);return;}
    const card=el('article');
-   card.className='transport-card';
+   card.className='transport-card carrier-public-profile';
+   if(profile.carrier) {
+    const badge=el('p',labels.publicProfileCarrier);
+    badge.className='profile-approval';
+    card.append(badge);
+   }
    card.append(el('h2',profile.name));
-   if(profile.carrier) card.append(el('p',labels.publicProfileCarrier));
-   card.append(el('p',labels.completedCustomer+' · '+profile.completed_customer));
+   const metrics=el('div');
+   metrics.className='profile-metrics';
+   if(!profile.carrier || Number(profile.completed_customer)>0) metrics.append(el('p',labels.completedCustomer+' · '+profile.completed_customer));
    if(profile.carrier || Number(profile.completed_carrier)>0) {
-    card.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
+    metrics.append(el('p',labels.completedCarrier+' · '+profile.completed_carrier));
     const {data:rating}=await client.rpc('marketplace_carrier_rating',{p_profile:id});
     if(rating?.count) {
      const average=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(rating.average);
-     card.append(el('p',labels.carrierRating+' · '+average+'/5 ('+rating.count+')'));
+     metrics.append(el('p',labels.carrierRating+' · '+average+'/5 ('+rating.count+')'));
+    } else metrics.append(el('p',labels.carrierRatingEmpty));
+   }
+   card.append(metrics);
+   if(profile.carrier) {
+    const {data:showcase}=await client.rpc('carrier_public_showcase',{p_profile:id});
+    if(showcase) {
+     const {appendShowcase}=await import('./account-transport-preferences');
+     appendShowcase(card,showcase,labels);
     }
    }
+   try {
+    const prior=JSON.parse(sessionStorage.getItem('dzt-offer-profile-return') ?? 'null');
+    const destination=new URL(prior?.href ?? '',location.origin);
+    if(prior?.profile===id && destination.origin===location.origin &&
+     [links.load,links.customer].some(path=>path && new URL(path,location.origin).pathname===destination.pathname) &&
+     /^#offer-[0-9a-f-]{36}$/i.test(destination.hash)) {
+     const back=el('a',labels.carrierProfileBack);
+     back.className='button secondary';
+     back.href=destination.href;
+     body.append(back);
+    }
+   } catch {}
    body.append(card);
+   show('');
    return;
   }
   if(page==='load') {
@@ -665,6 +696,8 @@ export async function mountPortal(root:HTMLElement) {
     profileNavigation.append(anchor);
    }
    privateInfo.append(saved);
+   const {mountSavedLocations,mountCarrierShowcase}=await import('./account-transport-preferences');
+   let hasApprovedCarrierProfile=false;
    if(configuration.partner) {
     const preferred=preferredCarrierPlan(user.user_metadata?.dz_preferred_plan);
     if(user.user_metadata?.dz_signup_intent==='carrier' && preferred) {
@@ -687,6 +720,7 @@ export async function mountPortal(root:HTMLElement) {
      applicationStatus.append(el('p',labels[application.state] ?? application.state));
      if(application.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
      if(application.state==='approved') {
+      hasApprovedCarrierProfile=true;
       const actions=el('div');
       actions.className='actions';
       actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
@@ -711,11 +745,20 @@ export async function mountPortal(root:HTMLElement) {
     if(visible) visible.checked=record?.visible===true;
     if(record?.visible) {
      const profile=el('a',labels.publicProfile);
+     profile.className='button secondary';
      profile.href=links.publicProfile+'?id='+record.id;
      section.append(profile);
     }
     body.append(section);
    }
+   if(hasApprovedCarrierProfile) {
+    const showcase=profileSection('my-carrier-showcase',labels.carrierShowcase);
+    body.append(showcase);
+    await mountCarrierShowcase(showcase,client,labels,form);
+   }
+   const locations=profileSection('my-saved-locations',labels.savedLocations);
+   body.append(locations);
+   await mountSavedLocations(locations,client,labels,form);
    if(configuration.operator) {
     const {mountAccountSupport}=await import('./operator-portal');
     await mountAccountSupport({body,labels,form,el,show,client});
@@ -747,8 +790,9 @@ export async function mountPortal(root:HTMLElement) {
     });
    }
    sections();
-   if(location.hash==='#my-carrier-application') {
-    document.getElementById('my-carrier-application')?.scrollIntoView();
+   const sectionTarget=location.hash.slice(1);
+   if(['my-carrier-application','my-carrier-showcase','my-saved-locations'].includes(sectionTarget)) {
+    document.getElementById(sectionTarget)?.scrollIntoView();
    }
   } else if(page==='deletion') {
    const request=unwrap(await client.from('account_deletion_requests').select('id').eq('user_id',user.id).maybeSingle());

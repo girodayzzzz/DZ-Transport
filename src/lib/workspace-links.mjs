@@ -14,3 +14,10 @@ export function workspaceLoginTarget(params) {
 export function workspaceUnread(records) {
  return records.filter(record=>!record.read_at);
 }
+
+export function requestWorkspaceTarget(value) {
+ return typeof value==='string' && (
+  ['request-payment','inquiry-revision','questions'].includes(value) ||
+  (/^(chat|booking)-/.test(value) && isWorkspaceRecord(value))
+ ) ? value : '';
+}
