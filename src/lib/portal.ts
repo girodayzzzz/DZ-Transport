@@ -55,6 +55,10 @@ export async function mountPortal(root:HTMLElement) {
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry',revision:query.get('revision')}));
    sessionStorage.removeItem(requestReturnKey);
   } catch {}
+  if(configuration.partner && query.get('next')==='carrierApplication') try {
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'carrierApplication'}));
+   sessionStorage.removeItem(requestReturnKey);
+  } catch {}
   if(request) try {
    sessionStorage.removeItem(requestReturnKey);
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));
@@ -178,6 +182,10 @@ export async function mountPortal(root:HTMLElement) {
    try {
     const target=JSON.parse(sessionStorage.getItem(workspaceReturnKey) ?? 'null');
     sessionStorage.removeItem(workspaceReturnKey);
+    if(target?.portal==='carrierApplication' && configuration.partner) {
+     workspaceRecord='my-carrier-application';
+     return 'account';
+    }
     if(target?.portal==='inquiry') {
      if(recordUuid(target.revision)) returnRevision=target.revision;
      return 'inquiry';
@@ -488,6 +496,9 @@ export async function mountPortal(root:HTMLElement) {
     const record=location.hash.slice(1);
     if(['customer','carrier','manager'].includes(page) && (isWorkspaceRecord(record) || record==='notifications' && page!=='manager'))
      login.href+='?'+new URLSearchParams({next:page,record});
+    if(page==='account' && record==='my-carrier-application' && configuration.partner) {
+     login.href+='?next=carrierApplication';
+    }
     body.append(login);
    }
    return;
@@ -671,11 +682,16 @@ export async function mountPortal(root:HTMLElement) {
       move('account');
      });
      body.append(section);
-    } else if(application.state==='approved') body.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
-    else {
+    } else {
      const applicationStatus=profileSection('my-carrier-application',labels.application);
      applicationStatus.append(el('p',labels[application.state] ?? application.state));
      if(application.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
+     if(application.state==='approved') {
+      const actions=el('div');
+      actions.className='actions';
+      actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
+      applicationStatus.append(actions);
+     }
      body.append(applicationStatus);
     }
    }
@@ -731,6 +747,9 @@ export async function mountPortal(root:HTMLElement) {
     });
    }
    sections();
+   if(location.hash==='#my-carrier-application') {
+    document.getElementById('my-carrier-application')?.scrollIntoView();
+   }
   } else if(page==='deletion') {
    const request=unwrap(await client.from('account_deletion_requests').select('id').eq('user_id',user.id).maybeSingle());
    if(request) show(labels.saved);
@@ -769,7 +788,11 @@ export async function mountPortal(root:HTMLElement) {
       if(application.data?.state==='pending') body.append(el('p',labels.carrierReviewPending));
       body.append(authLink(application.data?.state?'support':'partnerApplication',
        application.data?.state?labels.support:labels.carrierJoin));
-     } else body.append(authLink('account',labels.account));
+     } else {
+      const account=authLink('account',labels.application);
+      account.hash='my-carrier-application';
+      body.append(account);
+     }
      return;
     }
    }

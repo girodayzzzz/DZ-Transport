@@ -2,7 +2,7 @@
 import {interactive,isProduction,isPilot} from '../lib/site-config.mjs';
 import settings from '../../config/site.json';
 import {t, booking} from '../lib/content';
-import {url} from '../lib/routes';
+import {asset,url} from '../lib/routes';
 import {copy, steps, pickup, delivery} from '../lib/form-copy';
 import {transport, location, cargo, regulated, temperature, schedule, customer, companyFields, recurringFields, cargoItem, oversized, partner, consents} from '../lib/form-schema.mjs';
 import {portalConfiguration} from '../lib/portal-config.mjs';
@@ -20,6 +20,12 @@ const postTo = useSupabase ? new URL(isPartner ? '/api/partner-application' : '/
 const claimResend=!isPartner && interactive && import.meta.env.PUBLIC_DZ_GUEST_CLAIM==='true' ? url(lang,'claimInquiry')+'?resend=1' : undefined;
 const portal = !isPartner && useSupabase ? portalConfiguration(import.meta.env,interactive,isPilot) : null;
 const formAuth = portal ? JSON.stringify({url:portal.url,key:portal.key}) : undefined;
+const shortcuts = [
+  ['car','vehicle',['Avtomobil','Car','Auto']],
+  ['pallet','pallet',['Palete','Pallets','Paletten']],
+  ['moving','moving',['Selitev','Moving','Umzug']],
+  ['other','cargo',['Drug tovor','Other cargo','Andere Ladung']]
+] as const;
 const strings = Object.fromEntries(Object.entries({...copy,...inquiryRouteCopy}).map(([key,value])=>[key,t(lang,value)]));
 ---
 {isPilot && <p class="notice">{t(lang,['Uporabite samo sintetične podatke za test.','Use synthetic test data only.','Verwenden Sie ausschließlich synthetische Testdaten.'])}</p>}
@@ -28,9 +34,9 @@ const strings = Object.fromEntries(Object.entries({...copy,...inquiryRouteCopy})
   <noscript><p class="notice">{t(lang,['Za izpolnjevanje obrazca omogočite JavaScript.','Enable JavaScript to use this form.','Aktivieren Sie JavaScript, um das Formular zu verwenden.'])}</p></noscript>
   {!isPartner && (
     <div class="wizard-progress">
-      <p data-progress role="status">{strings.step} 1 {strings.of} 6</p>
+      <div class="wizard-progress-heading"><p data-progress role="status">{strings.step} 1 {strings.of} {steps.length}</p><p data-current-step>{t(lang,steps[0])}</p></div>
       <ol>{steps.map((name,index)=><li data-marker aria-current={index===0?'step':undefined}>{t(lang,name)}</li>)}</ol>
-      <progress max="6" value="1" aria-label={strings.step}></progress>
+      <progress max={steps.length} value="1" aria-label={strings.step}></progress>
     </div>
     <aside class="inquiry-route-summary" data-route-summary hidden>
       <dl>
@@ -48,7 +54,16 @@ const strings = Object.fromEntries(Object.entries({...copy,...inquiryRouteCopy})
     </section>
   ) : (
     <>
-      <section data-step><h2 tabindex="-1">{t(lang,steps[0])}</h2><div class="form-grid" data-group="type"><Field field={transport} {lang}/></div></section>
+      <section data-step>
+        <h2 tabindex="-1">{t(lang,['Kaj prevažate?','What are you transporting?','Was möchten Sie transportieren?'])}</h2>
+        <div class="transport-choices">
+          {shortcuts.map(([type,image,label])=><button type="button" class="transport-choice" data-transport-choice={type} aria-pressed="false" disabled>
+            <img src={asset('images/'+image+'-420.webp')} alt="" width="420" height="260"/>
+            <span>{t(lang,label)}</span>
+          </button>)}
+        </div>
+        <div class="form-grid" data-group="type"><Field field={transport} {lang}/></div>
+      </section>
       <section data-step hidden>
         <h2 tabindex="-1">{t(lang,steps[1])}</h2>
         <p data-quick-handoff hidden>{strings.quickHandoff}</p>
