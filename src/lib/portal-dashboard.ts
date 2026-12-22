@@ -2,7 +2,7 @@ import {managerRouteIssues,pickupLeadDays,readManagerStop} from './manager-route
 import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
 import {deliveryPhotoToPdf} from './delivery-photo';
 import {mountWorkspaceListFilter} from './workspace-list-filter';
-import {mountInquiryTaskEditor,mountInquiryTasks,mountManagerAttention,mountManagerResponse} from './manager-operations';
+import {mountInquiryTaskEditor,mountInquiryTasks,mountManagerAttention,mountManagerResponse,mountManagerToday,mountManagerCaseActivity} from './manager-operations';
 import {revisionFields,type InquiryRevision} from './inquiry-revision';
 import {cargoContents,cargoPublicDraft,concreteCargo} from './cargo-review.mjs';
 import {phoneValid} from './form-core.mjs';
@@ -139,7 +139,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return unwrap(await client.from(table).select(columns).in(key,ids).order('created_at',{ascending:false}).limit(1000)) as unknown as Row[];
  };
  const managerFilter={term:'',status:'all',page:0};
- const managerQueue={reference:'',kind:'all',sort:'oldest'};
+ const managerQueue={reference:'',kind:'all',sort:'oldest',scope:'all',page:0};
  const listFilters=new Map<string,{term:string;status:string}>();
  let pendingQueueRecord:{id:string;title:string}|undefined;
  let openQueueRecord: (()=>void) | undefined;
@@ -1723,13 +1723,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const issueText=(issue:ReturnType<typeof managerRouteIssues>[number])=>issue.kind==='country' ? labels.workspaceQueueLocationCheck
    : labels[issue.side!]+ ' · '+issue.postal+' · '+labels.workspaceRoutePostcodeWarning.replace('{town}',issue.towns!.join(' / '));
   const operationUI={client,labels,el,form};
+  let drawerVersion=0;
+  let drawerInvoker:HTMLElement|undefined;
+  async function openManagerPayment(id:string,title:string,trigger:HTMLElement) {
+   const version=++drawerVersion;
+   let payment=document.getElementById('payment-'+id);
+   if(!payment) {
+    const [row]=await relatedRows('transport_payments',paymentColumns,'id',[id]);
+    const target=document.getElementById('payments');
+    if(!row || !target) throw Error(labels.workMissing);
+    if(version!==drawerVersion) return;
+    payment=document.getElementById('payment-'+id) ?? renderPaymentCard(target,row,new Map());
+   }
+   if(version!==drawerVersion) return;
+   if(!drawer.content.contains(trigger)) drawerInvoker=trigger;
+   drawer.open(title,payment,drawerInvoker);
+  }
   async function openManagedInquiry(id:string,title:string,trigger:HTMLElement,focus?:string) {
+   const version=++drawerVersion;
    const query=await client.from('transport_inquiries')
     .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id,updated_at')
     .eq('id',id).maybeSingle();
    const record=unwrap(query) as Row|null;
    if(!record) throw Error(labels.workMissing);
    const data=await inquiryRecords([record]);
+   if(version!==drawerVersion) return;
+   drawerInvoker=trigger;
    drawer.open(title,undefined,trigger);
    renderInquiries(drawer.content,[record],...data);
    const details=drawer.content.querySelector('details');
@@ -1752,18 +1771,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(node) drawer.open(request.title,node);
    else show(labels.workMissing);
   };
-  const workResponse=await client.rpc('portal_admin_marketplace_work',{
+  const queryWorkPage=(kind:string,reference:string,scope:string,sort:string,pos:number)=>client.rpc('manager_work_page',{
+   p_kind:kind==='routeReview'?'all':kind,p_reference:reference.trim(),p_sort:sort,p_scope:scope,p_offset:pos*20,p_payments:paymentsEnabled
+  });
+  const firstWork=await queryWorkPage(managerQueue.kind,managerQueue.reference,managerQueue.scope,managerQueue.sort,managerQueue.page);
+  const pagedWork=!firstWork.error && Array.isArray(firstWork.data);
+  const workResponse=pagedWork?firstWork:await client.rpc('portal_admin_marketplace_work',{
    p_kind:managerQueue.kind==='routeReview'?'all':managerQueue.kind,p_reference:managerQueue.reference.trim()
   });
   const marketplaceApproval=!workResponse.error;
   const workRpc=marketplaceApproval?'portal_admin_marketplace_work':'portal_admin_work';
-  const refreshQueue=()=>loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort);
+  const refreshQueue=()=>loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort,managerQueue.scope,managerQueue.page);
   const workForm=form(queue,[field('reference','reference',{optional:true,max:60,value:managerQueue.reference}),
    field('kind','status',{value:managerQueue.kind,options:['all','incoming',...(marketplaceApproval?['awaitingPublication','publishedWithoutOffers','expiredPickup']:[]),
-    'routeReview','applications','allocation',...(paymentsEnabled?['paymentIssues']:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])}),
+    ...(pagedWork?['corrections','awaitingCustomer']:[]),'routeReview','applications','allocation',
+    ...(paymentsEnabled?['paymentIssues',...(pagedWork?['checkoutWaiting']:[])]:[])].map(value=>[value,value==='routeReview'?labels.workspaceNeedsRouteReview:text(value)])}),
+   ...(pagedWork?[field('scope','managerQueueScope',{value:managerQueue.scope,options:[
+    ['all',labels.all],['mine',labels.managerQueueMine],['unassigned',labels.managerQueueUnassigned],['customer',labels.managerQueueCustomer]
+   ]})]:[]),
    field('sort','managerQueueSort',{value:managerQueue.sort,options:options(['managerQueueOldest','managerQueueRecent'])
     .map(([value,label])=>[value==='managerQueueRecent'?'recent':'oldest',label])})],
-   labels.search,async data=>loadWork(read(data,'kind'),read(data,'reference'),read(data,'sort')));
+   labels.search,async data=>loadWork(read(data,'kind'),read(data,'reference'),read(data,'sort'),read(data,'scope') || 'all',0));
   workForm.className='manager-queue-filters';
   const reviewFilter=el('button',labels.workspaceNeedsRouteReview);
   reviewFilter.type='button';
@@ -1784,6 +1812,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   };
   reset.addEventListener('click',()=>{
    setQueueFields('all','','oldest');
+   const scope=workForm.elements.namedItem('scope');
+   if(scope instanceof HTMLSelectElement) scope.value='all';
    workForm.requestSubmit();
   });
   workForm.querySelector('button')?.after(reset);
@@ -1802,7 +1832,18 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
   queueControls.append(reviewFilter,filterToggle);
   workForm.before(queueControls);
-  workForm.after(queueStatus,workResults);
+  const queuePager=el('div');
+  queuePager.className='dashboard-pager';
+  queuePager.hidden=true;
+  const queueBack=el('button',labels.dashboardPreviousPage);
+  const queueMore=el('button',labels.dashboardNextPage);
+  queueBack.type=queueMore.type='button';
+  queueBack.className=queueMore.className='button secondary';
+  const moveWorkPage=(offset:number)=>void loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort,managerQueue.scope,managerQueue.page+offset);
+  queueBack.addEventListener('click',()=>moveWorkPage(-1));
+  queueMore.addEventListener('click',()=>moveWorkPage(1));
+  queuePager.append(queueBack,queueMore);
+  workForm.after(queueStatus,workResults,queuePager);
   const pageSize=20;
   const records=el('div');
   const pager=el('div');
@@ -1848,6 +1889,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   let queueObserver:IntersectionObserver|undefined;
   let queueVersion=0;
+  const today=el('section');
+  overview.querySelector('h2')?.after(today);
   const attention=el('article');
   attention.id='managerAttention';
   overview.after(attention);
@@ -1859,7 +1902,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const metricsRequest=client.rpc('manager_inquiry_metrics',{p_days:30});
   const [metrics]=await Promise.all([
    metricsRequest,
-   marketplaceApproval ? loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort,workResponse) : refreshQueue(),
+   marketplaceApproval ? loadWork(managerQueue.kind,managerQueue.reference,managerQueue.sort,managerQueue.scope,managerQueue.page,workResponse) : refreshQueue(),
+   mountManagerToday(today,operationUI,openManagedInquiry,openManagerPayment,paymentsEnabled),
    mountManagerAttention(attention,operationUI,openManagedInquiry,created=>elapsedLabel(created,document.documentElement.lang,true) || labels.marketplaceUnderHour),
    refreshTasks(),
    mountManagerResponse(report,operationUI,openManagedInquiry)
@@ -1897,20 +1941,26 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(report.hidden) report.remove();
   if(!report.hidden || body.querySelector('#journeyMetrics')) link(overviewActions,'#view-managerReports','managerReports').className='button secondary';
   if(overviewActions.childElementCount) overview.querySelector('h2')?.after(overviewActions);
-  async function loadWork(kind:string,reference:string,sort:string,initial?:typeof workResponse) {
+  async function loadWork(kind:string,reference:string,sort:string,scope:string,pos:number,initial?:typeof workResponse) {
+   if(pos<0) return;
    const version=++queueVersion;
+   queueBack.disabled=queueMore.disabled=true;
    queueStatus.textContent=labels.working;
    workResults.setAttribute('aria-busy','true');
-   const response=initial ?? await client.rpc(workRpc,{p_kind:kind==='routeReview'?'all':kind,p_reference:reference.trim()});
+   const response=initial ?? (pagedWork?await queryWorkPage(kind,reference,scope,sort,pos)
+    :await client.rpc(workRpc,{p_kind:kind==='routeReview'?'all':kind,p_reference:reference.trim()}));
    if(version!==queueVersion) return;
    if(response.error) {
     if(response.error.code==='PGRST202') {queue.hidden=true;return;}
     workResults.removeAttribute('aria-busy');
+    queueBack.disabled=managerQueue.page===0;
+    queueMore.disabled=false;
     queueStatus.textContent=labels.error;return;
    }
-   const data=Array.isArray(response.data) ? response.data as Row[] : [];
+   const entries=Array.isArray(response.data) ? response.data as Row[] : [];
+   const data=pagedWork?entries.slice(0,20):entries;
    const publications=data.filter(row=>['publishedWithoutOffers','expiredPickup'].includes(String(row.kind))).map(row=>row.id);
-   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','expiredPickup','allocation'].includes(String(row.kind)));
+   const inquiryRows=data.filter(row=>['incoming','awaitingPublication','publishedWithoutOffers','expiredPickup','allocation','corrections','awaitingCustomer'].includes(String(row.kind)));
    const [publicationTimes,routes]=await Promise.all([
     publications.length ? client.rpc('manager_publication_times',{p_inquiries:publications}) : null,
     relatedRows('transport_inquiries','id,origin,destination,description','id',inquiryRows.map(row=>String(row.id)))
@@ -1919,7 +1969,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(version!==queueVersion) return;
    workResults.removeAttribute('aria-busy');
    if(!routes) {queueStatus.textContent=labels.error;return;}
-   Object.assign(managerQueue,{kind,reference,sort});
+   Object.assign(managerQueue,{kind,reference,sort,scope,page:pos});
    reviewFilter.setAttribute('aria-pressed',String(kind==='routeReview'));
    queueObserver?.disconnect();
    workResults.replaceChildren();
@@ -1927,8 +1977,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const routeIssues=new Map(routes.map(row=>[row.id,managerRouteIssues(readManagerStop(row.origin),readManagerStop(row.destination))]));
    const flagged=(id:Row[string])=>(routeIssues.get(id)?.length ?? 0)>0;
    const records=data.filter(row=>(paymentsEnabled || row.kind!=='paymentIssues') && (kind!=='routeReview' || flagged(row.id)));
-   queueStatus.textContent=records.length ? labels.managerQueueResults.replace('{count}',new Intl.NumberFormat(document.documentElement.lang).format(records.length))
-    : labels[kind==='routeReview'?'workspaceRouteReviewEmpty':'managerQueueEmpty'];
+   const format=new Intl.NumberFormat(document.documentElement.lang);
+   queuePager.hidden=!pagedWork || (pos===0 && entries.length<=20);
+   queueBack.disabled=pos===0;
+   queueMore.disabled=entries.length<=20;
+   queueStatus.textContent=pagedWork && (records.length || pos>0 || entries.length>20)
+    ? labels.managerQueuePage.replace('{page}',format.format(pos+1)).replace('{count}',format.format(records.length))+
+     (!records.length && kind==='routeReview'?' '+labels.managerQueueEmptyRoutePage:'')
+    : records.length?labels.managerQueueResults.replace('{count}',format.format(records.length))
+     :labels[kind==='routeReview'?'workspaceRouteReviewEmpty':'managerQueueEmpty'];
    if(!records.length) return;
    if(data.length===50) workResults.append(el('p',labels.managerQueueLimit));
    const showDate=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'});
@@ -1992,6 +2049,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     .sort((a,b)=>{
      const time=(row:Row)=>Date.parse(String(row.submitted_at ?? row.updated_at)) || Number.MAX_SAFE_INTEGER;
      const recent=(row:Row)=>Date.parse(String(row.updated_at)) || 0;
+     if(pagedWork) return 0;
      return Number(flagged(b.id))-Number(flagged(a.id)) ||
       (sort==='recent'?recent(b)-recent(a):time(a)-time(b)) || String(a.id).localeCompare(String(b.id));
     })
@@ -2014,7 +2072,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       return origin.town+' · '+origin.country+' → '+destination.country;
      return origin.town+' → '+destination.town;
     },[['wait','workWaitingSince'],['publishedWait','journeySincePublication'],['updated_at','workUpdated']],(parent,row)=>{
-    const key=row.kind==='expiredPickup'?'workspaceReviewDate':flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':row.kind==='paymentIssues'?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':'workReviewInquiry';
+    const isPayment=['paymentIssues','checkoutWaiting'].includes(String(row.kind));
+    const key=row.kind==='expiredPickup'?'workspaceReviewDate':flagged(row.id)?'workspaceReviewRoute':row.kind==='applications'?'workReviewApplication':isPayment?'workReviewPayment':row.kind==='allocation'?'assign':row.kind==='awaitingPublication'?'publicationReview':row.kind==='corrections'?'managerReviewCorrection':'workReviewInquiry';
     const open=el('button',labels[key]);
     open.type='button';
     open.dataset.reviewInquiry='';
@@ -2028,14 +2087,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      marker.className='manager-route-review-tag';
      flags.append(marker);
     }
-    if(route) flags.append(el('span',text(String(row.kind))));
+    if(route || isPayment) flags.append(el('span',text(String(row.kind))));
     const badge=parent.querySelector('.transport-status');
     if(badge) flags.append(badge);
     heading.before(flags);
     const header=el('div');
     header.className='manager-queue-context';
     if(row.responsible) header.append(el('p',labels.journeyNextActor+' · '+row.responsible));
-    const refLabel=row.kind==='applications' ? labels.application : row.kind==='paymentIssues' ? labels.workspaceTransportRef : labels.workspaceInquiryRef;
+    if(row.assignee || row.due_on) header.append(el('p',[row.assignee || labels.managerTaskUnassigned,
+     row.due_on?showDate.format(new Date(String(row.due_on)+'T00:00:00Z')):null].filter(Boolean).join(' · ')));
+    if(row.kind==='awaitingCustomer' || row.kind==='checkoutWaiting') header.append(el('p',labels.workCustomerNext));
+    const refLabel=row.kind==='applications' ? labels.application : isPayment ? labels.workspaceTransportRef : labels.workspaceInquiryRef;
     header.append(workspaceReference(refLabel,String(row.reference)));
     heading.after(header);
     parent.toggleAttribute('data-route-review',flagged(row.id));
@@ -2071,8 +2133,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     open.addEventListener('click',async()=>{
      open.disabled=true;
      try {
-      if(row.kind==='applications' || row.kind==='paymentIssues') {
-       const id=(row.kind==='applications'?'application-':'payment-')+row.id;
+      if(isPayment) await openManagerPayment(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open);
+      else if(row.kind==='applications') {
+       const id='application-'+row.id;
        const target=document.getElementById(id);
        if(target) drawer.open(labels[key]+' · '+shortWorkspaceReference(String(row.reference)),target,open);
        else {
@@ -2080,7 +2143,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         await refresh();
        }
       } else {
-       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,row.kind==='expiredPickup'?'publication':flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':undefined);
+       await openManagedInquiry(String(row.id),labels[key]+' · '+shortWorkspaceReference(String(row.reference)),open,row.kind==='expiredPickup'?'publication':flagged(row.id)?'cargo':row.kind==='awaitingPublication'?'publication':row.kind==='corrections'?'revision':undefined);
       }
      } catch {show(labels.error);}
      finally {open.disabled=false;}
@@ -2266,7 +2329,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      cargoPanel.append(warning);
     }
     cargoPanel.append(contact,review);
-    details.append(jump,cargoPanel);
+    const caseOverview=el('section');
+    caseOverview.className='manager-case-overview';
+    caseOverview.hidden=true;
+    caseOverview.dataset.inquirySection='case';
+    details.append(jump,caseOverview,cargoPanel);
     function jumpTo(panel:HTMLElement,key:string) {
      const button=el('button',labels[key]);
      button.type='button';
@@ -2394,6 +2461,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(!details.open || historyPanel.dataset.loaded) return;
      historyPanel.dataset.loaded='true';
      try {
+      if(await mountManagerCaseActivity(caseOverview,historyPanel,operationUI,String(row.id),
+       paymentsEnabled?openManagerPayment:undefined)) return;
       const rows=await relatedRows('transport_status_history','inquiry_id,status,created_at','inquiry_id',[String(row.id)]);
       if(rows.length) table(historyPanel,rows,[['status','status'],['created_at','date']]);
      } catch {delete historyPanel.dataset.loaded;}
@@ -3615,18 +3684,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return known;
  }
 
- async function paymentsPanel() {
-  const panel=section('payments');
-  if(page==='carrier') body.querySelector('#payoutActivity')?.after(panel);
-  if(page!=='carrier') panel.append(el('p',labels.testPayments));
-  const references=new Map<Row[string],Row[string]>(bookingOrders.map(order=>[order.inquiry_id,order.reference]));
-  for(const row of paymentRows) if(row.transport_reference) references.set(row.inquiry_id,row.transport_reference);
-  const missingIds=[...new Set(paymentRows.filter(row=>!references.get(row.inquiry_id)).map(row=>String(row.inquiry_id)))];
-  const inquiries=await relatedRows('transport_inquiries','id,reference,status','id',missingIds).catch(()=>[]);
-  for(const {id,reference} of inquiries) references.set(id,reference);
-  const inquiryStates=new Map(inquiries.map(row=>[row.id,row.status]));
-  const issued=page==='carrier' ? await carrierTransactionTable(panel,references,inquiryStates) : undefined;
-  for(const row of paymentRows) {
+ function renderPaymentCard(target:HTMLElement,row:Row,references:Map<Row[string],Row[string]>,issued?:Set<Row[string]>) {
    const item=el('details');
    item.id='payment-'+row.id;
    item.className='payment-card';
@@ -3645,7 +3703,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(reference) identifiers.append(workspaceReference(labels.workspaceTransportRef,String(reference)));
    identifiers.append(workspaceReference(labels.paymentIdentifier,String(row.id)));
    item.append(summary,identifiers);
-   panel.append(item);
+   target.append(item);
    if(page==='manager' && row.commission_minor!==null) {
     const gross=Number(row.gross_minor);
     const remaining=gross-Number(row.refunded_minor);
@@ -3737,7 +3795,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      upload.prepend(label);
     }
    }
-  }
+   return item;
+ }
+
+ async function paymentsPanel() {
+  const panel=section('payments');
+  if(page==='carrier') body.querySelector('#payoutActivity')?.after(panel);
+  if(page!=='carrier') panel.append(el('p',labels.testPayments));
+  const references=new Map<Row[string],Row[string]>(bookingOrders.map(order=>[order.inquiry_id,order.reference]));
+  for(const row of paymentRows) if(row.transport_reference) references.set(row.inquiry_id,row.transport_reference);
+  const missingIds=[...new Set(paymentRows.filter(row=>!references.get(row.inquiry_id)).map(row=>String(row.inquiry_id)))];
+  const inquiries=await relatedRows('transport_inquiries','id,reference,status','id',missingIds).catch(()=>[]);
+  for(const {id,reference} of inquiries) references.set(id,reference);
+  const inquiryStates=new Map(inquiries.map(row=>[row.id,row.status]));
+  const issued=page==='carrier' ? await carrierTransactionTable(panel,references,inquiryStates) : undefined;
+  for(const row of paymentRows) renderPaymentCard(panel,row,references,issued ?? undefined);
   if(page==='manager') {
    const payouts=await rpc('v8_admin_payouts',{}) as Row[];
    table(section('payoutActivity'),payouts.map(row=>({...row,amount_minor:asMoney(row.amount_minor)})),
