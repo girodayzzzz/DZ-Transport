@@ -1509,10 +1509,10 @@ for(const lang of ['sl','en','de']) test('customer request receipt, first offer 
  expect(submissions()[0].data.p_request).toBe(submissions()[1].data.p_request);
  await entry.getByRole('link',{name:dictionary.inquiryViewRequest}).click();
  const request=page.locator('#inProgress li.transport-card').filter({hasText:'Murska Sobota → Maribor'});
- await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ await expect(request.getByText(dictionary.requestAwaitingReview)).toBeVisible();
  await expect(request.getByRole('link',{name:dictionary.inquiryOpenChat})).toHaveCount(0);
  await page.reload();
- await expect(request.getByText(dictionary.inquiryWaiting)).toBeVisible();
+ await expect(request.getByText(dictionary.requestAwaitingReview)).toBeVisible();
  expect(submissions()).toHaveLength(2);
 
  receiveOffer();
@@ -1656,7 +1656,7 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
   await page.getByRole('button',{name:dictionary.login,exact:true}).click();
   await expect(page).toHaveURL(new RegExp(v7Routes.sl[role]+'/$'));
   await expect(page.locator('#overview')).toBeVisible();
-  await expect(page.locator('#overview').getByRole('heading',{name:dictionary.workAttention})).toBeVisible();
+  await expect(page.locator('#overview').getByRole('heading',{name:role==='customer'?dictionary.accountNext:dictionary.workAttention})).toBeVisible();
   if(role==='manager') {
    await expect(page.locator('#managerWork')).toContainText(loadReference);
    await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
