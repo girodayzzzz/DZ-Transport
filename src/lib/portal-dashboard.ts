@@ -3931,6 +3931,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       p_responsible:read(data,'cause')||null});
     });
     if(openCase(entry)) {
+     const canReply=order.party!==entry.requester_role && ['cancellation_pending','cancellation_information','cancellation_review'].includes(entry.state)
+      && !entry.history.some(log=>['agree','object'].includes(log.action));
+     const nextParty=entry.state==='cancellation_information'
+      ? labels.requestCaseInformation
+      : ['cancellation_pending','cancellation_review'].includes(entry.state) && !entry.history.some(log=>['agree','object'].includes(log.action))
+       ? labels[entry.requester_role==='customer'?'workCarrierNext':'workCustomerNext']
+       : labels.workManagerNext;
+     record.prepend(el('p',nextParty));
      if(order.party==='admin') {
       change('request_info','request_info',[detail()]);
       change('internal_note','internal_note',[detail()]);
@@ -3940,8 +3948,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       change('cancellationReject','reject',[detail()]);
      } else {
       if(entry.state==='cancellation_information') change('supply','supply',[detail()]);
-      if(order.party!==entry.requester_role && ['cancellation_pending','cancellation_information','cancellation_review'].includes(entry.state)
-       && !entry.history.some(log=>['agree','object'].includes(log.action))) {
+      if(canReply) {
        change('agree','agree',[detail(true)]);
        change('object','object',[detail()]);
       }
@@ -4136,7 +4143,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const bookingTarget=document.getElementById('booking-'+order);
     const delivery=currentBooking && paymentRows.find(row=>canConfirmDelivery(row,currentBooking,'customer'));
     actions.id='request-payment';
-    if(delivery) confirmDeliveryAction(actions,delivery);
+    if(currentBooking?.cases.some(openCase) && bookingTarget) primary('#booking-'+order,'bookingCaseStatus');
+    else if(delivery) confirmDeliveryAction(actions,delivery);
     else if(payment && ['checkout_pending','payment_failed'].includes(String(payment.state)) && !payment.review_reason && !currentBooking?.cases.some(openCase)) {
      form(actions,[],labels.resumePayment,async()=>checkout(String(payment.kind),
       payment.quote_id ? String(payment.quote_id) : null,undefined,String(payment.id)));

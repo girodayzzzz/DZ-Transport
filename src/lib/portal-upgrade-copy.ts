@@ -23,6 +23,7 @@ export const portalUpgradeCopy = {
  carrierProfileBack:['Nazaj na ponudbo','Back to the offer','Zurück zum Angebot'],
  offerReviewHeading:['Pregled ponudbe','Quote review','Angebotsübersicht'],
  offerSubmissionRetry:['Ponudba ni bila potrjena. Preverite, ali je povpraševanje še odprto. Vnos je ostal v obrazcu.','The quote was not confirmed. Check whether the inquiry is still open. Your entries are still in the form.','Das Angebot wurde nicht bestätigt. Prüfen Sie, ob die Anfrage noch offen ist. Ihre Eingaben sind weiterhin im Formular.'],
+ requestCaseInformation:['Za nadaljevanje pregleda so potrebni dodatni podatki.','The review requires additional information.','Für die Prüfung werden weitere Angaben benötigt.'],
  requestAwaitingReview:['Povpraševanje čaka na pregled pred objavo.','The inquiry is awaiting review before publication.','Die Anfrage wird vor der Veröffentlichung geprüft.'],
  requestAwaitingOffers:['Povpraševanje je odprto za ponudbe.','The inquiry is open for quotes.','Die Anfrage ist für Angebote geöffnet.'],
 } satisfies Record<string,string[]>;

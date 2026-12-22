@@ -328,6 +328,7 @@ export async function mountPortal(root:HTMLElement) {
     }
    } catch {}
    body.append(card);
+   show('');
    return;
   }
   if(page==='load') {

@@ -2044,6 +2044,7 @@ for(const width of [320,1366]) test('workspace screenshot · public carrier show
  await expect(profile.getByText(dictionary.publicProfileCarrier)).toBeVisible();
  await expect(profile).toContainText('4.8/5 (8)');
  await expect(profile).toContainText('Two trucks with tail lifts');
+ await expect(page.locator('[data-portal-status]')).toBeEmpty();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-carrier-showcase-'+width+'.png'),fullPage:true});
 });
