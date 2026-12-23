@@ -995,3 +995,22 @@
 @media (max-width: 420px) {
  .manager-today-list .button,.manager-case-payments .button {width: 100%; text-align: center}
 }
+
+.trip-issue {
+ color: var(--navy);
+ background: #fff3df;
+ border: 1px solid #e8c994;
+ border-radius: .65rem;
+ padding: .8rem 1rem;
+ margin-block: .7rem;
+ overflow-wrap: anywhere;
+}
+.trip-issue p {margin: .3rem 0 0}
+.trip-action-context {max-width: 46rem}
+.trip-primary {min-height: 44px}
+.assignment-links > details {min-width: 0; max-width: 100%}
+@media (max-width: 480px) {
+ .assignment-links,.customer-request-actions {display: flex; flex-wrap: wrap}
+ .assignment-links > :has(.trip-primary),
+ .assignment-links > .trip-primary,.customer-request-actions > .trip-primary {width: 100%}
+}

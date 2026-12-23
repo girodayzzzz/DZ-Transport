@@ -17,7 +17,7 @@ export function workspaceUnread(records) {
 
 export function requestWorkspaceTarget(value) {
  return typeof value==='string' && (
-  ['request-payment','inquiry-revision','questions'].includes(value) ||
+  ['request-payment','inquiry-revision','questions','trip-cancellation'].includes(value) ||
   (/^(chat|booking)-/.test(value) && isWorkspaceRecord(value))
  ) ? value : '';
 }
