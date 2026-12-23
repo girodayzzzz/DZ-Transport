@@ -1494,9 +1494,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const route=[booking?.origin ?? chat?.origin,booking?.destination ?? chat?.destination].filter(Boolean).join(' → ');
    return {...row,order_id:row.order_id,inquiryId:order?.inquiry_id ?? null,route,reference:shortReference,requestReference:reference,status,...dates.get(row.order_id)};
   });
-  const assignedPayments=paymentsEnabled ? await relatedRows('transport_payments',
-   'id,inquiry_id,state,review_reason,delivery_dispute,card_dispute,superseded,created_at','inquiry_id',
-   [...new Set(currentAssignments.flatMap(row=>row.inquiryId?[String(row.inquiryId)]:[]))]).catch(()=>[]) : [];
+  const assignedInquiries=[...new Set(currentAssignments.flatMap(row=>row.inquiryId?[String(row.inquiryId)]:[]))];
+  const assignedPaymentResult=paymentsEnabled && assignedInquiries.length ? await client.from('transport_payments')
+   .select('id,inquiry_id,state,review_reason,delivery_dispute,card_dispute')
+   .eq('partner_id',userId).in('inquiry_id',assignedInquiries).eq('superseded',false)
+   .order('created_at',{ascending:false}).limit(100) : null;
+  const assignedPayments=assignedPaymentResult?.data ?? [];
   const activeOrders=currentAssignments.filter(row=>row.status && !['completed','cancelled'].includes(String(row.status)));
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
   const events=activeOrders.flatMap(row=>[['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]
@@ -1612,7 +1615,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     ? requestPageHref(loadUrl,row.requestReference) : '';
    if(row.inquiryId && requestHref) requestReferences.set(row.inquiryId,String(row.requestReference));
    if(booking?.agreement?.schedule) parent.append(el('p',labels.bookingSchedule+' · '+String(booking.agreement.schedule)));
-   const payment=assignedPayments.find(item=>!item.superseded && item.inquiry_id===row.inquiryId);
+   const payment=assignedPayments.find(item=>item.inquiry_id===row.inquiryId);
    const issue=tripIssue(booking,payment,'carrier');
    renderTripIssue(parent,issue);
    const next=partnerSteps[String(row.status)];
