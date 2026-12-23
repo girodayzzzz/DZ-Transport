@@ -115,6 +115,7 @@ function noticeLink(row:Notice,labels:Labels,paths:Destinations) {
  if(row.event==='marketplace_bid_closed' && listing) return {href:listing+offer,label:labels.notificationOpenOffer};
  if(row.event==='marketplace_answer' && recordUuid(row.target_state)) return {href:paths.load+'?id='+row.target_state+'#questions',label:labels.workView};
  if(row.event==='marketplace_question' && reference) return {href:reference+'#questions',label:labels.workView};
+ if(row.event==='booking_cancellation' && reference) return {href:reference+'#trip-cancellation',label:labels.tripReviewCase};
  if(row.payment_id && reference) return {href:reference+'#request-payment',label:labels.workView};
  return reference?{href:reference,label:labels.workView}:null;
 }

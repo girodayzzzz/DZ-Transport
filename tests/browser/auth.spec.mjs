@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -208,6 +208,25 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     : v7 || (quickDeal && role==='eq.partner');
    return respond(approved ? {id:'approved-role'} : null);
   }
+  if(tripFixture && url.pathname.endsWith('/transport_request_page')) {
+   const authenticated=request.headers()['authorization']==='Bearer '+token;
+   return respond(authenticated && data.p_reference===loadId ? {
+    id:loadId,reference:loadId,state:'scheduled',role:partner?'carrier':'customer',order_id:orderId,
+    origin:'Murska Sobota',destination:'Maribor',agreed_schedule:'Monday 10:00',chat_id:chatId,
+    ...(tripFixture==='failed'?{payment_id:orderId}:{})
+   } : null);
+  }
+  if(tripFixture && url.pathname.endsWith('/booking_order_cases')) return respond([{
+   order_id:orderId,inquiry_id:loadId,reference:loadId,origin:'Murska Sobota',destination:'Maribor',status:'scheduled',
+   party:partner?'carrier':'customer',agreement:{schedule:'Monday 10:00',amount_minor:50000,currency:'EUR',carrier:'Fixture carrier',conditions:'Fixture terms'},cases:tripFixture==='cancellation'?[{
+    id:chatId,requester_role:'customer',reason:'changed_terms',description:'Fixture date change',transport_status:'scheduled',
+    state:'cancellation_pending',created_at:'2026-11-26T14:00:00Z',history:[]
+   }]:[]
+  }]);
+  if(['review','failed'].includes(tripFixture) && url.pathname.endsWith('/transport_payments')) return respond([{
+   id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:'payment_failed',gross_minor:50000,currency:'EUR',
+   review_reason:tripFixture==='review'?'delivery_dispute':null,created_at:'2026-11-26T14:00:00Z'
+  }]);
   if(canonicalRequest && url.pathname.endsWith('/transport_request_page')) {
    const authenticated=request.headers()['authorization']==='Bearer '+token;
    return respond(authenticated && data.p_reference===loadId ? {
@@ -859,7 +878,7 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  await page.getByRole('link',{name:'Cancel fixture checkout'}).click();
  await expect(page).toHaveURL(origin+links.customer);
  await showDashboard(page,'view-workAll');
- const paymentAction=page.locator('#inProgress').getByRole('link',{name:copy.inquiryPayment});
+ const paymentAction=page.locator('#inProgress').getByRole('link',{name:paymentLabels.resumePayment});
  await expect(paymentAction).toHaveClass(/primary/);
  await paymentAction.click();
  const payments=page.locator('#payments');
@@ -1998,6 +2017,47 @@ test('unpublished request reference survives sign-in and keeps the private detai
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+
+for(const role of ['customer','carrier']) test('workspace screenshot · trip issue from signed-out link · '+role,async({page},info)=>{
+ const {open,dictionary}=await setup(page,{v7:true,workspaceFixture:true,partner:role==='carrier',tripFixture:'cancellation'});
+ const width=role==='customer'?320:1366;
+ await page.setViewportSize({width,height:900});
+ await open('load','?ref='+loadId+'#trip-cancellation');
+ await expect(page.getByText('Fixture date change')).toHaveCount(0);
+ await page.locator('[data-portal-body]').getByRole('link',{name:dictionary.login}).click();
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.load+'?ref='+loadId+'#trip-cancellation');
+ const issue=page.locator('#requestDetails .trip-issue');
+ await expect(issue).toContainText(bookingCopy(1).changed_terms);
+ await expect(issue).toContainText(dictionary.workCarrierNext);
+ await expect(page.locator('#requestDetails .button.primary')).toHaveText(dictionary.tripReviewCase);
+ await expect(page.locator('#trip-cancellation')).toBeFocused();
+ await expect(page.getByText('Fixture date change')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-trip-'+role+'.png'),fullPage:true});
+});
+
+for(const mode of ['failed','review']) test('trip payment only offers Checkout when retry is available · '+mode,async({page})=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,v8:true,tripFixture:mode});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('load','?ref='+loadId+'#request-payment');
+ const detail=page.locator('#requestDetails');
+ const resume=detail.getByRole('button',{name:paymentCopy(1).resumePayment});
+ await expect(detail.locator('.trip-issue')).toContainText(mode==='failed'?dictionary.tripPaymentRetry:dictionary.tripPaymentReview);
+ if(mode==='failed') {
+  await resume.click();
+  await expect.poll(()=>calls.find(call=>call.path.endsWith('/api/transport-payments'))?.data).toMatchObject({action:'checkout'});
+ } else {
+  await expect(resume).toHaveCount(0);
+  await expect(detail.getByRole('link',{name:dictionary.tripReviewPayment})).toBeVisible();
+ }
+});
 
 test('a transport request opens and sends messages in its own conversation',async({page})=>{
  const {open,calls}=await setup(page,{v7:true,workspaceFixture:true,booking:true,canonicalRequest:'chat'});
