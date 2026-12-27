@@ -2460,6 +2460,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(!data) continue;
      const block=el('section');
      block.append(el('h3',labels[label]));
+     const locationSource=source?.routeSources?.[key];
+     if(locationSource==='directory' || locationSource==='manual') {
+      block.append(el('p',labels[locationSource==='directory'?'routeSourceDirectory':'routeSourceManual']));
+     }
      const facts=el('dl');
      const append=(name:string,value:unknown)=>{
       const field=inquiryFields.get(name);

@@ -34,19 +34,19 @@ export function nearbyPlace(country: string, place: string | undefined, search: 
 
 export const placeSearchKey=(value:string)=>value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 
-export function drawTransportMap(canvas:HTMLCanvasElement,routes:MapRoute[],selected?:MapRoute) {
- const ctx=canvas.getContext('2d');
- if(!ctx) return;
- const point=([lon,lat]:number[])=>[(lon+12)/44*canvas.width,(61-lat)/26*canvas.height] as const;
+type Coordinate=[number,number];
+
+function mapBackground(ctx:CanvasRenderingContext2D,project:(location:Coordinate)=>Coordinate) {
+ const {width,height}=ctx.canvas;
  ctx.fillStyle='#e5eff7';
- ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillRect(0,0,width,height);
  ctx.fillStyle='#f8fafc';
  ctx.strokeStyle='#a6bacb';
  ctx.lineWidth=1;
  for(const polygon of outlines) {
   ctx.beginPath();
   for(const [index,coordinate] of polygon.entries()) {
-   const [x,y]=point(coordinate);
+   const [x,y]=project(coordinate as Coordinate);
    if(index===0) ctx.moveTo(x,y);
    else ctx.lineTo(x,y);
   }
@@ -54,6 +54,68 @@ export function drawTransportMap(canvas:HTMLCanvasElement,routes:MapRoute[],sele
   ctx.fill();
   ctx.stroke();
  }
+}
+
+// GeoNames populated-place centroids, rounded for the inquiry map.
+const inquiryTownCentres:Record<string,Coordinate>={
+ 'SI-maribor':[15.646,46.556], // https://www.geonames.org/3195506/
+ 'SI-murska sobota':[16.166,46.663] // https://www.geonames.org/3194648/
+};
+
+export function approximateTown(country:string,town:string):Coordinate | undefined {
+ const name=placeSearchKey(town);
+ if(!country || !name) return;
+ const matches=Object.entries(places).filter(([id,data])=>id.startsWith(country+'-') && placeSearchKey(data.name)===name);
+ if(!matches.length) return inquiryTownCentres[country+'-'+name];
+ if(matches.length!==1) return;
+ const [,place]=matches[0];
+ return [place.lon,place.lat];
+}
+
+export function drawInquiryMap(canvas:HTMLCanvasElement,pickup?:Coordinate,delivery?:Coordinate) {
+ const stops=[pickup,delivery].filter((point):point is Coordinate=>Boolean(point));
+ const ctx=stops.length ? canvas.getContext('2d') : null;
+ if(!ctx) return false;
+ const longitudes=stops.map(([longitude])=>longitude);
+ const latitudes=stops.map(([,latitude])=>latitude);
+ const centre=[(Math.min(...longitudes)+Math.max(...longitudes))/2,(Math.min(...latitudes)+Math.max(...latitudes))/2];
+ const span=Math.max(2.4,(Math.max(...longitudes)-Math.min(...longitudes))*1.45,
+  (Math.max(...latitudes)-Math.min(...latitudes))*1.45*canvas.width/canvas.height);
+ const scale=canvas.width/span;
+ const project=([lon,lat]:Coordinate):Coordinate=>[canvas.width/2+(lon-centre[0])*scale,canvas.height/2-(lat-centre[1])*scale];
+ mapBackground(ctx,project);
+ const shared=pickup && delivery && pickup.every((coordinate,index)=>coordinate===delivery[index]);
+ if(pickup && delivery && !shared) {
+  ctx.beginPath();
+  ctx.setLineDash([9,8]);
+  ctx.strokeStyle='#a24a00';
+  ctx.lineWidth=3;
+  ctx.moveTo(...project(pickup));
+  ctx.lineTo(...project(delivery));
+  ctx.stroke();
+  ctx.setLineDash([]);
+ }
+ for(const [index,stop] of [pickup,delivery].entries()) {
+  if(!stop || shared && index===1) continue;
+  const [x,y]=project(stop);
+  ctx.fillStyle=index===0?'#14263d':'#a24a00';
+  ctx.beginPath();
+  ctx.arc(x,y,shared?22:17,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle='white';
+  ctx.font='bold 16px system-ui';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(shared?'A/B':index===0?'A':'B',x,y);
+ }
+ return true;
+}
+
+export function drawTransportMap(canvas:HTMLCanvasElement,routes:MapRoute[],selected?:MapRoute) {
+ const ctx=canvas.getContext('2d');
+ if(!ctx) return;
+ const point=([lon,lat]:number[]):Coordinate=>[(lon+12)/44*canvas.width,(61-lat)/26*canvas.height];
+ mapBackground(ctx,point);
  const route=(item:MapRoute,active:boolean)=>{
   const pickup=location(item.origin,item.pickup);
   const delivery=location(item.destination,item.delivery);

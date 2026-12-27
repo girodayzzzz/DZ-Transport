@@ -335,6 +335,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     manager_guest_details:publication?{details:{
      pickup:{pickupCity:publication==='postcode-mismatch'?'Golnik':'Murska Sobota',pickupPostal:publication==='postcode-mismatch'?'8311':'9000',pickupCountry:'SI',pickupAddress:'Private Street 42'},
      delivery:{deliveryCity:publication==='postcode-mismatch'?'Golnik':publication==='same-stop'?'Murska Sobota':'Maribor',deliveryPostal:publication==='postcode-mismatch'?'4204':publication==='same-stop'?'9000':'2000',deliveryCountry:'SI'},
+     routeSources:{pickup:'directory',delivery:'manual'},
      contact:{name:'Fixture Guest',email:'guest@example.invalid',phone:'+38640123456',company:'Fixture Co'},
      cargo:{make:'Fixture',model:'Van',lengthCm:450,regulated:'unknown'},schedule:{pickupDate:publicationPickupDate()}
     }}:null,
@@ -1162,6 +1163,8 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await expect(drawer.locator('.shipment-contact')).toContainText('Fixture Guest');
  await expect(drawer.getByRole('link',{name:labels.shipmentCall})).toHaveAttribute('href','tel:+38640123456');
  await expect(drawer.locator('.shipment-review')).toContainText('Not sure');
+ await expect(drawer.locator('.shipment-review')).toContainText('Selected from the postal directory');
+ await expect(drawer.locator('.shipment-review')).toContainText('Without postal directory selection');
  await expect(preview).toContainText('Fixture Van');
  await page.screenshot({path:info.outputPath('portal-inquiry-manager-mobile.png')});
  await drawer.locator('input[name=confirmCargo]').check();
@@ -1172,6 +1175,7 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  expect(writes[0].data).toMatchObject({p_category:'vehicle',p_origin:'SI',p_destination:'SI',
   p_details:{pickup_city:'Murska Sobota',delivery_city:'Maribor',length_cm:'450'}});
  expect(JSON.stringify(writes[0].data)).not.toContain('Private Street 42');
+ expect(writes[0].data.p_details).not.toHaveProperty('routeSources');
  await expect(queue.getByText(labels.publishedWithoutOffers,{exact:false}).last()).toBeVisible();
  await expect(page.locator('#journeyMetrics')).toContainText(labels.journeyNoData);
  await queue.getByRole('button',{name:labels.journeyNudge,exact:true}).click();

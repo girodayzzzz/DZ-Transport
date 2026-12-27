@@ -79,3 +79,5 @@ See the [V4 repository audit and delivery status](docs/V4-AUDIT.md) and [Google 
 The Manager route review uses a bundled projection of [GeoNames postal codes for Slovenia](https://download.geonames.org/export/zip/SI.zip),
 distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2026-12-21 snapshot contains postal codes and postal locality names only.
 Review flags are advisory because settlements and postal locality names can differ.
+The inquiry map also uses rounded town locations for [Maribor](https://www.geonames.org/3195506/) and
+[Murska Sobota](https://www.geonames.org/3194648/) from [GeoNames](https://www.geonames.org/) under CC BY 4.0.

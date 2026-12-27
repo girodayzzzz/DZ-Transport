@@ -377,3 +377,35 @@ legend{padding-inline:.3rem;font-weight:760}
 @media (max-width: 480px) {
  .submission-next .button.primary {width: 100%; text-align: center}
 }
+
+.inquiry-journey .wizard-progress ol {grid-template-columns:repeat(4,minmax(0,1fr))}
+.inquiry-route-layout {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;gap:1rem}
+.inquiry-route-stops {display:grid;gap:1rem;min-width:0}
+.inquiry-stop {padding:.85rem;border:1px solid var(--line);border-radius:.8rem;margin:0;min-width:0}
+.inquiry-stop legend {padding:0 .35rem;display:flex;align-items:center;gap:.45rem}
+.stop-pin {display:inline-grid;place-items:center;min-width:1.55rem;height:1.55rem;padding:0 .25rem;background:var(--navy);color:white;border-radius:50%;font-weight:750}
+[data-group=delivery] .stop-pin,.inquiry-map li:nth-child(2) .stop-pin {background:#a24a00}
+.route-place-suggestion,.inquiry-journey [data-group=schedule] h3 {grid-column:1/-1}
+.inquiry-map {margin:0;padding:.75rem;background:#eef4fb;border:1px solid var(--line);border-radius:.8rem;min-width:0}
+.inquiry-map canvas {width:100%;height:auto;border-radius:.5rem}
+.inquiry-map ul {padding:0;list-style:none;display:grid;gap:.4rem;margin:.5rem 0}
+.inquiry-map li {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
+.inquiry-map :is(canvas,ul)[hidden] {display:none}
+.inquiry-map figcaption {color:var(--quiet);font-size:.875rem}
+.inquiry-journey [data-group=type] {margin-bottom:1rem}
+.inquiry-journey [data-group=cargo]>.field:first-child {margin-bottom:1rem}
+.inquiry-journey [data-group=schedule] {margin-bottom:1.25rem}
+.inquiry-journey .summary section {border:1px solid var(--line);border-radius:.7rem}
+.inquiry-journey .summary-heading {align-items:center}
+.inquiry-journey .summary-heading button {min-height:44px}
+@media(min-width:761px) {
+ .inquiry-journey [data-route-summary]:not([hidden]) {float:right;width:15rem;margin-left:1rem}
+ .inquiry-journey [data-route-summary] dl {grid-template-columns:minmax(0,1fr)}
+ .inquiry-journey [data-step]:not([hidden]) {display:flow-root}
+}
+@media(max-width:760px) {
+ .inquiry-route-layout {grid-template-columns:minmax(0,1fr)}
+ .inquiry-journey .form-buttons {position:static}
+}
+.route-place-suggestion {font-size:.89rem;font-weight:700}
+.route-place-suggestion select {margin-top:.28rem}

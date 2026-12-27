@@ -8,7 +8,7 @@ import { grouping } from './form-schema.mjs';
 import { confirmationRoute, cargoTotals, localDate, scheduleError, phoneValid, reference, payload, emailDetails, submitReceipt } from './form-core.mjs';
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-const controls = (root:ParentNode) => [...root.querySelectorAll<Control>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];
+const controls = (root:ParentNode) => [...root.querySelectorAll<Control>('input[name]:not(:disabled),select[name]:not(:disabled),textarea[name]:not(:disabled)')];
 const get = <T extends HTMLElement = HTMLElement>(root:ParentNode,selector:string) => root.querySelector<T>(selector)!;
 
 export function initializeForms() {
@@ -20,6 +20,8 @@ function initialize(form:HTMLFormElement) {
  const kind = form.dataset.workflow!;
  const query = new URLSearchParams(location.search);
  const revision=query.get('revision');
+ const navigation=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined;
+ const restoringQuickEntry=navigation?.type==='reload';
  const repeat=kind==='inquiry' && recordUuid(query.get('repeat')) ? query.get('repeat') : null;
  const routeSummary=form.querySelector<HTMLElement>('[data-route-summary]');
  const revisionMode=kind==='inquiry' && query.has('revision');
@@ -34,6 +36,7 @@ function initialize(form:HTMLFormElement) {
  const next = form.querySelector<HTMLButtonElement>('[data-next]');
  const values = () => Object.fromEntries(controls(form).map(input=>[input.name,input instanceof HTMLInputElement && input.type==='checkbox' ? input.checked : input.value.trim()]));
  let active = 0;
+ let editingFromReview=false;
  let working = false;
  let finished = false;
  let fingerprint = '';
@@ -50,7 +53,7 @@ function initialize(form:HTMLFormElement) {
  const routeEditor=kind==='inquiry' ? mountInquiryRoute(form,strings) : undefined;
  const saveRecovery=()=>{
   if(kind==='inquiry' && recoveryOwner && !finished && (interacted || fingerprint)) {
-   saveInquiryDraft({path:draftPath,owner:recoveryOwner,fields:inquiryDraftFields(form),fingerprint,meta},true);
+   saveInquiryDraft({path:draftPath,owner:recoveryOwner,fields:inquiryDraftFields(form),routeSources:routeEditor?.sources(),fingerprint,meta},true);
   }
  };
  if(kind==='inquiry') {
@@ -61,6 +64,7 @@ function initialize(form:HTMLFormElement) {
  function restoreDraft(draft:ReturnType<typeof takeInquiryDraft>) {
   if(!draft) return;
   restoreInquiryFields(form,draft.fields);
+  routeEditor?.restoreSources(draft.routeSources);
   restoredContacts=true;
   interacted=true;
   fingerprint=draft.fingerprint;
@@ -75,7 +79,7 @@ function initialize(form:HTMLFormElement) {
   form.prepend(message);
  }
  function restoreRecovery() {
-  if(!interacted && recoveryOwner && !query.has('quick')) restoreDraft(takeInquiryDraft(draftPath,recoveryOwner,true));
+  if(!interacted && recoveryOwner && (!query.has('quick') || restoringQuickEntry)) restoreDraft(takeInquiryDraft(draftPath,recoveryOwner,true));
  }
  const login=document.createElement('a');
  login.hidden=true;
@@ -94,7 +98,7 @@ function initialize(form:HTMLFormElement) {
  }
  error.after(login);
  login.addEventListener('click',event=>{
-  if(saveInquiryDraft({path:draftPath,owner:accountOwner,fields:inquiryDraftFields(form),fingerprint,meta})) return;
+  if(saveInquiryDraft({path:draftPath,owner:accountOwner,fields:inquiryDraftFields(form),routeSources:routeEditor?.sources(),fingerprint,meta})) return;
   event.preventDefault();
   error.textContent=strings.failed;
  });
@@ -337,7 +341,9 @@ function initialize(form:HTMLFormElement) {
      panel.querySelectorAll('.cargo-item').forEach((row,index)=>{if(items[index]) fill(row,items[index]);});
     }
    }
-   fill(group,data[key] as Record<string,unknown> ?? {});
+   const fields=data[key] as Record<string,unknown> ?? {};
+   const legacyDescription=[fields.make,fields.model,fields.machineryType].filter(value=>typeof value==='string').join(' ');
+   fill(group,section==='cargo' && !fields.description ? {...fields,description:legacyDescription} : fields);
    if(section==='customer') {refresh();fill(group,data.contact as Record<string,unknown> ?? {});}
   }
   refresh();
@@ -381,7 +387,7 @@ function initialize(form:HTMLFormElement) {
  function valid(step:number,showErrors=true) {
   const entries=controls(steps[step]);
   const current=values();
-  const dateIssue=step===3 ? scheduleError(current.pickupDate,current.deliveryDate,localDate(),current.flexible === true) : '';
+  const dateIssue=steps[step].dataset.step==='contact' ? scheduleError(current.pickupDate,current.deliveryDate,localDate(),current.flexible === true) : '';
   const dateField=dateIssue==='deliveryPast'||dateIssue==='order' ? 'deliveryDate' : 'pickupDate';
   let first:Control|undefined;
   for (const input of entries) {
@@ -425,21 +431,33 @@ function initialize(form:HTMLFormElement) {
    nextSteps.textContent=strings.requestAfterSubmit;
    container.append(nextSteps);
   }
-  steps.slice(0,-1).forEach((step,index)=>{
+  const panels=[
+   {index:0,title:markers[0].textContent,groups:['pickup','delivery']},
+   {index:1,title:markers[1].textContent,groups:['type','cargo']},
+   {index:2,title:strings.summarySchedule,groups:['schedule']},
+   {index:2,title:strings.summaryContact,groups:['customer']}
+  ];
+  for(const {index,title,groups} of panels) {
+   const selectedGroups=groups.map(name=>get(steps[index],'[data-group="'+name+'"]')).filter(group=>!group.hidden);
+   if(!selectedGroups.length) continue;
    const block=document.createElement('section');
    const header=document.createElement('div');
    header.className='summary-heading';
    const heading=document.createElement('h3');
-   heading.textContent=markers[index].textContent;
+   heading.textContent=title;
    const edit=document.createElement('button');
    edit.type='button';
    edit.className='text-button';
    edit.textContent=strings.edit;
    edit.setAttribute('aria-label',strings.edit+' '+heading.textContent);
-   edit.addEventListener('click',()=>show(index));
+   edit.addEventListener('click',()=>{
+    editingFromReview=true;
+    show(index);
+    if(groups[0]==='customer') selectedGroups[0].querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled)')?.focus();
+   });
    header.append(heading,edit);
    block.append(header);
-   for (const group of step.querySelectorAll<HTMLElement>('[data-group]')) {
+   for (const group of selectedGroups) {
     if (group.dataset.title) {
      const sub=document.createElement('h4');
      sub.textContent=group.dataset.title;
@@ -476,7 +494,7 @@ function initialize(form:HTMLFormElement) {
     }
    }
    container.append(block);
-  });
+  }
  }
 
  function updateRouteSummary() {
@@ -488,7 +506,7 @@ function initialize(form:HTMLFormElement) {
    return place && country.value ? place+' · '+country.selectedOptions[0].textContent : '';
   };
   const pickup=stop('pickup'),delivery=stop('delivery');
-  routeSummary.hidden=active<2 || active===steps.length-1 || !pickup || !delivery;
+  routeSummary.hidden=active===0 || active===steps.length-1 || !pickup || !delivery;
   get(routeSummary,'[data-route-pickup]').textContent=pickup;
   get(routeSummary,'[data-route-delivery]').textContent=delivery;
  }
@@ -502,7 +520,8 @@ function initialize(form:HTMLFormElement) {
   get<HTMLProgressElement>(form,'progress').value=index+1;
   get(form,'[data-progress]').textContent=strings.step+' '+(index+1)+' '+strings.of+' '+steps.length;
   get(form,'[data-current-step]').textContent=markers[index]?.textContent ?? '';
-  previous!.hidden=index===0;
+  previous!.hidden=index===0 || editingFromReview;
+  next!.textContent=editingFromReview?markers[steps.length-1].textContent:strings.next;
   next!.hidden=index===steps.length-1;
   send.hidden=!next!.hidden;
   if(challenge) {
@@ -518,12 +537,12 @@ function initialize(form:HTMLFormElement) {
  refresh();
  if(!authConfiguration) restoreRecovery();
  if(routeSummary) {
-  get(routeSummary,'[data-edit-route]').addEventListener('click',()=>show(1));
+  get(routeSummary,'[data-edit-route]').addEventListener('click',()=>show(0));
   form.addEventListener('input',updateRouteSummary);
   form.addEventListener('change',updateRouteSummary);
  }
- if(kind==='inquiry' && !revisionMode && query.has('quick') && values().transportCategory) {
-  show(valid(0,false) ? 0 : valid(1,false) ? 1 : 2);
+ if(kind==='inquiry' && !revisionMode && !interacted && query.has('quick') && values().transportCategory) {
+  show(valid(0,false) ? 0 : 1);
  }
  if(kind==='partner') void startChallenge();
  form.addEventListener('change',refresh);
@@ -537,7 +556,10 @@ function initialize(form:HTMLFormElement) {
  next?.addEventListener('click',()=>{
   const invalid=valid(active);
   if (invalid) invalid.focus();
-  else show(active+1);
+  else if(editingFromReview) {
+   editingFromReview=false;
+   show(steps.length-1);
+  } else show(active+1);
  });
 
  form.addEventListener('submit',async event=>{
@@ -566,18 +588,19 @@ function initialize(form:HTMLFormElement) {
   }
   const grouped=sections();
   const routeReview=routeEditor?.confirmation();
-  const serialized=JSON.stringify([grouped,routeReview]);
+  const routeSources=routeEditor?.sources();
+  const serialized=JSON.stringify([grouped,routeReview,routeSources]);
   if (serialized!==fingerprint) {
    fingerprint=serialized;
    meta={kind,reference:reference(),submittedAt:new Date().toISOString(),language:document.documentElement.lang};
   }
-  const data={...payload(meta,grouped,current),...(routeReview ? {routeReview} : {})};
+  const data={...payload(meta,grouped,current),...(routeReview ? {routeReview} : {}),...(routeSources ? {routeSources} : {})};
   const outbound=siteKey ? {...data,turnstileToken:token,...(revisionMode?{revision,revisionVersion}:{})} : {...data,_subject:'DZ Transport | '+data.reference,inquiryDetails:emailDetails(data)};
   saveRecovery();
   working=true;
   send.disabled=true;
   if (previous) previous.disabled=true;
-  const locked=[...controls(form),...form.querySelectorAll<HTMLButtonElement>('.summary button')];
+  const locked=[...controls(form),...form.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([data-send]):not([data-prev])')];
   for (const control of locked) control.disabled=true;
   form.setAttribute('aria-busy','true');
   const label=send.textContent;
