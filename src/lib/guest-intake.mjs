@@ -1,4 +1,4 @@
-import {inquiryRoute} from './manager-route-review.mjs';
+import {inquiryRoute,postalSuggestions} from './manager-route-review.mjs';
 import {cargo,cargoItem,companyFields,countries,customer,grouping,location,oversized,partner,recurringFields,regulated,schedule,temperature} from './form-schema.mjs';
 import {concreteCargo} from './cargo-review.mjs';
 import {cargoTotals,phoneValid,scheduleError} from './form-core.mjs';
@@ -61,6 +61,11 @@ export function validateGuestInquiry(input,now=new Date()) {
  if(route.issues.length && input.routeReview!==route.fingerprint) {
   throw new IntakeFieldError('Route review required','routeConfirmed');
  }
+ const source=(side,stop)=>input.routeSources?.[side]==='directory' &&
+  postalSuggestions(stop).postcodes.includes(stop.postal) ? 'directory' : 'manual';
+ const routeSources=record(input.routeSources) ? {
+  pickup:source('pickup',route.origin),delivery:source('delivery',route.destination)
+ } : null;
  const goods=checked([...cargo[type],regulated,oversized,temperature],input.cargo);
  if(goods.description && !concreteCargo(goods.description)) throw new IntakeFieldError('Unspecified cargo','description');
  if(input.transportCategory==='nonRunning' && goods.running==='yes') throw new Error('Invalid cargo');
@@ -76,6 +81,7 @@ export function validateGuestInquiry(input,now=new Date()) {
      typeof input.additionalRequirements.marketing!=='boolean') throw new Error('Missing privacy acknowledgment');
  return {
   reference:input.reference,language:input.language,transportCategory:input.transportCategory,contact,pickup,delivery,
+  ...(routeSources ? {routeSources} : {}),
   ...(route.issues.length ? {routeReview:{confirmed:true,issues:route.issues}} : {}),
   cargo:{type,...goods},schedule:timing,additionalRequirements:{privacy:true,marketing:input.additionalRequirements.marketing,
    manualAssessment:['yes','unknown'].includes(goods.regulated) || goods.oversized==='yes' || type==='machinery'}

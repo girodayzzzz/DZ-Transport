@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {cargoPublicDraft} from '../src/lib/cargo-review.mjs';
+import {grouping,cargo as cargoFields} from '../src/lib/form-schema.mjs';
+import {inquiryRoute} from '../src/lib/manager-route-review.mjs';
 import {validateGuestInquiry} from '../src/lib/guest-intake.mjs';
 import {guestIntake} from '../functions/lib/guest-intake.mjs';
 import {onRequest} from '../functions/api/inquiry.js';
@@ -349,11 +351,13 @@ test('intake requires confirmation for each changed route and records it private
   set('pickup',pickup);
   set('delivery',delivery);
   assert.throws(()=>validateGuestInquiry(data,now),{field:'routeConfirmed'});
-  data.routeReview=JSON.stringify([stop(pickup),stop(delivery)]);
+  data.routeReview=inquiryRoute(data.pickup,data.delivery).fingerprint;
   const result=validateGuestInquiry(data,now);
   assert.equal(result.routeReview.confirmed,true);
   assert.equal(result.routeReview.issues[0].kind,kind);
   assert.deepEqual(result.pickup,data.pickup);
+  data.pickup.pickupAddress='Synthetic depot';
+  assert.throws(()=>validateGuestInquiry(data,now),{field:'routeConfirmed'});
   set('delivery',['Ljubljana','1000','DE']);
   if(kind==='postcode') assert.throws(()=>validateGuestInquiry(data,now),{field:'routeConfirmed'});
   set('pickup',['Golnik','4204','SI']);
@@ -362,4 +366,27 @@ test('intake requires confirmation for each changed route and records it private
   set('delivery',['Unlisted settlement','9999','SI']);
   assert.equal(validateGuestInquiry(data,now).routeReview,undefined);
  }
+});
+
+
+test('vehicle and machinery require a concrete description on direct intake',()=>{
+ for(const category of ['car','machinery']) {
+  const input={...fixture(),transportCategory:category,cargo:{regulated:'no',oversized:'no'}};
+  for(const field of cargoFields[grouping[category]].filter(field=>field.required && field.key!=='description')) {
+   input.cargo[field.key]=field.options[0]?.[0] ?? (field.type==='year'?'2018':['number','integer'].includes(field.type)?'10':'Synthetic detail');
+  }
+  assert.throws(()=>validateGuestInquiry(input,now),{field:'description'});
+  input.cargo.description='Paleta';
+  assert.throws(()=>validateGuestInquiry(input,now),{field:'description'});
+  input.cargo.description=category==='car'?'Classic Ford coupe':'Press with steel bed';
+  assert.equal(validateGuestInquiry(input,now).cargo.description,input.cargo.description);
+ }
+});
+
+
+test('directory provenance is recorded only for a matching postal entry',()=>{
+ const input=fixture();
+ input.routeSources={pickup:'directory',delivery:'directory'};
+ const result=validateGuestInquiry(input,now);
+ assert.deepEqual(result.routeSources,{pickup:'directory',delivery:'manual'});
 });

@@ -1,7 +1,15 @@
 import places from './marketplace-places.json';
+import {approximateTown,drawInquiryMap} from './marketplace-map';
 import {inquiryRoute,postalSuggestions} from './manager-route-review.mjs';
 
 export const inquiryRouteCopy={
+ routePlaceSuggestion:['Predlog iz imenika','Directory suggestion','Vorschlag aus dem Verzeichnis'],
+ routeSelectPlace:['Izberite kraj in poštno številko','Choose a town and postcode','Ort und Postleitzahl auswählen'],
+ routeMapApproximate:['Približne točke na ravni kraja. Črta je shematska.','Approximate town locations. The line is schematic.','Ungefähre Ortslagen. Die Linie ist schematisch.'],
+ routeMapPartial:['Prikazan je kraj, ki ga zemljevid pozna. Drugi kraj lahko vnesete ročno.','The map shows the location it recognises. You can enter the other town manually.','Die Karte zeigt den bekannten Ort. Den anderen Ort können Sie manuell eingeben.'],
+ routeMapUnavailable:['Zemljevid še nima točke za prikaz. Kraje lahko vnesete ročno.','No location to show on the map yet. You can enter towns manually.','Noch kein Ort für die Karte verfügbar. Sie können Orte manuell eingeben.'],
+ routeMapNoMatch:['Zemljevid teh krajev ne prepozna. Vneseno relacijo preverite v poljih zgoraj.','The map does not recognise these towns. Review the route in the fields above.','Die Karte kennt diese Orte nicht. Prüfen Sie die Strecke in den Feldern oben.'],
+ routeMapUnknown:['Točka ni na voljo','Location unavailable','Ort nicht verfügbar'],
  routeAcknowledge:['Potrjujem, da sem preveril kraj, poštno številko in državo.','I confirm that I checked the town, postcode and country.','Ich habe Ort, Postleitzahl und Land geprüft.'],
  routeReviewRequired:['Popravite relacijo ali potrdite preverjene podatke.','Correct the route or confirm the checked details.','Korrigieren Sie die Strecke oder bestätigen Sie die geprüften Angaben.'],
  routeUsePostcode:['Uporabi poštno številko {postal}','Use postcode {postal}','Postleitzahl {postal} verwenden'],
@@ -9,6 +17,8 @@ export const inquiryRouteCopy={
  routeCountryConflict:['Kraj in poštna številka se ujemata, državi pa se razlikujeta.','The town and postcode match but the countries differ.','Ort und Postleitzahl stimmen überein, die Länder unterscheiden sich.'],
  routeDraftRestored:['Vnos iz tega zavihka je obnovljen. Pred oddajo znova preverite relacijo.','Your entries from this tab were restored. Check the route again before submitting.','Ihre Eingaben aus diesem Tab wurden wiederhergestellt. Prüfen Sie die Strecke vor dem Absenden erneut.']
 };
+
+export type RouteSources={pickup:'directory'|'manual';delivery:'directory'|'manual'};
 
 export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string>) {
  const field=(name:string)=>form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement;
@@ -23,6 +33,8 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
   const city=field(prefix+'City');
   const postal=field(prefix+'Postal');
   const country=field(prefix+'Country');
+  const directorySelection={key:''};
+  const selectionKey=()=>JSON.stringify([city.value.trim(),postal.value.trim(),country.value]);
   const lists=[city,postal].map(input=>{
    const list=document.createElement('datalist');
    list.id=input.id+'-suggestions';
@@ -30,6 +42,23 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
    input.after(list);
    return list;
   });
+  const suggestionsLabel=document.createElement('label');
+  suggestionsLabel.className='field route-place-suggestion';
+  suggestionsLabel.hidden=true;
+  const suggestions=document.createElement('select');
+  suggestionsLabel.append(copy.routePlaceSuggestion,suggestions);
+  suggestions.addEventListener('change',()=>{
+   if(!suggestions.value) return;
+   const [town,postcode]=JSON.parse(suggestions.value) as [string,string];
+   city.value=town;
+   postal.value=postcode;
+   country.value=suggestions.selectedOptions[0].dataset.country!;
+   directorySelection.key=selectionKey();
+   suggestions.value='';
+   city.dispatchEvent(new Event('input',{bubbles:true}));
+   city.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  postal.closest('.field')!.after(suggestionsLabel);
   const warning=document.createElement('div');
   warning.className='notice route-field-review';
   warning.hidden=true;
@@ -40,12 +69,13 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
   usePostcode.className='text-button';
   usePostcode.addEventListener('click',()=>{
    postal.value=usePostcode.dataset.postcode ?? postal.value;
+   directorySelection.key=selectionKey();
    postal.focus();
    postal.dispatchEvent(new Event('input',{bubbles:true}));
   });
   warning.append(warningText,usePostcode);
   postal.closest('.field')!.append(warning);
-  return {city,postal,country,lists,warning,warningText,usePostcode};
+  return {city,postal,country,lists,warning,warningText,usePostcode,suggestions,suggestionsLabel,directorySelection,selectionKey};
  });
  const wrapper=document.createElement('div');
  wrapper.className='notice route-confirmation';
@@ -64,9 +94,16 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
  stops[1].warning.closest('fieldset')!.after(wrapper);
  let routeFingerprint='';
  const route=()=>{
-  const values=Object.fromEntries(stops.flatMap(({city,postal,country})=>[city,postal,country].map(input=>[input.name,input.value])));
+  const values=Object.fromEntries(['pickup','delivery'].flatMap(prefix=>
+   ['City','Postal','Country','Address','SiteType'].map(key=>[prefix+key,field(prefix+key).value])));
   return inquiryRoute(values);
  };
+ const canvas=form.querySelector<HTMLCanvasElement>('[data-inquiry-map]')!;
+ const description=form.querySelector<HTMLElement>('[data-map-description]')!;
+ const key=form.querySelector<HTMLElement>('[data-map-key]')!;
+ const pickupKey=form.querySelector<HTMLElement>('[data-map-pickup]')!;
+ const deliveryKey=form.querySelector<HTMLElement>('[data-map-delivery]')!;
+ let mapped='';
  function update() {
   const {origin,destination,issues,fingerprint}=route();
   if(routeFingerprint!==fingerprint) {
@@ -78,7 +115,24 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
   }
   for(const [index,stop] of stops.entries()) {
    const location=index===0?origin:destination;
+   if(stop.directorySelection.key!==stop.selectionKey()) stop.directorySelection.key='';
    const {towns,postcodes}=postalSuggestions(location);
+   const options=new Map<string,[string,string]>();
+   for(const [town,postal] of [...towns.map((town:string)=>[town,location.postal]),...postcodes.map(postal=>[location.town,postal])]) {
+    const pair:[string,string]=[town,postal];
+    options.set(JSON.stringify(pair),pair);
+   }
+   const matches=[...options].filter(([, [town,postal]])=>town!==location.town || postal!==location.postal).slice(0,8);
+   const optionsKey=JSON.stringify([location.country,matches]);
+   if(stop.suggestions.dataset.options!==optionsKey) {
+    stop.suggestions.dataset.options=optionsKey;
+    stop.suggestions.replaceChildren(new Option(copy.routeSelectPlace,''),...matches.map(([value,[town,postal]])=>{
+     const option=new Option([town,postal,location.country].join(' · '),value);
+     option.dataset.country=location.country;
+     return option;
+    }));
+   }
+   stop.suggestionsLabel.hidden=matches.length===0;
    [towns.length?towns:countryTowns(location.country),postcodes].forEach((suggestions,listIndex)=>{
     const list=stop.lists[listIndex];
     if(Array.from(list.options,option=>option.value).join('|')===suggestions.join('|')) return;
@@ -95,9 +149,33 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
    stop.usePostcode.dataset.postcode=suggestion;
    stop.usePostcode.textContent=suggestion ? copy.routeUsePostcode.replace('{postal}',suggestion) : '';
   }
+  const mapIdentity=JSON.stringify([origin.town,origin.country,destination.town,destination.country]);
+  if(mapIdentity!==mapped) {
+   mapped=mapIdentity;
+   const start=approximateTown(origin.country,origin.town);
+   const end=approximateTown(destination.country,destination.town);
+   const drawn=drawInquiryMap(canvas,start,end);
+   canvas.hidden=key.hidden=!drawn;
+   pickupKey.textContent=start?[origin.town,origin.country].join(' · '):copy.routeMapUnknown;
+   deliveryKey.textContent=end?[destination.town,destination.country].join(' · '):copy.routeMapUnknown;
+   description.textContent=drawn ? (start && end?copy.routeMapApproximate:copy.routeMapPartial)
+    : origin.town && destination.town && !start && !end ? copy.routeMapNoMatch : copy.routeMapUnavailable;
+  }
   wrapper.hidden=!issues.length;
   confirm.disabled=!issues.length;
  }
  update();
- return {update,confirmation:()=>confirm.checked && !confirm.disabled ? route().fingerprint : undefined};
+ return {
+  update,
+  confirmation:()=>confirm.checked && !confirm.disabled ? route().fingerprint : undefined,
+  restoreSources(sources:RouteSources|undefined) {
+   for(const [index,side] of (['pickup','delivery'] as const).entries()) {
+    if(sources?.[side]==='directory') stops[index].directorySelection.key=stops[index].selectionKey();
+   }
+  },
+  sources:():RouteSources=>({
+   pickup:stops[0].directorySelection.key?'directory':'manual',
+   delivery:stops[1].directorySelection.key?'directory':'manual'
+  })
+ };
 }

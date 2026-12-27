@@ -3,7 +3,7 @@ import {AxeBuilder} from '@axe-core/playwright';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {grouping} from '../../src/lib/form-schema.mjs';
-import {copy,steps} from '../../src/lib/form-copy.ts';
+import {copy,steps,summaryLabels} from '../../src/lib/form-copy.ts';
 
 const pilotBuild=process.env.DZ_PILOT_TEST_DIR;
 const origin=pilotBuild ? (process.env.SITE_URL || 'https://codex-production-portal-readiness.dz-transport.pages.dev') : 'https://dz-transport.test';
@@ -57,11 +57,10 @@ async function fillRequired(page) {
 }
 
 async function routeAndCargo(page,category,cities) {
- await byName(page,'transportCategory').selectOption(category);
- await btn(page,'Next').click();
  await fillRequired(page);
  if(cities) {await byName(page,'pickupCity').fill(cities[0]);await byName(page,'deliveryCity').fill(cities[1]);}
  await btn(page,'Next').click();
+ await byName(page,'transportCategory').selectOption(category);
  await expect(page.locator('[data-cargo]:visible')).toHaveAttribute('data-cargo',grouping[category]);
 }
 
@@ -70,8 +69,6 @@ for(const [locale,route,width] of [['sl','/povprasevanje/',320],['en','/en/inqui
   await useFiles(page,{configured:!pilotBuild});
   await page.setViewportSize({width,height:900});
   await page.goto(path(route));
-  await byName(page,'transportCategory').selectOption('car');
-  await page.locator('[data-next]').click();
   await fillRequired(page);
   for(const stop of ['pickup','delivery']) {
    await byName(page,stop+'Country').selectOption('SI');
@@ -96,6 +93,7 @@ for(const [locale,route,width] of [['sl','/povprasevanje/',320],['en','/en/inqui
   await expect(byName(page,'pickupPostal')).toHaveValue('4204');
   await expect(confirm).toBeHidden();
   await page.locator('[data-next]').click();
+  await byName(page,'transportCategory').selectOption('car');
   await expect(page.locator('[data-cargo]:visible')).toHaveAttribute('data-cargo','vehicle');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  });
@@ -134,7 +132,7 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await byName(page,'deliveryPlace').fill('10115');
  await page.locator('[data-quick-submit]').click();
  await expect(page.locator('select[name=transportCategory]')).toHaveValue('pallet');
- await expect(page.getByRole('status').filter({hasText:'Step 2 of 6'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Step 1 of 4'})).toBeVisible();
  await expect(byName(page,'pickupCountry')).toHaveValue('SI');
  await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
  await expect(byName(page,'deliveryCountry')).toHaveValue('DE');
@@ -155,6 +153,8 @@ for(const [prefix,inquiry,faq] of [
  if(prefix==='/en') await page.screenshot({path:info.outputPath('homepage.png'),fullPage:true});
 
  await page.goto(path(prefix+'/'+inquiry+'/'));
+ await fillRequired(page);
+ await page.locator('[data-next]').click();
  const choices=page.locator('.transport-choice');
  await expect(choices).toHaveCount(4);
  const category=byName(page,'transportCategory');
@@ -204,7 +204,7 @@ for (const category of Object.keys(grouping)) {
   await useFiles(page);
   await page.goto(path('/en/inquiry/'));
   await btn(page,'Next').click();
-  await expect(page.getByText('Complete this field.',{exact:true})).toBeVisible();
+  await expect(page.locator('#pickupCountry-error')).toHaveText('Complete this field.');
   await routeAndCargo(page,category);
   await fillRequired(page);
   if(category==='nonRunning') await byName(page,'running').selectOption('no');
@@ -216,8 +216,9 @@ for (const category of Object.keys(grouping)) {
   await expect(page.getByText('The pickup date cannot be in the past.')).toBeVisible();
   await byName(page,'pickupDate').fill('');
   await byName(page,'flexible').check();
+  await fillRequired(page);
   await btn(page,'Next').click();
-  await expect(page.getByRole('heading',{name:'Customer information'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Review and submit'})).toBeVisible();
  });
 }
 
@@ -236,15 +237,14 @@ test('a failed inquiry retains data, retry retains the reference, accepted inqui
  await byName(page,'regulated').selectOption('yes');
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
- await btn(page,'Next').click();
  await expect(byName(page,'customerType')).toHaveValue('business');
  await expect(byName(page,'company')).toBeVisible();
  await fillRequired(page);
  await btn(page,'Next').click();
  await expect(page.locator('[data-summary]')).toContainText('Sample for testing');
- await page.getByRole('button',{name:'Edit Customer information'}).click();
+ await page.getByRole('button',{name:'Edit Shipment contact'}).click();
  await expect(byName(page,'company')).toHaveValue('Sample for testing');
- await btn(page,'Next').click();
+ await btn(page,'Review and submit').click();
  await btn(page,'Submit inquiry').click();
  await expect(page.getByText('Complete this field.')).toBeVisible();
  await byName(page,'privacy').check();
@@ -372,7 +372,6 @@ test('cargo lines calculate and remove independently and appear in the review',a
  await expect(panel.locator('[data-weight]')).toHaveText('50');
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
- await btn(page,'Next').click();
  await fillRequired(page);
  await btn(page,'Next').click();
  await expect(page.locator('[data-summary] [data-volume]')).toHaveText('0.96');
@@ -396,7 +395,6 @@ test('corridor direction and recurring business details use their localized inqu
  await fillRequired(page);
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
- await btn(page,'Next').click();
  await expect(byName(page,'frequency')).toBeVisible();
  await byName(page,'frequency').fill('Monthly');
  await byName(page,'businessPattern').selectOption('once');
@@ -465,7 +463,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   for(const [index,service] of services.entries()){
    await page.goto(navigate(service));
    await page.locator('.page-hero .primary').click();
-   await expect(byName(page,'transportCategory')).toHaveValue(featuredCategories[index]);
+   await expect(page.locator('[name=transportCategory]')).toHaveValue(featuredCategories[index]);
   }
  }
  await page.setViewportSize({width:390,height:844});
@@ -473,15 +471,9 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  const quickSubmit=page.locator('[data-quick-submit]');
  await expect(quickSubmit).toBeInViewport({ratio:1});
  await page.locator('.service-card a[href*="transportCategory=pallet"]').first().click();
- await expect(byName(page,'transportCategory')).toHaveValue('pallet');
+ await expect(page.locator('[name=transportCategory]')).toHaveValue('pallet');
  await page.goto(navigate(inquiry)+'?transportCategory=invalid');
- await expect(byName(page,'transportCategory')).toHaveValue('');
- await next.click();
- await expect(page.locator('#transportCategory-error')).toHaveText(copy.required[locale]);
-
- const other=featuredCategories[(locale+1)%3];
- await byName(page,'transportCategory').selectOption(other);
- await next.click();
+ await expect(page.locator('[name=transportCategory]')).toHaveValue('');
  await fillRequired(page);
  await byName(page,'pickupCity').fill('Murska Sobota');
  await byName(page,'pickupPostal').fill('9000');
@@ -490,14 +482,16 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await byName(page,'pickupCountry').selectOption('SI');
  await byName(page,'deliveryCountry').selectOption('SI');
  await next.click();
+ await next.click();
+ await expect(page.locator('#transportCategory-error')).toHaveText(copy.required[locale]);
+ const other=featuredCategories[(locale+1)%3];
+ await byName(page,'transportCategory').selectOption(other);
  await fillRequired(page);
  await previous.click();
- await previous.click();
- await byName(page,'transportCategory').selectOption(category);
- await next.click();
  await expect(byName(page,'pickupCity')).toHaveValue('Murska Sobota');
  await expect(byName(page,'deliveryCity')).toHaveValue('Maribor');
  await next.click();
+ await byName(page,'transportCategory').selectOption(category);
  await fillRequired(page);
  if(category==='car'){
   await byName(page,'running').selectOption('no');
@@ -510,14 +504,13 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  }
  await next.click();
  await byName(page,'flexible').check();
- await next.click();
  await fillRequired(page);
  await byName(page,'contactMethod').selectOption(locale===0?'phone':'email');
  await next.click();
  await expect(page.locator('[data-summary]')).toContainText('Murska Sobota · 9000 · SI → Maribor · 2000 · SI');
- await btn(page,copy.edit[locale]+' '+steps[4][locale]).click();
+ await btn(page,copy.edit[locale]+' '+summaryLabels.summaryContact[locale]).click();
  await expect(byName(page,'email')).toHaveValue('transport@example.invalid');
- await next.click();
+ await btn(page,steps[3][locale]).click();
  await byName(page,'privacy').check();
  await btn(page,copy.send[locale]).click();
  await expect(page).toHaveURL(navigate(confirmation));
@@ -677,8 +670,7 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
  if(mode==='repeat') {
   await page.goto(path('/en/inquiry/?from=account&repeat='+inquiryId));
   await expect(page.getByRole('status',{name:''}).filter({hasText:'in a new draft'})).toBeVisible();
-  await expect(byName(page,'transportCategory')).toHaveValue('car');
-  await btn(page,'Next').click();
+  await expect(page.locator('[name=transportCategory]')).toHaveValue('car');
   await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
   await page.locator('[data-group="pickup"] .saved-location-picker select').selectOption(inquiryId);
   await expect(byName(page,'pickupCity')).toHaveValue('Maribor');
@@ -697,7 +689,6 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
  await fillRequired(page);
  await btn(page,'Next').click();
  await byName(page,'flexible').check();
- await btn(page,'Next').click();
  if(account) {
   await expect(byName(page,'email')).toHaveValue('owner@example.invalid');
   await expect(byName(page,'name')).toHaveValue('Signed-in customer');
@@ -756,12 +747,10 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
   await page.getByRole('link',{name:'Open request page'}).click();
   await page.getByRole('link',{name:'Update inquiry'}).click();
   await expect(page.getByText('Please correct the pickup city',{exact:true})).toBeVisible();
-  await expect(byName(page,'transportCategory')).toHaveValue('car');
-  await btn(page,'Next').click();
+  await expect(page.locator('[name=transportCategory]')).toHaveValue('car');
   await byName(page,'pickupCity').fill('Maribor');
   await btn(page,'Next').click();
   await expect(byName(page,'make')).toHaveValue(String(receipts[0].data.cargo.make));
-  await btn(page,'Next').click();
   await btn(page,'Next').click();
   await expect(page.getByText('The existing shipment contact will be used.')).toBeVisible();
   await expect(byName(page,'email')).toHaveCount(0);
@@ -838,7 +827,7 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   expect(page.url()).not.toContain('Ljubljana');
   expect(page.url()).not.toContain('10115');
   const progress=page.locator('[data-progress]');
-  await expect(progress).toHaveText(copy.step[locale]+' 2 '+copy.of[locale]+' 6');
+  await expect(progress).toHaveText(copy.step[locale]+' 1 '+copy.of[locale]+' 4');
   await expect(page.locator('[data-quick-handoff]')).toBeVisible();
   await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
   await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
@@ -848,14 +837,14 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   for(const name of ['pickupSiteType','deliverySiteType']) await byName(page,name).selectOption('commercial');
   const next=btn(page,copy.next[locale]);
   await next.click();
-  await expect(progress).toHaveText(copy.step[locale]+' 3 '+copy.of[locale]+' 6');
+  await expect(progress).toHaveText(copy.step[locale]+' 2 '+copy.of[locale]+' 4');
   await expect(page.locator('[data-route-pickup]')).toContainText('1000 Ljubljana');
   await expect(page.locator('[data-route-delivery]')).toContainText('10115 Berlin');
-  await expect(page.getByRole('heading',{name:steps[2][locale],exact:true})).toBeFocused();
+  await expect(page.getByRole('heading',{name:steps[1][locale],exact:true})).toBeFocused();
   await byName(page,'make').fill('Ford');
   await byName(page,'model').fill('Transit');
   await btn(page,copy.editRoute[locale]).click();
-  await expect(page.getByRole('heading',{name:steps[1][locale],exact:true})).toBeFocused();
+  await expect(page.getByRole('heading',{name:steps[0][locale],exact:true})).toBeFocused();
   await byName(page,'pickupCity').fill('Maribor');
   const review=page.locator('[data-group=pickup] .route-field-review');
   await expect(review).toBeVisible();
@@ -863,7 +852,7 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   await next.click();
   const confirm=byName(page,'routeConfirmed');
   await expect(confirm).toBeFocused();
-  await expect(progress).toHaveText(copy.step[locale]+' 2 '+copy.of[locale]+' 6');
+  await expect(progress).toHaveText(copy.step[locale]+' 1 '+copy.of[locale]+' 4');
   await page.screenshot({path:info.outputPath('portal-inquiry-mismatch-'+width+'.png')});
   if(locale===0) {
    const listId=await byName(page,'pickupPostal').getAttribute('list');
@@ -913,4 +902,61 @@ for(const [locale,home,inquiry,privacy,terms,cookies] of [
   if(target===privacy) await expect(page.getByRole('heading',{name:['Dokazilo o dostavi','Proof of delivery','Zustellnachweis'][locale]})).toBeVisible();
   if(target===cookies) await expect(page.getByRole('heading',{name:['Hiter vnos relacije','Quick route entry','Schnelle Streckeneingabe'][locale]})).toBeVisible();
  }
+});
+
+
+for(const width of [390,1366]) test('workspace screenshot · four-step map and special cargo · '+width,async({page},info)=>{
+ await useFiles(page,{configured:!pilotBuild});
+ await page.setViewportSize({width,height:900});
+ await page.goto(path('/en/inquiry/'));
+ await expect(page.locator('[data-progress]')).toHaveText('Step 1 of 4');
+ for(const [side,town,postal] of [['pickup','Murska Sobota','9000'],['delivery','Maribor','2000']]) {
+  const stop=page.locator('[data-group='+side+']');
+  await byName(page,side+'Country').selectOption('SI');
+  await byName(page,side+'Postal').fill(postal);
+  await stop.locator('.route-place-suggestion select').selectOption({label:town+' · '+postal+' · SI'});
+  await expect(byName(page,side+'City')).toHaveValue(town);
+  await byName(page,side+'SiteType').selectOption('commercial');
+ }
+ await expect(page.locator('[data-inquiry-map]')).toBeVisible();
+ await expect(page.locator('[data-map-description]')).toContainText('schematic');
+ await expect(page.locator('[data-map-pickup]')).toHaveText('Murska Sobota · SI');
+ await expect(page.locator('[data-map-delivery]')).toHaveText('Maribor · SI');
+ await page.locator('[data-step=route]').screenshot({path:info.outputPath('portal-inquiry-map-'+width+'.png')});
+ await btn(page,'Next').click();
+ await btn(page,'Other or special cargo').press('Enter');
+ await fillRequired(page);
+ await byName(page,'description').fill('Used steel press with separate guard');
+ await byName(page,'regulated').selectOption('unknown');
+ await page.locator('[data-step=cargo]').screenshot({path:info.outputPath('portal-inquiry-special-cargo-'+width+'.png')});
+ await btn(page,'Next').click();
+ await byName(page,'flexible').check();
+ await fillRequired(page);
+ await btn(page,'Next').click();
+ const review=page.locator('[data-summary]');
+ await expect(review).toContainText('Used steel press with separate guard');
+ await expect(review.getByRole('button',{name:/^Edit /})).toHaveCount(4);
+ await review.getByRole('button',{name:'Edit Route',exact:true}).click();
+ await byName(page,'pickupAddress').fill('Synthetic depot gate');
+ await btn(page,'Review and submit').click();
+ await expect(review).toContainText('Synthetic depot gate');
+ expect(page.url()).not.toContain('Synthetic');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.locator('[data-step=review]').screenshot({path:info.outputPath('portal-inquiry-review-'+width+'.png')});
+});
+
+test('manual route remains usable when the map cannot draw',async({page})=>{
+ await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
+ await useFiles(page);
+ await page.goto(path('/en/inquiry/'));
+ await fillRequired(page);
+ for(const side of ['pickup','delivery']) {
+  await byName(page,side+'Country').selectOption('SI');
+  await byName(page,side+'City').fill('Murska Sobota');
+  await byName(page,side+'Postal').fill('9000');
+ }
+ await expect(page.locator('[data-inquiry-map]')).toBeHidden();
+ await expect(page.locator('[data-map-description]')).toContainText('manually');
+ await btn(page,'Next').click();
+ await expect(page.locator('[data-step=cargo]')).toBeVisible();
 });

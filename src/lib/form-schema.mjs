@@ -58,6 +58,7 @@ export const cargo = {
   yesNo('tailLift',['Potrebna dvižna ploščad','Tail lift required','Ladebordwand erforderlich'])
  ],
  vehicle:[
+  cargoDescription,
   field('make',['Znamka vozila','Vehicle make','Fahrzeugmarke']),
   field('model',['Model vozila','Vehicle model','Fahrzeugmodell']),
   field('year',['Letnik','Production year','Baujahr'],'year'),
@@ -88,7 +89,7 @@ export const cargo = {
   yesNo('assembly',['Potrebno sestavljanje','Assembly required','Montage benötigt']),
   yesNo('disassembly',['Potrebno razstavljanje','Disassembly required','Demontage erforderlich']),additional
  ],
- machinery:[field('machineryType',['Vrsta stroja','Machinery type','Maschinentyp']),...dimensions,weight,
+ machinery:[cargoDescription,field('machineryType',['Vrsta stroja','Machinery type','Maschinentyp']),...dimensions,weight,
   field('equipmentNeeds',['Potrebna oprema za nakladanje','Loading equipment requirements','Benötigte Verladeausrüstung'],'textarea'),
   notes('specialHandling',['Posebne zahteve za ravnanje','Special handling requirements','Besondere Handhabungsanforderungen']),additional]
 };

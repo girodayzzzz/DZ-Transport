@@ -1,4 +1,6 @@
 export const portalUpgradeCopy = {
+ routeSourceDirectory:['Izbrano iz poštnega imenika','Selected from the postal directory','Aus dem Postverzeichnis ausgewählt'],
+ routeSourceManual:['Brez izbire iz poštnega imenika','Without postal directory selection','Ohne Auswahl aus dem Postverzeichnis'],
  accountNext:['Na potezi ste','Your next actions','Sie sind am Zug'],
  carrierToday:['Moje delo','My work','Meine Aufgaben'],
  repeatInquiry:['Ponovi povpraševanje','Repeat inquiry','Anfrage wiederholen'],

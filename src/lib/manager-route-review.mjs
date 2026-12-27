@@ -33,7 +33,8 @@ export function inquiryRoute(pickup={},delivery=pickup) {
   country:String(fields[prefix+'Country'] ?? '').trim()
  });
  const origin=stop(pickup,'pickup'), destination=stop(delivery,'delivery');
- const fingerprint=JSON.stringify([origin,destination]);
+ const fingerprint=JSON.stringify([origin,destination,...[[pickup,'pickup'],[delivery,'delivery']].map(([fields,prefix])=>
+  ['Address','SiteType'].map(key=>String(fields[prefix+key] ?? '').trim()))]);
  return {origin,destination,fingerprint,issues:managerRouteIssues(origin,destination)};
 }
 

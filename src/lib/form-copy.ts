@@ -61,9 +61,14 @@ export const copy = {
  referenceNote:['Referenca pomaga pri komunikaciji o oddaji.','Use this reference in correspondence about your submission.','Nutzen Sie diese Referenz bei Rückfragen zu Ihrer Anfrage.']
 };
 export const steps = [
- ['Vrsta prevoza','Transport type','Transportart'],['Prevzem in dostava','Pickup and delivery','Abholung und Zustellung'],
- ['Podatki o tovoru','Cargo information','Ladungsdaten'],['Termini','Transport schedule','Transporttermine'],
- ['Podatki stranke','Customer information','Kundendaten'],['Pregled in oddaja','Review and submit','Prüfen und senden']
+ ['Relacija','Route','Strecke'],
+ ['Tovor','Cargo','Ladung'],
+ ['Termin in kontakt','Schedule and contact','Termin und Kontakt'],
+ ['Pregled in oddaja','Review and submit','Prüfen und senden']
 ];
+export const summaryLabels={
+ summarySchedule:['Termin','Schedule','Termin'],
+ summaryContact:['Kontakt za pošiljko','Shipment contact','Kontakt zur Sendung']
+};
 export const pickup = ['Prevzem','Pickup','Abholung'];
 export const delivery = ['Dostava','Delivery','Zustellung'];

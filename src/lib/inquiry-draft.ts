@@ -1,9 +1,11 @@
+import type {RouteSources} from './inquiry-route-form';
+
 /** Short-lived, tab-local inquiry drafts. */
 const key='dzt-inquiry-auth-draft';
 const recoveryKey='dzt-inquiry-recovery';
 type InputValue=string|boolean;
 type Inputs=Record<string,InputValue[]>;
-type Draft={path:string;owner?:string;fields:Inputs;fingerprint:string;meta:object;expires:number};
+type Draft={path:string;owner?:string;fields:Inputs;routeSources?:RouteSources;fingerprint:string;meta:object;expires:number};
 
 export function saveInquiryDraft(draft:Omit<Draft,'expires'>,recovery=false) {
  try {
