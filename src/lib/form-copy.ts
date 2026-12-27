@@ -55,6 +55,9 @@ export const copy = {
  confirmationRoute:['Relacija','Route','Strecke'],
  confirmationSupport:['Vprašaj za stanje','Ask for an update','Nach dem Stand fragen'],
  partnerNext:['Skrbnik bo pregledal prijavo. O nadaljnjih korakih vas obvestimo prek vpisanih kontaktnih podatkov.','An administrator will review your application. We’ll use the contact details you provided to let you know the next steps.','Ein Administrator prüft Ihre Bewerbung. Über die nächsten Schritte informieren wir Sie über die angegebenen Kontaktdaten.'],
+ submissionReview:['Čaka na pregled','Awaiting review','Wartet auf Prüfung'],
+ submissionNextAction:['Kaj sledi','What happens next','Wie geht es weiter'],
+ submissionMyRequests:['Odpri moja povpraševanja','Open my requests','Meine Anfragen öffnen'],
  referenceNote:['Referenca pomaga pri komunikaciji o oddaji.','Use this reference in correspondence about your submission.','Nutzen Sie diese Referenz bei Rückfragen zu Ihrer Anfrage.']
 };
 export const steps = [

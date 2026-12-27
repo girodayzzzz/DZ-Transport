@@ -736,8 +736,14 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
  await expect(page.getByText('Your request has been received.')).toBeVisible();
  await expect(page.getByRole('link',{name:'Open request page'})).toHaveAttribute('href',origin+'/en/load/?ref='+requestReference);
  const claim=page.getByRole('link',{name:'Request a new link'});
- if(account) await expect(page.getByText(/Awaiting review. Track the status/)).toBeVisible();
+ const primary=page.locator('[data-confirmation-copy] .button.primary:visible');
+ await expect(primary).toHaveCount(1);
+ if(account) {
+  await expect(page.getByText(/Awaiting review. Track the status/)).toBeVisible();
+  await expect(primary).toHaveText('Open request page');
+ }
  if(!account && process.env.PUBLIC_DZ_GUEST_CLAIM==='true') {
+  await expect(primary).toHaveText('Request a new link');
   await page.route(origin+'/api/guest-claim',route=>route.fulfill({status:202,json:{ok:true}}));
   await claim.click();
   await expect(page.locator('[name=reference]')).toHaveValue(receipts[0].data.reference);
@@ -764,7 +770,7 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
   await btn(page,'Fixture verification').click();
   await btn(page,'Submit changes for review').click();
   await expect(page).toHaveURL(path('/en/load/?ref='+requestReference+'#inquiry-revision'));
-  await expect(page.getByText('Update under review',{exact:true})).toBeVisible();
+  await expect(page.locator('.customer-journey-status')).toContainText('Update under review');
   expect(receipts[1]).toMatchObject({authorization:'Bearer '+token,data:{revision:inquiryId,pickup:{pickupCity:'Maribor'}}});
   expect(saved.size).toBe(1);
  }

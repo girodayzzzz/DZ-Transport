@@ -1014,3 +1014,29 @@
  .assignment-links > :has(.trip-primary),
  .assignment-links > .trip-primary,.customer-request-actions > .trip-primary {width: 100%}
 }
+
+.customer-journey-status {
+ display: inline-block;
+ padding: .35rem .7rem;
+ border-radius: .45rem;
+ background: #e7eef8;
+ color: var(--navy);
+ font-weight: 750;
+}
+.offer-sort-control {margin-bottom: .65rem; max-width: 24rem}
+.offer-sort-help {font-size: .88rem; color: var(--quiet)}
+.offer-selection-recap {
+ padding: .8rem 1rem;
+ border: 1px solid #e8c994;
+ border-radius: .6rem;
+ background: #fff3df;
+ overflow-wrap: anywhere;
+}
+.offer-selection-recap dl {
+ display: grid;
+ grid-template-columns: minmax(0,1fr) minmax(0,1.3fr);
+ gap: .35rem .65rem;
+ margin-block: .7rem;
+}
+.offer-selection-recap dd {margin: 0; font-weight: 700}
+.offer-selection-recap p {margin: 0}
