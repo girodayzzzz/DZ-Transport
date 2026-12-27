@@ -296,6 +296,13 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     routes:[{origin_country:'SI',destination_country:'AT',sample:1,missed:1}],
     cases:[{...ticket,origin:'Maribor',destination:'Graz',first_published_at:'2026-12-18T10:00:00Z',first_offer:null}]});
   }
+  if(comparison==='mixed') {
+   const key=url.pathname.split('/').at(-1);
+   if(key==='transport_quotes' && url.searchParams.get('inquiry_id')?.includes(orderId)) return respond([{
+    id:orderId,inquiry_id:orderId,opportunity_id:null,status:'sent',amount_minor:45000,currency:'EUR',valid_until:'2099-12-31'
+   }]);
+   if(key==='booking_offer_details' && data.p_quote===orderId) return respond({carrier:'Manager offer',conditions:'Manual terms'});
+  }
   if(v7) {
    const fixtures={
     booking_commission_preview:5000,
@@ -305,12 +312,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     ]:[],
     marketplace_customer_offers:(marketplace || followUp && showFirstOffer)?[{
      id:loadId,inquiry_id:loadId,reference:loadReference,carrier:'Marketplace Carrier',amount_minor:50000,
-     currency:'EUR',vat:'Included',origin:followUp?'Murska Sobota':'Pickup fixture',destination:followUp?'Maribor':'Delivery fixture',schedule:followUp?null:'Monday',
+     currency:'EUR',vat:'Included',origin:followUp?'Murska Sobota':'Pickup fixture',destination:followUp?'Maribor':'Delivery fixture',schedule:followUp?null:comparison==='dates'?'2099-12-29':'Monday',
      conditions:followUp?'Transport nur nach vorheriger schriftlicher Lieferterminbestätigung. Bei der Abholung ist eine ebenerdige Zufahrt für das Transportfahrzeug erforderlich.':'Fixture terms',valid_until:'2026-12-31',status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
      ...(comparison?{profile:chatId}:{})
     },...(comparison?[{
      id:chatId,inquiry_id:loadId,reference:loadReference,carrier:'Second Carrier',amount_minor:40000,
-     currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:'Tuesday',
+     currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:comparison==='dates'?'2099-12-30':'Tuesday',
      conditions:'Second terms',valid_until:'2026-12-30',status:acceptedOffer===chatId?'accepted':'sent',actionable:!acceptedOffer
     }]:[])]:[],
     marketplace_carrier_rating:{count:7,average:4.7},
@@ -1350,7 +1357,7 @@ test('the owner can compare offers and cancel from the private part of a request
 });
 
 test('workspace screenshot · mobile offer comparison and confirmed booking',async({page},info)=>{
- const {open,calls}=await setup(page,{v7:true,marketplace:true,comparison:true,booking:true,workspaceFixture:true});
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,comparison:'dates',booking:true,workspaceFixture:true});
  await page.setViewportSize({width:390,height:844});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
@@ -1372,8 +1379,13 @@ test('workspace screenshot · mobile offer comparison and confirmed booking',asy
  await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerLowestFirst');
  await expect(cards.first().getByRole('heading',{name:'Second Carrier'})).toBeVisible();
  await expect(cards.first().locator('.offer-price strong')).toHaveText('€400.00');
+ await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerEarliestDate');
+ await expect(cards.first().getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
+ await offers.getByRole('combobox',{name:labels.offerSort}).selectOption('offerLowestFirst');
  await offers.screenshot({path:info.outputPath('portal-offer-comparison.png'),animations:'disabled'});
  await cards.first().locator('summary').getByText(labels.accept,{exact:true}).click();
+ await expect(cards.first().locator('.offer-selection-recap')).toContainText('Second Carrier');
+ await expect(cards.first().locator('.offer-selection-recap')).toContainText('€400.00');
  await cards.first().getByRole('checkbox',{name:bookingCopy(1).bookingConfirm}).check();
  await cards.first().getByRole('button',{name:labels.accept,exact:true}).click();
  const booking=offers.getByRole('link',{name:labels.orderOpen,exact:true});
@@ -1829,7 +1841,7 @@ test('mobile bell isolates chat and restores both quote targets through sign-in'
  const first=makeNotice('77200000-0000-0000-0000-000000000001',loadId);
  const second=makeNotice('77200000-0000-0000-0000-000000000002',chatId);
  const noticeState={read:false,feed:[first,second]};
- const options={v7:true,workspaceFixture:true,authNavigation:true,marketplace:true,comparison:true,
+ const options={v7:true,workspaceFixture:true,authNavigation:true,marketplace:true,comparison:'mixed',
   canonicalRequest:true,requestRole:'owner',noticeState};
  const {open}=await setup(page,options);
  const login=async tab=>{
@@ -1856,6 +1868,10 @@ test('mobile bell isolates chat and restores both quote targets through sign-in'
  await expect(page).toHaveURL(target+'#offer-'+loadId);
  await expect(page.locator('#offer-'+loadId)).toBeFocused();
  await expect(page.locator('#offer-'+chatId)).toBeVisible();
+ const comparison=page.locator('#marketplaceOffers .offer-comparison');
+ await expect(comparison.locator('.offer-card')).toHaveCount(3);
+ await expect(comparison.getByRole('heading',{name:'Manager offer'})).toBeVisible();
+ await expect(page.locator('.customer-journey-status')).toContainText('Published');
  const other=await context.browser().newContext();
  try {
   const signedOut=await other.newPage();

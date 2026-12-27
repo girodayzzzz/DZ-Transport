@@ -1,3 +1,4 @@
+import {offerScheduleDate} from './offer-schedule.mjs';
 import {managerRouteIssues,pickupLeadDays,readManagerStop} from './manager-route-review.mjs';
 import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
 import {deliveryPhotoToPdf} from './delivery-photo';
@@ -400,8 +401,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  function offerAcceptance(parent:HTMLElement,terms:HTMLDetailsElement,key:string,run:()=>Promise<void>,offer?:Row) {
   const confirm=action(parent,key,[field('confirm','bookingConfirm',{type:'checkbox'})],run).closest('details')!;
   if(offer) {
-   const recap=el('p',[String(offer.carrier ?? labels.partner),priceText(offer),descriptionText(offer.schedule),
-    labels[key==='payBid'?'offerNextCheckout':'offerNextConfirm']].join(' · '));
+   const recap=el('section');
+   recap.className='offer-selection-recap';
+   recap.append(el('h4',labels.offerSelectionRecap));
+   const facts=el('dl');
+   for(const [caption,value] of [
+    [labels.bookingSeller,descriptionText(offer.carrier)],
+    [labels.bookingTotal,priceText(offer)],
+    [labels.bookingSchedule,descriptionText(offer.schedule)]
+   ]) facts.append(el('dt',caption),el('dd',value));
+   recap.append(facts,el('p',labels[key==='payBid'?'offerNextCheckout':'offerNextConfirm']));
    confirm.querySelector('form')?.before(recap);
   }
   confirm.addEventListener('toggle',()=>{if(confirm.open) terms.open=true;});
@@ -431,29 +440,41 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(sortPrices && group.length>1) {
      const label=el('label');
      const sort=el('select');
-     for(const key of ['offerSort','offerLowestFirst','offerHighestFirst']) {
+     const dates=group.map(row=>offerScheduleDate(row.schedule));
+     const modes=['offerSort','offerLowestFirst','offerHighestFirst'];
+     if(dates.filter(Boolean).length>1) modes.push('offerEarliestDate');
+     for(const key of modes) {
       const option=el('option',labels[key]);
       option.value=key;
       sort.append(option);
      }
-     sort.setAttribute('aria-label',labels.offerSort);
-     label.append(sort);
-     comparison.append(label);
+     label.append(el('span',labels.offerSort),sort);
+     label.className='offer-sort-control';
+     const sortHelp=el('p');
+     sortHelp.className='offer-sort-help';
+     sortHelp.setAttribute('role','status');
+     comparison.append(label,sortHelp);
      const entries=Array.from(offerList.querySelectorAll('.transport-card'));
      const sortKey='dz-offer-sort:'+window.location.pathname+window.location.search+':'+id;
      const applySort=()=>{
       const direction=sort.value==='offerLowestFirst' ? 1 : -1;
       const indexes=group.map((_,index)=>index);
       if(sort.value!=='offerSort') indexes.sort((a,b)=>{
+       if(sort.value==='offerEarliestDate') return (dates[a] ?? '9999-99-99').localeCompare(dates[b] ?? '9999-99-99');
        const left=group[a],right=group[b];
-       return String(left.currency).localeCompare(String(right.currency)) || direction*(Number(left.amount_minor)-Number(right.amount_minor));
+       return String(left.currency).localeCompare(String(right.currency)) ||
+        Number(typeof right.amount_minor==='number')-Number(typeof left.amount_minor==='number') ||
+        direction*(Number(left.amount_minor)-Number(right.amount_minor));
       });
+      sortHelp.textContent=sort.value==='offerEarliestDate'?labels.offerDateSortHelp:
+       sort.value!=='offerSort' && new Set(group.map(row=>row.currency)).size>1?labels.offerCurrencySortHelp:'';
+      sortHelp.hidden=!sortHelp.textContent;
       const list=entries[0]?.parentElement;
       for(const index of indexes) list?.append(entries[index]);
      };
      try {
       const saved=sessionStorage.getItem(sortKey);
-      if(saved==='offerLowestFirst' || saved==='offerHighestFirst') sort.value=saved;
+      if(saved && modes.includes(saved)) sort.value=saved;
      } catch {}
      applySort();
      sort.addEventListener('change',()=>{
@@ -468,8 +489,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  function marketplaceOfferCards(panel:HTMLElement,marketplace:Row[],orders:Row[],direct=false,confirmedOrderUrl?:string,
   groupId?:(id:Row[string])=>string|undefined,payableTargets=new Map<Row[string],string>()) {
-   offerGroups(panel,marketplace,row=>String(row.carrier || labels.offerCarrierMissing),renderOffer,groupId,true,!direct);
-   function renderOffer(parent:HTMLElement,row:Row) {
+   offerGroups(panel,marketplace,row=>String(row.carrier || labels.offerCarrierMissing),
+    (parent,row)=>renderMarketplaceOffer(parent,row,orders,direct,confirmedOrderUrl,payableTargets),groupId,true,!direct);
+ }
+ function renderMarketplaceOffer(parent:HTMLElement,row:Row,orders:Row[],direct:boolean,confirmedOrderUrl?:string,
+  payableTargets=new Map<Row[string],string>()) {
     offerSummary(parent,row);
     if(profileUrl && row.profile) {
      const profile=link(parent,profileUrl+'?id='+row.profile,'publicProfile');
@@ -539,7 +563,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     action(parent,'marketplaceReject',[],async()=>{
      await rpc('decide_marketplace_offer',{p_offer:row.id,p_accept:false});
     });
-   }
  }
 
  function renderManualOffer(parent:HTMLElement,row:Row,hasPayment:boolean) {
@@ -556,7 +579,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(paymentsEnabled) return;
   if(details) offerAcceptance(parent,details,'accept',async()=>{
    await rpc('accept_customer_offer',{p_quote:row.id});
-  });
+  },row);
   else if(row.legacy_quick_deal) {
    parent.append(el('p',labels.acceptHelp));
    action(parent,'accept',[],async()=>{await rpc('accept_customer_offer',{p_quote:row.id});});
@@ -580,21 +603,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const publishedIds=new Set(publishedOffers.map(row=>row.id));
   const payable=bids.filter(row=>row.inquiry_id===request.reference && !publishedIds.has(row.id));
   const payableIds=new Set(payable.map(row=>row.id));
-  const manual=manualRows.filter(row=>row.opportunity_id===null && ['sent','accepted'].includes(String(row.status)) && !payableIds.has(row.id));
+  const manual=manualRows.filter(row=>row.opportunity_id===null && ['sent','accepted'].includes(String(row.status)) && !payableIds.has(row.id) && !publishedIds.has(row.id));
   const prepare=(rows:Row[]):Promise<Row[]>=>Promise.all(rows.map(async row=>{
    const terms=await rpc('booking_offer_details',{p_quote:row.id}) as Row|null;
    return {...terms,...row,vat:row.vat_treatment,inquiry_id:request.id,reference:request.reference};
   }));
   const [manualOffers,payableOffers]=await Promise.all([prepare(manual),prepare(payable)]);
-  const otherOffers=[...manualOffers,...payableOffers];
-  const validCount=new Set([...publishedOffers,...otherOffers].filter(offerCurrent).map(row=>row.id)).size;
-  if(!otherOffers.length && document.getElementById('request-offers')) return validCount;
-  const panel=section('offers');
-  panel.id=document.getElementById('request-offers')?'request-manual-offers':'request-offers';
-  panel.tabIndex=-1;
-  if(!manualOffers.length && !payableOffers.length) panel.append(el('p',requestOpen(request.state)?labels.inquiryWaiting:labels.noMoreOffers));
-  offerGroups(panel,otherOffers,row=>String(row.carrier || labels.offerCarrierMissing),(parent,row)=>{
-   if(payableIds.has(row.id)) renderPayableOffer(parent,row,Boolean(request.payment_id));
+  const allOffers:Row[]=[...publishedOffers,...manualOffers,...payableOffers].map(row=>({...row,inquiry_id:request.id}));
+  const validCount=new Set(allOffers.filter(offerCurrent).map(row=>row.id)).size;
+  const panel=section('marketplaceOffers');
+  const heading=panel.querySelector('h2')!;
+  heading.id='request-offers';
+  heading.tabIndex=-1;
+  panel.append(el('p',labels.workOfferCount+' · '+validCount));
+  if(!allOffers.length) {
+   panel.append(el('p',requestOpen(request.state)?labels.inquiryWaiting:labels.noMoreOffers));
+   return validCount;
+  }
+  const orderUrl=customerUrl && request.order_id ? customerUrl+'#booking-'+request.order_id : undefined;
+  offerGroups(panel,allOffers,row=>String(row.carrier || labels.offerCarrierMissing),(parent,row)=>{
+   if(publishedIds.has(row.id)) renderMarketplaceOffer(parent,row,[],true,orderUrl);
+   else if(payableIds.has(row.id)) renderPayableOffer(parent,row,Boolean(request.payment_id));
    else renderManualOffer(parent,row,Boolean(request.payment_id));
   },undefined,true,false);
   return validCount;
@@ -4206,10 +4235,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  async function ownerRevision(parent:HTMLElement,inquiryId:string) {
-  if(!recordUuid(inquiryId)) return false;
+  if(!recordUuid(inquiryId)) return null;
   const {data,error}=await client.rpc('transport_inquiry_revision',{p_inquiry:inquiryId});
   const revision=data as InquiryRevision|null;
-  if(error || !revision || (!revision.can_edit && !revision.latest)) return false;
+  if(error || !revision || (!revision.can_edit && !revision.latest)) return null;
   const panel=el('section');
   panel.className='transport-card';
   panel.id='inquiry-revision';
@@ -4224,7 +4253,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const paused=revision.latest?.state==='submitted';
   if(paused) panel.append(el('p',labels.inquiryRevisionPaused));
   parent.append(panel);
-  return paused;
+  return revision.latest?.state ?? null;
  }
 
  async function requestByReference(reference:string) {
@@ -4251,7 +4280,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
   }
   if(request.description) panel.append(el('p',String(request.description)));
-  const revisionPaused=request.role==='customer' && await ownerRevision(panel,String(request.id));
+  const revisionState=request.role==='customer' ? await ownerRevision(panel,String(request.id)) : null;
+  const revisionPaused=revisionState==='submitted';
+  let journeyStatus:HTMLElement|undefined;
+  if(request.role==='customer' && !request.order_id && requestOpen(request.state)) {
+   const status=revisionState==='requested'?'requestDetailsNeededStatus'
+    :revisionPaused?'revisionState_submitted':request.state==='awaiting_carrier_offer' && request.load_id?'requestPublishedStatus'
+     :['new_inquiry','under_review'].includes(String(request.state))?'requestReviewStatus':null;
+   if(status) {
+    journeyStatus=el('p',labels[status]);
+    journeyStatus.className='customer-journey-status';
+    panel.querySelector('.transport-status')?.replaceWith(journeyStatus);
+   }
+  }
   const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
   const actions=el('div');
   actions.className='actions';
@@ -4309,6 +4350,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      const editor=carrierStatusAction(actions,String(request.id),next);
      markTripPrimary(editor.closest('details')?.querySelector('summary'));
     } else if(payer && request.payment_id) primary(home+'#payment-'+request.payment_id,'inquiryPayment');
+    else if(payer && revisionState==='requested') primary('#inquiry-revision','inquiryRevision');
     else if(payer && !order && !revisionPaused) compare=primary('#request-offers','workOfferCompare');
     else if(bookingTarget) primary('#booking-'+order,'workViewProgress');
     else primary(home+(payer?record:'#assignment-'+order),payer?'workOwnRecord':'workManageAssignment');
@@ -4335,6 +4377,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),true) : [];
   if(request.role==='customer') {
    const count=await renderPrivateRequestOffers(request,publishedOffers);
+   if(count && journeyStatus && request.state==='awaiting_carrier_offer' && request.load_id && !revisionPaused && revisionState!=='requested')
+    journeyStatus.textContent=labels.requestPublishedWithOffers;
    if(compare && count) compare.textContent=labels.workOfferCompare+' ('+count+')';
    else if(compare) {
     const waiting=el('p',requestOpen(request.state)?labels[request.state==='awaiting_carrier_offer'?'requestAwaitingOffers':'requestAwaitingReview']:labels.noMoreOffers);
@@ -4514,17 +4558,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      offers.push(...next);
      if(next.length<100) break;
     }
-    const panel=section('marketplaceOffers');
-    {
+    if(access.pending_payment) for(let index=0;index<offers.length;index++) {
+     offers[index]={...offers[index],actionable:false};
+    }
+    if(!privateWorkspace) {
+     const panel=section('marketplaceOffers');
      const heading=panel.querySelector('h2')!;
      heading.id='request-offers';
      heading.tabIndex=-1;
+     const valid=offers.filter(offerCurrent).length;
+     panel.append(el('p',labels.workOfferCount+' · '+valid));
+     if(!offers.length) panel.append(el('p',requestOpen(load.state)?labels.inquiryWaiting:labels.noMoreOffers));
+     const orderUrl=customerUrl && access.order_id ? customerUrl+'#booking-'+access.order_id : undefined;
+     marketplaceOfferCards(panel,offers,[],true,orderUrl);
     }
-    const valid=offers.filter(offerCurrent).length;
-    panel.append(el('p',labels.workOfferCount+' · '+valid));
-    if(!offers.length) panel.append(el('p',requestOpen(load.state)?labels.inquiryWaiting:labels.noMoreOffers));
-    const orderUrl=customerUrl && access.order_id ? customerUrl+'#booking-'+access.order_id : undefined;
-    marketplaceOfferCards(panel,access.pending_payment ? offers.map(offer=>({...offer,actionable:false})) : offers,[],true,orderUrl);
    }
   }
   if(eligibleToBid && (!load.my_bid || renewal)) {

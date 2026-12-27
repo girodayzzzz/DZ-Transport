@@ -150,17 +150,30 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    </div>}
    {page==='contact' && <a class="button primary" href={url(lang,'inquiry')}>{quote}</a>}
    {page==='confirmation' && <>
-    <div data-confirmation-copy={JSON.stringify(confirmation)} hidden class="notice" role="status"><h2 tabindex="-1"></h2><p data-reference></p><p data-confirmed-route hidden></p><p data-next-step></p>
-     <p data-guest-tracking hidden>{t(lang,copy.guestTracking)}</p><p>{confirmation.referenceNote}</p>
-     {claimEnabled && <div data-claim-next hidden><p>{t(lang,guestClaimCopy.claimNext)}</p><p>{t(lang,guestClaimCopy.claimNoMail)}</p>
-      <a class="button secondary" href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a>
-     </div>}
-     <div class="actions">
-     {requestPageEnabled && <a data-request-page hidden class="button secondary" href={url(lang,'load')}>{t(lang,copy.requestPage)}</a>}
-     <a data-guest-tracking hidden class="button primary" href={url(lang,'contact')}>{t(lang,copy.confirmationSupport)}</a>
-     <a class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
-     </div>
-    </div>
+    <article data-confirmation-copy={JSON.stringify(confirmation)} hidden class="submission-confirmation">
+     <header>
+      <p class="submission-state">{t(lang,copy.submissionReview)}</p>
+      <h2 tabindex="-1"></h2>
+     </header>
+     <dl class="submission-facts">
+      <div><dt>{confirmation.reference}</dt><dd data-reference></dd></div>
+      <div data-confirmed-route hidden><dt>{confirmation.confirmationRoute}</dt><dd></dd></div>
+     </dl>
+     <section class="submission-next">
+      <h3>{t(lang,copy.submissionNextAction)}</h3>
+      <p data-next-step></p>
+      <p data-guest-tracking hidden>{t(lang,copy.guestTracking)}</p>
+      {claimEnabled && <div data-claim-next hidden><p>{t(lang,guestClaimCopy.claimNext)}</p><p>{t(lang,guestClaimCopy.claimNoMail)}</p></div>}
+      <div class="actions">
+       {requestPageEnabled && <a data-request-page hidden class="button primary" href={url(lang,'load')}>{t(lang,copy.requestPage)}</a>}
+       {portalEnabled && <a data-confirmation-account hidden class="button primary" href={url(lang,'customer')+'#inProgress'}>{t(lang,copy.submissionMyRequests)}</a>}
+       {claimEnabled && <a data-claim-action hidden class="button primary" href={url(lang,'claimInquiry')+'?resend=1'}>{t(lang,guestClaimCopy.claimResend)}</a>}
+       <a data-confirmation-support class="button secondary" href={url(lang,'contact')}>{t(lang,copy.confirmationSupport)}</a>
+       <a data-confirmation-home class="button secondary" href={url(lang,'home')}>{t(lang,['Nazaj na začetno stran','Back to the home page','Zurück zur Startseite'])}</a>
+      </div>
+      <p class="submission-reference-help">{confirmation.referenceNote}</p>
+     </section>
+    </article>
     <div data-confirmation-missing>
      <p>{t(lang,['V tem zavihku ni reference oddaje. Če ste obrazec že poslali in potrebujete potrditev, se obrnite na podporo.','There is no submission reference in this tab. If you already submitted the form and need confirmation, contact support.','In diesem Tab ist keine Versandreferenz verfügbar. Wenn Sie das Formular bereits gesendet haben und eine Bestätigung benötigen, wenden Sie sich an den Support.'])}</p>
      <div class="actions">
@@ -184,23 +197,41 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    if(entry) {
     const copy=JSON.parse(panel.dataset.confirmationCopy!);
     panel.querySelector('h2')!.textContent=entry.kind==='partner'?copy.partnerReceived:copy.received;
-    panel.querySelector('[data-reference]')!.textContent=copy.reference+' · '+entry.reference;
-    panel.querySelector('[data-next-step]')!.textContent=entry.kind==='partner' ? copy.partnerNext : entry.accountSubmission ? copy.accountInquiryNext : copy.inquiryNext;
+    panel.querySelector('[data-reference]')!.textContent=entry.reference;
+    const next=panel.querySelector<HTMLElement>('[data-next-step]')!;
+    next.textContent=entry.kind==='partner' ? copy.partnerNext : entry.accountSubmission ? copy.accountInquiryNext : copy.inquiryNext;
     const route=panel.querySelector<HTMLElement>('[data-confirmed-route]')!;
     if(entry.route) {
-     route.textContent=copy.confirmationRoute+' · '+entry.route;
+     route.querySelector('dd')!.textContent=entry.route;
      route.hidden=false;
     }
-    if(entry.kind==='inquiry' && !entry.accountSubmission) for(const element of panel.querySelectorAll<HTMLElement>('[data-guest-tracking]')) element.hidden=false;
     const request=panel.querySelector<HTMLAnchorElement>('[data-request-page]');
-    if(request && entry.kind==='inquiry') {
-     request.href=requestPageHref(request.href,entry.requestReference ?? entry.reference);
-     request.hidden=false;
-    }
+    const account=panel.querySelector<HTMLAnchorElement>('[data-confirmation-account]');
     const claim=panel.querySelector<HTMLElement>('[data-claim-next]');
-    if(claim && entry.claimAvailable) {
-     claim.hidden=false;
-     panel.querySelector<HTMLElement>('[data-next-step]')!.hidden=true;
+    const claimAction=panel.querySelector<HTMLAnchorElement>('[data-claim-action]');
+    const support=panel.querySelector<HTMLAnchorElement>('[data-confirmation-support]')!;
+    const home=panel.querySelector<HTMLAnchorElement>('[data-confirmation-home]')!;
+    if(entry.kind==='partner') {
+     home.classList.replace('secondary','primary');
+    } else if(entry.accountSubmission) {
+     if(request && entry.requestReference) {
+      request.href=requestPageHref(request.href,entry.requestReference);
+      request.hidden=false;
+     } else if(account) account.hidden=false;
+     else support.classList.replace('secondary','primary');
+    } else {
+     const tracking=panel.querySelector<HTMLElement>('[data-guest-tracking]')!;
+     tracking.hidden=false;
+     if(request && entry.requestReference) {
+      request.href=requestPageHref(request.href,entry.requestReference);
+      request.hidden=false;
+      request.classList.replace('primary','secondary');
+     }
+     if(claim && claimAction && entry.claimAvailable) {
+      claim.hidden=false;
+      claimAction.hidden=false;
+      next.hidden=true;
+     } else support.classList.replace('secondary','primary');
     }
     panel.hidden=false;
     panel.querySelector('h2')?.focus();

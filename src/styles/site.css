@@ -338,3 +338,42 @@ legend{padding-inline:.3rem;font-weight:760}
 .inquiry-journey .route-field-review .text-button {padding-inline:0;text-align:start}
 
 .inquiry-journey .saved-location-picker{display:grid;gap:.3rem;grid-column:1\/-1}
+
+.submission-confirmation {
+ max-width: 46rem;
+ margin-inline: auto;
+ padding: clamp(1rem, 4vw, 2rem);
+ border: 1px solid var(--line);
+ border-radius: 1rem;
+ background: var(--paper);
+ box-shadow: 0 8px 30px #1026410c;
+ overflow-wrap: anywhere;
+}
+.submission-confirmation h2 {font-size: clamp(1.45rem, 4vw, 2.25rem)}
+.submission-state {
+ display: inline-block;
+ margin-bottom: .65rem;
+ padding: .25rem .7rem;
+ border-radius: .45rem;
+ background: #e8f0fa;
+ color: var(--navy);
+ font-weight: 750;
+}
+.submission-facts {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr));
+ gap: .75rem;
+ margin-block: 1.25rem;
+}
+.submission-facts > div {
+ padding: .8rem 1rem;
+ border-radius: .6rem;
+ background: #f1f5fa;
+}
+.submission-facts dt,.submission-reference-help {font-size: .88rem; color: var(--quiet)}
+.submission-facts dd {margin: .2rem 0 0; color: var(--navy); font-weight: 750}
+.submission-next {border-top: 1px solid var(--line); padding-top: 1rem}
+.submission-reference-help {margin: .8rem 0 0}
+@media (max-width: 480px) {
+ .submission-next .button.primary {width: 100%; text-align: center}
+}
