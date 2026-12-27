@@ -6,7 +6,7 @@ export const authCopy={
  operatorEntryTitle:['Prijava v portal za operaterje','Sign in to the operator portal','Im Mitarbeiterportal anmelden'],
  operatorEntryIntro:['Za upravljanje kontaktov, povabil in podpore uporabnikom se prijavite s potrjenim e-poštnim naslovom in odobrenim dostopom do portala.','Manage contacts, invitations and account support. Sign in with a verified email address and approved portal access.','Verwalten Sie Kontakte, Einladungen und die Kontobetreuung. Melden Sie sich mit einer bestätigten E-Mail-Adresse und einer Freigabe für das Portal an.'],
  operatorEntryHelp:['Potrebujete dostop do portala?','Need access to the portal?','Benötigen Sie Zugang zum Portal?'],
- authPhotoTitle:['Prevozi po Sloveniji in Evropi','Transport across Slovenia and Europe','Transporte in Slowenien und Europa'],
+ authPhotoTitle:['Prevozi po Evropi','Transport across Europe','Europaweite Transporte'],
  operatorPhotoTitle:['Kontakti in podpora uporabnikom','Contacts and account support','Kontakte und Kontobetreuung'],
  authMethodDivider:['ali','or','oder'],
 };
