@@ -434,3 +434,6 @@ legend{padding-inline:.3rem;font-weight:760}
  .browser-storage-table td:last-child {border-bottom:0}
  .browser-storage-table td span {display:block;font-weight:700}
 }
+
+.route-distance {font-weight:650;margin-block:.6rem;overflow-wrap:anywhere}
+.route-distance small {display:block;font-weight:400;color:var(--quiet)}

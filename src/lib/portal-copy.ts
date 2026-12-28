@@ -4,6 +4,7 @@ import {workspaceCopy} from './workspace-copy';
 import {claimTitle,guestClaimCopy} from './guest-claim-copy';
 import {copy as formCopy} from './form-copy';
 import {v7Copy} from './v7-copy';
+import {routeDistanceCopy} from './route-distance.mjs';
 
 export const portalTitles = {
  claimInquiry:claimTitle,
@@ -26,6 +27,7 @@ export const portalTitles = {
 };
 
 export const portalCopy = {
+ ...routeDistanceCopy,
  journeyMetrics:['Odzivnost na povpraševanja','Request response metrics','Kennzahlen zur Anfragebearbeitung'],
  journeyPeriod:['Zadnje obdobje','Recent period','Letzter Zeitraum'],
  journeySubmissions:['Oddana povpraševanja','Requests submitted','Eingegangene Anfragen'],
