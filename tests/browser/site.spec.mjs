@@ -1061,7 +1061,8 @@ for(const [locale,home,inquiry] of [[0,'/','/povprasevanje/'],[1,'/en/','/en/inq
   await quickStop(page,'pickup').fill('Unlisted rural stop');
   await quickStop(page,'delivery').fill('2000');
   await quick.focus();
-  await expect(quick).toBeInViewport({ratio:1});
+  // Allow for subpixel rounding at the viewport edge with enlarged text.
+  await expect(quick).toBeInViewport({ratio:0.999});
   await quick.press('Enter');
   await expect(page).toHaveURL(path(inquiry)+'?quick=1');
   await expect(byName(page,'pickupCity')).toHaveValue('Unlisted rural stop');
