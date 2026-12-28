@@ -76,6 +76,7 @@ const accountMenu={
 };
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)
  && !isPortal(page) && !['inquiry','partners','confirmation','missing'].includes(page) ? company.analytics.cloudflareToken : '';
+const hasMobileQuote=!isPortal(page) && !['inquiry','partners','confirmation','privacy','terms','cookies'].includes(page);
 const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPages].includes(page);
 ---
 <!doctype html>
@@ -116,7 +117,8 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  <link rel="apple-touch-icon" href={asset('apple-touch-icon.png')} sizes="180x180"/>
  {!noindex && <script type="application/ld+json" set:html={JSON.stringify({'@context':'https://schema.org','@graph':schema}).replace(/</g,'\\u003c')}/>}
 </head>
-<body>
+<body data-has-mobile-quote={hasMobileQuote || undefined}>
+ <div data-site-flow>
  <a class="skip" href="#main">{t(lang,['Preskoči na vsebino','Skip to content','Zum Inhalt springen'])}</a>
  {isPilot ? <p class="preview-status">{t(lang,['Zaprt pilot · samo testni podatki','Closed pilot · synthetic data only','Geschlossener Pilot · nur Testdaten'])}</p> : preview && <p class="preview-status">{t(lang,['Predogled · oddaja obrazcev je izključena','Preview · form submission is disabled','Vorschau · Formularversand ist deaktiviert'])}</p>}
  <header class:list={['header', workspace && 'workspace-header']} data-workspace-page={workspace ? page : undefined} data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
@@ -172,27 +174,39 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
    {company.operator && <p>{[company.operator,company.address,company.registration && t(lang,['Matična številka','Registration number','Registernummer'])+' '+company.registration,company.vat && t(lang,['ID za DDV','VAT ID','USt-IdNr.'])+' '+company.vat].filter(Boolean).join(' · ')}</p>}
   </div>
  </footer>
- {!isPortal(page) && !['inquiry','partners','confirmation','privacy','terms','cookies'].includes(page) && <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>}
+ </div>
+ {hasMobileQuote && <div class="mobile-quote-dock" hidden>
+  <a class="button primary mobile-quote" href={url(lang,'inquiry')}>{quote}</a>
+ </div>}
  <script>
   const authNav=document.querySelector<HTMLElement>('[data-auth-nav]')?.dataset.authNav;
   if(authNav) void import('../lib/auth-navigation').then(({mountAuthNavigation})=>mountAuthNavigation(JSON.parse(authNav)));
-  const mobileQuote=document.querySelector('.mobile-quote');
-  if (mobileQuote) {
-   const visible=new Set<Element>();
-   const observer=new IntersectionObserver(entries=>{
-    for(const {target,isIntersecting} of entries) {
-     if(isIntersecting) visible.add(target);
-     else visible.delete(target);
-    }
-    mobileQuote.toggleAttribute('data-obscures-content',visible.size>0);
-   });
-   for(const target of document.querySelectorAll('[data-quick], footer')) observer.observe(target);
-  }
   const nav=document.querySelector<HTMLElement>('[data-navigation]')!;
   const menu=document.querySelector<HTMLButtonElement>('[data-menu]')!;
+  const dock=document.querySelector<HTMLElement>('.mobile-quote-dock');
+  const scroller=document.querySelector<HTMLElement>('[data-site-flow]')!;
+  const primaryQuote=document.querySelector<HTMLAnchorElement | HTMLButtonElement>('[data-primary-quote]');
+  const mobile=matchMedia('(max-width:1000px)');
+  const footer=document.querySelector('footer')!;
+  const updateQuote=()=>{
+   if(!dock) return;
+   const viewport=scroller.getBoundingClientRect();
+   const passed=!primaryQuote || primaryQuote.getBoundingClientRect().bottom<=viewport.top;
+   const show=mobile.matches && passed && footer.getBoundingClientRect().top>=viewport.bottom
+    && menu.getAttribute('aria-expanded')!=='true';
+   if(primaryQuote instanceof HTMLAnchorElement) dock.querySelector('a')!.href=primaryQuote.href;
+   dock.hidden=!show;
+  };
+  if(dock) {
+   scroller.addEventListener('scroll',updateQuote,{passive:true});
+   window.addEventListener('resize',updateQuote);
+   mobile.addEventListener('change',updateQuote);
+   updateQuote();
+  }
   const toggle=(open:boolean)=>{
    menu.setAttribute('aria-expanded',String(open));
    nav.toggleAttribute('data-open',open);
+   updateQuote();
   };
   menu.addEventListener('click',()=>toggle(menu.getAttribute('aria-expanded')!=='true'));
   const closeDetails=(except?:Element)=>document.querySelectorAll<HTMLDetailsElement>('.header details[open]').forEach(details=>{if(details!==except) details.open=false});

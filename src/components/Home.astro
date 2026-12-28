@@ -3,16 +3,14 @@ import {corridors} from '../lib/corridors';
 import {intro, titles,t,coverage} from '../lib/content';
 import {asset,url} from '../lib/routes';
 import {interactive} from '../lib/site-config.mjs';
-import {transport,location} from '../lib/form-schema.mjs';
-import Field from './Field.astro';
 import Cards from './Cards.astro';
 import TransportCases from './TransportCases.astro';
 const {lang} = Astro.props;
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const finder=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
 const routeFields=[
- {key:'pickup',title:['Od kod?','From where?','Woher?'],country:['Država prevzema','Pickup country','Abholland'],place:['Kraj ali poštna št. prevzema','Pickup town or postcode','Abholort oder PLZ']},
- {key:'delivery',title:['Kam?','To where?','Wohin?'],country:['Država dostave','Delivery country','Zielland'],place:['Kraj ali poštna št. dostave','Delivery town or postcode','Zielort oder PLZ']}
+ {key:'pickup',title:['Prevzem','Pickup','Abholung']},
+ {key:'delivery',title:['Dostava','Delivery','Zustellung']}
 ];
 const quoteSteps=[
  [['Oddajte povpraševanje','Describe your shipment','Transport beschreiben'],['Navedite tovor, relacijo in termin.','Tell us about the cargo, route and dates.','Geben Sie Ladung, Strecke und Termin an.']],
@@ -26,21 +24,22 @@ const quoteSteps=[
   <div class="hero-copy">
    <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>
    <p class="hero-desc">{t(lang,['Vozila, palete in selitve po Evropi.','Vehicles, pallets and removals across Europe.','Fahrzeugtransporte, Palettentransporte und Umzüge in ganz Europa.'])}</p>
-   <p class="hero-explainer">{t(lang,['Opišite prevoz, preglejte prejete ponudbe in sami izberite prevoznika.','Describe your shipment, review the quotes you receive and choose your carrier.','Beschreiben Sie Ihren Transport, prüfen Sie die eingegangenen Angebote und wählen Sie Ihr Transportunternehmen.'])}</p>
    <a class="hero-guide" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz','How transport works','So läuft der Transport ab'])}</a>
   </div>
   <section class="quick" aria-labelledby="quick-title">
    <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
-   <form action={url(lang,'inquiry')} method="get" data-quick novalidate>
-    <Field field={{...transport,labels:['Kaj prevažate?','What are you transporting?','Was möchten Sie transportieren?']}} {lang} prefix="quick-"/>
-    {routeFields.map(({key,title,country,place})=><fieldset class="quick-route">
-     <legend><span class="quick-stop-marker" aria-hidden="true"></span>{t(lang,title)}</legend>
-     <Field field={{...location(key)[0],labels:country}} {lang} prefix="quick-"/>
-     <Field field={{key:key+'Place',labels:place,type:'text',required:true,options:[]}} {lang} prefix="quick-"/>
-    </fieldset>)}
-    <button type="submit" class="button primary" data-quick-submit disabled>{t(lang,['Nadaljuj na povpraševanje','Continue to inquiry','Weiter zur Anfrage'])}</button>
-    <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Izpolnite vsa polja.','Complete all fields.','Füllen Sie alle Felder aus.'])}</p>
-    <p class="quick-note">{t(lang,['Relacijo prenesemo v obrazec, kjer dodate podrobnosti.','We’ll carry this route into the form so you can add the details.','Wir übernehmen die Strecke ins Formular, wo Sie die Details ergänzen.'])}</p>
+   <form action={url(lang,'inquiry')} method="get" data-quick novalidate
+    data-transfer-error={t(lang,['Relacije ni mogoče prenesti v tem brskalniku. Odprite polni obrazec in jo vnesite tam.','This browser cannot transfer the route. Open the full form and enter it there.','Dieser Browser kann die Strecke nicht übertragen. Öffnen Sie das vollständige Formular und geben Sie die Strecke dort ein.'])}>
+    {routeFields.map(({key,title})=><div class="field quick-route">
+     <label for={'quick-'+key}>{t(lang,title)}</label>
+     <input id={'quick-'+key} data-quick-place={key+'Place'} list={'quick-'+key+'-suggestions'} autocomplete="off" required
+      placeholder={t(lang,['Kraj ali poštna številka','Town or postcode','Ort oder Postleitzahl'])} maxlength="120"/>
+     <datalist id={'quick-'+key+'-suggestions'}></datalist>
+    </div>)}
+    <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj','Continue','Weiter'])}</button>
+    <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Vnesite kraj ali poštno številko za obe točki.','Enter a town or postcode for both stops.','Geben Sie für beide Orte einen Ort oder eine Postleitzahl ein.'])}</p>
+    <p class="quick-note">{t(lang,['Opišite prevoz, preglejte prejete ponudbe in sami izberite prevoznika.','Describe your shipment, review the quotes you receive and choose your carrier.','Beschreiben Sie Ihren Transport, prüfen Sie die eingegangenen Angebote und wählen Sie Ihr Transportunternehmen.'])}</p>
+    <a class="quick-form-link more" href={url(lang,'inquiry')}>{t(lang,['Odpri polni obrazec','Open the full form','Vollständiges Formular öffnen'])}</a>
    </form>
   </section>
  </div>
@@ -82,40 +81,7 @@ const quoteSteps=[
 </section>
 <section class="final-cta"><div class="wrap"><h2>{t(lang,['Potrebujete prevoz?','Need to arrange transport?','Sie benötigen einen Transport?'])}</h2><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div></section>
 <script>
+ import {mountQuickRoute} from '../lib/quick-route-entry';
  const form=document.querySelector<HTMLFormElement>('[data-quick]');
- const button=form?.querySelector<HTMLButtonElement>('[data-quick-submit]');
- if (button) button.disabled=false;
- const feedback=form?.querySelector<HTMLElement>('[data-quick-error]');
- form?.addEventListener('input',event=>{
-  const field=event.target;
-  if(field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
-   if(field.value.trim()) field.removeAttribute('aria-invalid');
-   if(feedback && !form.querySelector('[aria-invalid]')) feedback.hidden=true;
-  }
- });
- form?.addEventListener('submit',event=>{
-  event.preventDefault();
-  const inputs=[...form.querySelectorAll<HTMLInputElement|HTMLSelectElement>('input,select')];
-  const invalid=inputs.find(input=>!input.value.trim());
-  if (!invalid) {
-   const target=new URL(form.action);
-   const places:Record<string,string>={};
-   for (const input of inputs) {
-    if (input.name.endsWith('Place')) places[input.name]=input.value.trim();
-    else target.searchParams.set(input.name,input.value);
-   }
-   try {
-    sessionStorage.setItem('dzt-quick-route',JSON.stringify(places));
-    target.searchParams.set('quick','1');
-   } catch {}
-   location.assign(target.href);
-   return;
-  }
-  if(feedback) feedback.hidden=false;
-  for (const input of inputs) {
-   if (!input.value.trim()) input.setAttribute('aria-invalid','true');
-   else input.removeAttribute('aria-invalid');
-  }
-  invalid.focus();
- });
+ if(form) mountQuickRoute(form);
 </script>

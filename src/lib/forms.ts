@@ -299,7 +299,7 @@ function initialize(form:HTMLFormElement) {
    const initial = query.get(key);
    if (initial && [...input.options].some(option=>option.value===initial)) input.value=initial;
   }
-  let places: Record<string,string> = {};
+  let places: Record<string,string | {town:string;postal:string;country:string}> = {};
   try {
    const stored=sessionStorage.getItem('dzt-quick-route');
    sessionStorage.removeItem('dzt-quick-route');
@@ -308,6 +308,16 @@ function initialize(form:HTMLFormElement) {
   let transferredPlace=false;
   for (const place of ['pickup','delivery']) {
    const value=places?.[place+'Place'];
+   if(value && typeof value==='object') {
+    for(const [suffix,part] of [['City',value.town],['Postal',value.postal],['Country',value.country]]) {
+     const input=form.elements.namedItem(place+suffix) as HTMLInputElement|HTMLSelectElement;
+     if(typeof part==='string' && (input instanceof HTMLInputElement || [...input.options].some(option=>option.value===part))) {
+      input.value=part.trim().slice(0,120);
+     }
+    }
+    transferredPlace=true;
+    continue;
+   }
    const initial = typeof value==='string' ? value.trim().slice(0,120) : '';
    if (!initial) continue;
    const suffix = /^\d[\d -]*$|^[A-Z]{1,3}\d[A-Z\d]*[ -]?[A-Z\d]+$/i.test(initial) ? 'Postal' : 'City';
@@ -541,7 +551,7 @@ function initialize(form:HTMLFormElement) {
   form.addEventListener('input',updateRouteSummary);
   form.addEventListener('change',updateRouteSummary);
  }
- if(kind==='inquiry' && !revisionMode && !interacted && query.has('quick') && values().transportCategory) {
+ if(kind==='inquiry' && !revisionMode && !interacted && query.has('quick')) {
   show(valid(0,false) ? 0 : 1);
  }
  if(kind==='partner') void startChallenge();
