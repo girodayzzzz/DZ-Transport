@@ -122,7 +122,6 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
  <a class="skip" href="#main">{t(lang,['Preskoči na vsebino','Skip to content','Zum Inhalt springen'])}</a>
  {isPilot ? <p class="preview-status">{t(lang,['Zaprt pilot · samo testni podatki','Closed pilot · synthetic data only','Geschlossener Pilot · nur Testdaten'])}</p> : preview && <p class="preview-status">{t(lang,['Predogled · oddaja obrazcev je izključena','Preview · form submission is disabled','Vorschau · Formularversand ist deaktiviert'])}</p>}
  <header class:list={['header', workspace && 'workspace-header']} data-workspace-page={workspace ? page : undefined} data-auth-nav={authConfiguration ? JSON.stringify(authConfiguration) : ""}>
-  {!workspace && <div class="topline"><div class="wrap"><span>{t(lang,['Evropa','Europe','Europa'])}</span>{socials.map(([name,href])=><a href={href}>{name}</a>)}</div></div>}
   <div class="wrap header-row">
    <a class="brand" href={url(lang,'home')} aria-label={company.name}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><strong>TRANSPORT</strong></a>
    {workspace && <div class="workspace-context"><span>{t(lang,portalTitles[page as keyof typeof portalTitles])}</span><strong data-workspace-title></strong></div>}
