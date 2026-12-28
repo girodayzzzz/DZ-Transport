@@ -1,4 +1,4 @@
-import postalNames from './slovenian-postcodes.json';
+import postalNames from './slovenian-postcodes.mjs';
 import places from './marketplace-places.json';
 import {placeSearchKey} from './marketplace-map';
 
