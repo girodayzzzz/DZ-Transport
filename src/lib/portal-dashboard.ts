@@ -35,6 +35,7 @@ type Context = {
  quickDeal?:boolean;
  claimedInquiry?:string;
  loadUrl:string;
+ transportTermsUrl?:string;
  profileUrl:string;
  preferredPlan?:CarrierPlan;
  requestId?:string;
@@ -70,7 +71,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl,bidIdentity}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,transportTermsUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl,bidIdentity}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
@@ -399,7 +400,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  function offerAcceptance(parent:HTMLElement,terms:HTMLDetailsElement,key:string,run:()=>Promise<void>,offer?:Row) {
+  const payable=key==='payBid';
   const confirm=action(parent,key,[field('confirm','bookingConfirm',{type:'checkbox'})],run).closest('details')!;
+  if(payable) confirm.querySelector('summary')!.textContent=labels.offerReviewBeforePayment;
   if(offer) {
    const recap=el('section');
    recap.className='offer-selection-recap';
@@ -408,9 +411,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    for(const [caption,value] of [
     [labels.bookingSeller,descriptionText(offer.carrier)],
     [labels.bookingTotal,priceText(offer)],
-    [labels.bookingSchedule,descriptionText(offer.schedule)]
+    [labels.vat,descriptionText(offer.vat)],
+    [labels.pickupPoint,descriptionText(offer.origin)],
+    [labels.deliveryPoint,descriptionText(offer.destination)],
+    [labels.bookingSchedule,descriptionText(offer.schedule)],
+    [labels.bookingTerms,descriptionText(offer.conditions)]
    ]) facts.append(el('dt',caption),el('dd',value));
-   recap.append(facts,el('p',labels[key==='payBid'?'offerNextCheckout':'offerNextConfirm']));
+   recap.append(facts,el('p',labels.bookingContract),el('p',labels[payable?'offerPaymentReservation':'offerNextConfirm']));
+   if(transportTermsUrl) link(recap,transportTermsUrl,'offerCancellationInfo');
    confirm.querySelector('form')?.before(recap);
   }
   confirm.addEventListener('toggle',()=>{if(confirm.open) terms.open=true;});
@@ -467,7 +475,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         direction*(Number(left.amount_minor)-Number(right.amount_minor));
       });
       sortHelp.textContent=sort.value==='offerEarliestDate'?labels.offerDateSortHelp:
-       sort.value!=='offerSort' && new Set(group.map(row=>row.currency)).size>1?labels.offerCurrencySortHelp:'';
+       sort.value==='offerSort'?labels.offerDefaultSortHelp:labels.offerCurrencySortHelp;
       sortHelp.hidden=!sortHelp.textContent;
       const list=entries[0]?.parentElement;
       for(const index of indexes) list?.append(entries[index]);

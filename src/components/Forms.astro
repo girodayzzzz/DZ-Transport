@@ -119,6 +119,7 @@ const strings = Object.fromEntries(Object.entries({...copy,...summaryLabels,...i
       <section data-step="review" hidden>
         <h2 tabindex="-1">{t(lang,steps[3])}</h2><div data-summary class="summary"></div>
         <p class="notice">{t(lang,booking)}</p>
+        <p class="inquiry-privacy-note">{t(lang,['Kontakt in točen naslov uporabimo za obravnavo povpraševanja. Če je oglas objavljen, je javno viden le odobren povzetek. Zemljevid uporablja krajevne podatke, točnega naslova pa ne potrebuje.','We use your contact details and exact address to handle your inquiry. If the listing is published, only the approved summary is public. The map uses town-level data and does not need your exact address.','Wir verwenden Ihre Kontaktdaten und die genaue Adresse zur Bearbeitung Ihrer Anfrage. Bei Veröffentlichung ist nur die freigegebene Zusammenfassung öffentlich. Die Karte verwendet Ortsdaten und benötigt keine genaue Adresse.'])}</p>
         <div data-group="permission">
           <Field field={consents[0]} {lang}/><a href={url(lang,'privacy')}>{t(lang,['Politika zasebnosti','Privacy policy','Datenschutzerklärung'])}</a>
           <Field field={consents[1]} {lang}/>

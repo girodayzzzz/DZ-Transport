@@ -14,7 +14,7 @@ const {lang,page}=Astro.props as {lang:Lang,page:PortalPage};
 const configuration=portalConfiguration(import.meta.env,interactive,isPilot);
 const active=configuration && (page!=='claimInquiry' || configuration.guestClaim) && (page!=='operator' || configuration.operator) && (page!=='manager' || configuration.manager) && (!['carrier','findTransport'].includes(page) || configuration.partner);
 const labels=Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...revisionCopy,...managerOperationsCopy,...authCopy}).map(([key,values])=>[key,localized(lang,values)]));
-const links:Record<string,string>={...Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)])),inquiry:url(lang,'inquiry'),partnerApplication:url(lang,'partners')+'#partner-application',support:url(lang,'contact')};
+const links:Record<string,string>={...Object.fromEntries(Object.keys(portalTitles).map(key=>[key,url(lang,key as PortalPage)])),inquiry:url(lang,'inquiry'),partnerApplication:url(lang,'partners')+'#partner-application',support:url(lang,'contact'),transportTerms:url(lang,'terms')+'#transport-support'};
 const authPage=page==='login' || page==='register';
 const authFlow=authPage || ['forgot','reset','verify','callback'].includes(page);
 const photoStyle=`--auth-photo: url(${asset('images/cargo-800.webp')})`;

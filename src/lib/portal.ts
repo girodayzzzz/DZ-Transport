@@ -347,7 +347,7 @@ export async function mountPortal(root:HTMLElement) {
     if(current?.user.id!==session?.user.id) location.reload();
    });
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
-    loadUrl:links.load,profileUrl:links.publicProfile,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
+    loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
     customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
     loginUrl:links.login,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true'?links.inquiry:undefined,accountUrl:configuration.partner?links.account:undefined,
     bidIdentity:session?.user ? {emailConfirmed:Boolean(session.user.email_confirmed_at),phone:session.user.phone} : undefined,claimUrl:configuration.guestClaim?links.claimInquiry:undefined,findTransportUrl:configuration.partner?links.findTransport:undefined});
@@ -846,7 +846,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,accountUrl:links.account,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,accountUrl:links.account,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(configuration.operator && ['customer','carrier'].includes(page)) {
     const supported=await client.rpc('operator_support_threads',{p_self:true});
     const thread=Array.isArray(supported.data) ? supported.data[0] : null;
