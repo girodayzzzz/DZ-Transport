@@ -81,3 +81,25 @@ distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
 Review flags are advisory because settlements and postal locality names can differ.
 The inquiry map also uses rounded town locations for [Maribor](https://www.geonames.org/3195506/) and
 [Murska Sobota](https://www.geonames.org/3194648/) from [GeoNames](https://www.geonames.org/) under CC BY 4.0.
+
+### European inquiry directory
+
+The inquiry form uses the 2026-12-28 [GeoNames postal downloads](https://download.geonames.org/export/zip/)
+and [country gazetteers](https://download.geonames.org/export/dump/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The projection keeps postal codes
+as text and rounds approximate coordinates to three decimal places. Search uses only the selected
+country's static asset and does not send the search text or street address to a provider.
+
+- **Locality and postcode:** AL, AD, AT, BE, BG, BY, CH, CY, CZ, DE, DK, EE, ES, FI, FR, HR, HU, IS,
+  IT, LI, LT, LU, LV, MC, MD, MK, MT, NO, PL, PT, RO, RS, RU, SE, SI, SK, SM, TR, UA and VA.
+  Source coverage varies within each country.
+- **Locality and partial postcode:** GB (outward code), IE (routing key) and NL (four digits).
+  Users enter or retain the full postcode themselves.
+- **Locality only:** BA, GR, ME and XK. Postcodes remain manually editable.
+
+To refresh, download the country ZIP files to a staging directory. Put the four locality-only
+archives from the gazetteer in its `places/` subdirectory. Run
+`python3 scripts/build-inquiry-directory.py /path/to/staging` and commit the regenerated
+`public/inquiry-directory/` files. Keep the snapshot date current. The gzip files are deterministic,
+load by country and are decoded by the browser. The form supports manual entry if decoding or
+loading is unavailable.
