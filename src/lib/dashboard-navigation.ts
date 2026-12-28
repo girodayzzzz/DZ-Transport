@@ -6,7 +6,7 @@ const dashboardGroups: Record<string, string[]> = {
  overview: ['managerAttention', 'overview', 'managerWork', 'journeyRegistration', 'newInquiry', 'marketplaceLoads', 'workSchedule'],
  workTransports: ['inProgress', 'pastTransports', 'orders', 'history', 'assignments', 'inquiries'],
  workOffers: ['marketplaceOffers', 'offers', 'opportunities', 'quickDeals', 'payableBids', 'payQuickDeal'],
- workMessages: ['chat'],
+ workMessages: ['chat','managerPrivateMessages'],
  notificationHistory: ['notifications'],
  workPartners: ['application', 'company', 'deletion'],
  workFinances: ['payments', 'fees', 'billingPlans', 'payoutActivity', 'carrierDocuments', 'monthlyStatement', 'paymentAlerts'],
@@ -54,10 +54,12 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   groups.customerDirectory=['customerDirectory'];
   groups.userDirectory=['userDirectory'];
   groups.managerTasks=['managerTasks'];
+  groups.managerPrivateMessages=['managerPrivateMessages'];
+  delete groups.workMessages;
   groups.managerReports=['journeyMetrics','managerResponse'];
  }
  if(body.querySelector('[data-legacy-notices]')) {
-  groups.workMessages=['chat','notifications'];
+  groups.workMessages=page==='manager'?['notifications']:['chat','notifications','managerPrivateMessages'];
   delete groups.notificationHistory;
  }
  const sections=Array.from(body.querySelectorAll<HTMLElement>(':scope > article[id]'));
@@ -119,11 +121,12 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   syncUnread();
  },{signal:listener.signal});
  const syncUnread=()=>{
-  const count=body.dataset.portalUnread;
-  const anchor=links.get('workMessages');
+  const ownUnread=Number(body.dataset.managerUnread || 0);
+  const count=page==='manager' ? ownUnread : Number(body.dataset.portalUnread || 0)+ownUnread;
+  const anchor=links.get(page==='manager'?'managerPrivateMessages':'workMessages');
   if(!anchor) return;
-  anchor.dataset.unread=count || '';
-  const title=labels[titles.workMessages ?? 'workMessages'];
+  anchor.dataset.unread=count ? String(count) : '';
+  const title=labels[page==='manager'?'managerPrivateMessages':titles.workMessages ?? 'workMessages'];
   anchor.setAttribute('aria-label',[title,count && labels.workUnread+' '+count].filter(Boolean).join(' · '));
  };
  syncUnread();

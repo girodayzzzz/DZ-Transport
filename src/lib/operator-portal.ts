@@ -69,10 +69,16 @@ function operatorUI({client,labels,el}:Context) {
  return {label,value,field,rpc,date,amount,button,details,empty,listItem,facts};
 }
 
-function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:boolean) {
- const {form,el,labels}=ctx;
+function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:boolean,managerChannel=false) {
+ const {form,el,labels,body}=ctx;
  const {rpc,button,date,label,field,value,empty}=operatorUI(ctx);
  const scope={p_self:!editable};
+ const endpoints=managerChannel?
+  {threads:'manager_message_threads',history:'manager_message_history',read:'manager_message_read',send:'manager_message_send'}:
+  {threads:'operator_support_threads',history:'operator_support_messages',read:'operator_support_read',send:'operator_support_send'};
+ const channelScope=managerChannel ? scope : {};
+ let provisional:Thread|undefined;
+ const threadName=(thread:Thread)=>managerChannel && !editable ? labels.managerPrivateSupport : thread.name;
  const selector=el('div');
  selector.className='operator-thread-list';
  const unread=el('p');
@@ -96,6 +102,10 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
  function renderThreads() {
   const count=threads.reduce((sum,thread)=>sum+Number(thread.unread),0);
   unread.textContent=labels.workUnread+' · '+count;
+  if(managerChannel) {
+   body.dataset.managerUnread=String(count);
+   body.dispatchEvent(new Event('portal-unread'));
+  }
   const signature=JSON.stringify(threads.map(row=>[row.account_id,row.name,row.state,row.unread]));
   if(lastSignature===signature) return;
   lastSignature=signature;
@@ -103,7 +113,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
   if(!threads.length) empty(selector);
   for(const thread of threads) {
    const control=button('opSupport',()=>open(thread));
-   control.textContent=[thread.name,label(statuses[thread.state]),thread.unread ? labels.workUnread+' · '+thread.unread : ''].filter(Boolean).join(' · ');
+   control.textContent=[threadName(thread),managerChannel ? '' : label(statuses[thread.state]),thread.unread ? labels.workUnread+' · '+thread.unread : ''].filter(Boolean).join(' · ');
    control.setAttribute('aria-pressed',String(thread.account_id===active));
    selector.append(control);
   }
@@ -132,14 +142,18 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
   loading=true;
   const account=active;
   try {
-   threads=await rpc<Thread[]>('operator_support_threads',scope);
+    threads=await rpc<Thread[]>(endpoints.threads,scope);
+   if(provisional) {
+    if(threads.some(thread=>thread.account_id===provisional?.account_id)) provisional=undefined;
+    else threads.unshift(provisional);
+   }
    if(active && !threads.some(thread=>thread.account_id===active)) {
     pane.replaceChildren();
     active=undefined;
    }
    renderThreads();
    if(account && active===account && log && parent.getClientRects().length) {
-    const next=await rpc<Message[]>('operator_support_messages',{p_account:account});
+    const next=await rpc<Message[]>(endpoints.history,{...channelScope,p_account:account});
     if(active!==account) return;
     if(JSON.stringify(next)!==JSON.stringify(latest)) {
      const nextIds=new Set(next.map(message=>message.id));
@@ -150,7 +164,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
     if(olderControl) olderControl.hidden=latest.length<50 && older.length===0;
     const newest=latest[0]?.id;
     if(newest && lastMarked!==newest) {
-     await rpc('operator_support_read',{p_account:account,p_last:newest});
+     await rpc(endpoints.read,{...channelScope,p_account:account,p_last:newest});
      lastMarked=newest;
      const thread=threads.find(item=>item.account_id===account);
      if(thread) thread.unread=0;
@@ -172,7 +186,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
   lastMarked=undefined;
   lastSignature='';
   renderThreads();
-  pane.replaceChildren(el('h3',thread.name));
+  pane.replaceChildren(el('h3',threadName(thread)));
   const history=el('div');
   history.setAttribute('role','log');
   history.dataset.chatLog='';
@@ -183,7 +197,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
    if(!Number.isFinite(before)) return;
    more.disabled=true;
    try {
-    const items=await rpc<Message[]>('operator_support_messages',{p_account:thread.account_id,p_before:before});
+    const items=await rpc<Message[]>(endpoints.history,{...channelScope,p_account:thread.account_id,p_before:before});
     if(active!==thread.account_id) return;
     older.push(...items);
     paint();
@@ -201,7 +215,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
     if(!pending || pending.text!==text) pending={id:crypto.randomUUID(),text};
     const submit=editor.querySelector('button')!;
     try {
-     await rpc('operator_support_send',{p_account:thread.account_id,p_request:pending.id,p_body:text});
+     await rpc(endpoints.send,{...channelScope,p_account:thread.account_id,p_request:pending.id,p_body:text});
      pending=undefined;
      editor.reset();
      submit.textContent=labels.opSend;
@@ -213,7 +227,7 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
    });
    editor.className='operator-composer';
   }
-  if(editable) {
+  if(editable && !managerChannel) {
    const settings=el('details');
    settings.append(el('summary',labels.opTask));
    form(settings,[field('next','opTask',{value:thread.next_task ?? '',optional:true,max:500}),
@@ -232,10 +246,36 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
  }
  renderThreads();
  const timer=window.setInterval(()=>{
-  if(!parent.isConnected) {window.clearInterval(timer);return;}
-  if(parent.getClientRects().length) void refresh();
+  if(!parent.isConnected) {
+   window.clearInterval(timer);
+   for(const event of ['focus','online','hashchange']) window.removeEventListener(event,wake);
+   return;
+  }
+  if(managerChannel || parent.getClientRects().length) void refresh();
  },6000);
- for(const event of ['focus','online']) window.addEventListener(event,()=>void refresh());
+ const wake=()=>void refresh();
+ for(const event of ['focus','online','hashchange']) window.addEventListener(event,wake);
+ return {
+  dispose() {
+   window.clearInterval(timer);
+   for(const event of ['focus','online','hashchange']) window.removeEventListener(event,wake);
+  },
+  start(account_id:string,name:string) {
+   const existing=threads.find(thread=>thread.account_id===account_id);
+   if(existing) {open(existing);return;}
+   if(provisional) threads=threads.filter(thread=>thread!==provisional);
+   provisional={account_id,name,state:'open',unread:0,next_task:null,note:null};
+   threads.unshift(provisional);
+   open(provisional);
+  }
+ };
+}
+
+export async function mountManagerMessages(ctx:Context,parent:HTMLElement,manager:boolean) {
+ const response=await ctx.client.rpc('manager_message_threads',{p_self:!manager});
+ if(response.error || !Array.isArray(response.data)) return;
+ parent.classList.add('operator-support','manager-private-messages');
+ return supportInbox(ctx,parent,response.data as Thread[],manager,true);
 }
 
 export async function mountAccountSupport(ctx:Context) {

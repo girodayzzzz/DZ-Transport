@@ -1,3 +1,4 @@
+import {mountManagerMessages} from './operator-portal';
 import {asset} from './routes';
 import {countryDirectoryLoader,inquiryDirectoryPoint} from './inquiry-directory.mjs';
 import {routeDistanceEnabled,showRouteDistance} from './route-distance-client';
@@ -78,6 +79,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
+ let stopPrivateInbox: (()=>void) | undefined;
  const chatDrafts=new Map<Row[string],string>();
  const chatPositions=new Map<Row[string],number>();
  let syncChatView: ((target:HTMLDetailsElement|null)=>void) | undefined;
@@ -1802,8 +1804,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(data) applications.unshift(data);
   }
   const overview=section('overview');
-  loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form});
-  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl});
+  const inboxPanel=section('managerPrivateMessages');
+  const privateInbox=await mountManagerMessages({client,body,labels,form,el,show},inboxPanel,true);
+  if(!privateInbox) inboxPanel.remove();
+  stopPrivateInbox=privateInbox?.dispose;
+  const privateMessage=privateInbox ? (id:string,name:string)=>{
+   window.location.hash='managerPrivateMessages';
+   privateInbox.start(id,name);
+  } : undefined;
+  loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form,privateMessage});
+  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl,privateMessage});
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
    results.setAttribute('aria-live','polite');
@@ -4851,6 +4861,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  async function refresh() {
 
   stopChat?.();
+  stopPrivateInbox?.();
+  delete body.dataset.managerUnread;
   workspaceItems=[];
   carrierInquiryLinks.clear();
   requestReferences.clear();
@@ -4928,6 +4940,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    if(page==='carrier') await carrier();
    if(page==='manager') await manager();
+   else if(page==='customer' || page==='carrier') {
+    const panel=section('managerPrivateMessages');
+    const inbox=await mountManagerMessages({client,body,labels,form,el,show},panel,false);
+    if(!inbox) panel.remove();
+    stopPrivateInbox=inbox?.dispose;
+   }
    await bookingCasesPanel();
    if(page==='manager' || (page==='carrier' && await rpc('my_carrier_plan',{}))) await feesPanel();
    const notifications=await queryNotifications();

@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -183,6 +183,25 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(profileFixture && url.pathname.endsWith('/rpc/save_customer_contact')) {
    profile={...profile,display_name:data.p_name,contact_phone:data.p_phone,business_name:data.p_business_name};
    return route.fulfill({status:204,headers});
+  }
+  if(url.pathname.includes('/rpc/manager_message_')) {
+   if(!managerInbox) return respond({code:'PGRST202'},404);
+   const endpoint=url.pathname.split('/').at(-1);
+   const isOwn=data.p_self===true && viewer.id===loadId;
+   const isManager=data.p_self===false && manager && assurance==='aal2';
+   if(!isOwn && !isManager) return respond([],200);
+   if(endpoint==='manager_message_threads') return respond(managerInbox.length?[{
+    account_id:loadId,name:'Fixture multi-role user',state:'open',unread:managerInbox.length
+   }]:[]);
+   if(data.p_account!==loadId) return respond({code:'42501'},403);
+   if(endpoint==='manager_message_history') return respond([...managerInbox].reverse().map(message=>({
+    ...message,mine:message.sender_role===(isManager?'admin':'account')
+   })));
+   if(endpoint==='manager_message_send') managerInbox.push({
+    id:managerInbox.length+1,sender_role:isManager?'admin':'account',
+    body:data.p_body,created_at:'2026-12-29T10:00:00Z'
+   });
+   return respond(null);
   }
   if(url.pathname.endsWith('/rpc/manager_user_directory') && workspaceFixture) {
    if(!manager || assurance!=='aal2') return respond({code:'42501'},403);
@@ -2359,6 +2378,41 @@ test('carrier finance handles a disconnected account with no transactions or iss
  await expect(page.getByText(copy.carrierBalanceDisconnected)).toBeVisible();
  await expect(page.getByText(copy.carrierTransactionsEmpty)).toBeVisible();
  await expect(page.getByText(copy.carrierDocumentsEmpty)).toBeVisible();
+});
+
+test('workspace screenshot · Manager sends a private message and the account replies',async({page,browser},info)=>{
+ const managerInbox=[];
+ const admin=await setup(page,{v7:true,workspaceFixture:true,manager:true,managerInbox});
+ await admin.open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await page.getByRole('link',{name:labels.userDirectory,exact:true}).click();
+ await page.locator('#userDirectory').getByRole('button',{name:labels.customerOpen}).click();
+ await page.getByRole('button',{name:labels.managerPrivateMessage}).click();
+ const inbox=page.locator('#managerPrivateMessages');
+ await expect(inbox).toBeVisible();
+ await inbox.getByLabel(labels.message,{exact:true}).fill('Private fixture from Manager');
+ await inbox.getByRole('button',{name:labels.opSend}).click();
+ await expect(inbox.getByRole('log')).toContainText('Private fixture from Manager');
+ await inbox.screenshot({path:info.outputPath('portal-manager-private-message.png')});
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try {
+  const recipient=await context.newPage();
+  const account=await setup(recipient,{v7:true,workspaceFixture:true,actor:{...user,id:loadId},managerInbox});
+  await account.open('login');
+  await recipient.getByLabel(labels.email,{exact:true}).fill(user.email);
+  await recipient.getByLabel(labels.password,{exact:true}).fill(secret);
+  await recipient.getByRole('button',{name:labels.login,exact:true}).click();
+  await recipient.locator('.dashboard-sections').getByRole('link',{name:new RegExp(labels.dashboardInbox)}).click();
+  const support=recipient.locator('#managerPrivateMessages');
+  await support.getByRole('button',{name:new RegExp(labels.managerPrivateSupport)}).click();
+  await expect(support.getByRole('log')).toContainText('Private fixture from Manager');
+  await support.getByLabel(labels.message,{exact:true}).fill('Private fixture reply');
+  await support.getByRole('button',{name:labels.opSend}).click();
+  await expect(support.getByRole('log')).toContainText('Private fixture reply');
+  await expect(inbox.getByRole('log')).toContainText('Private fixture reply',{timeout:12000});
+ } finally {await context.close();}
 });
 
 for(const width of [320,1366]) test('workspace screenshot · all users directory · '+width,async({page},info)=>{

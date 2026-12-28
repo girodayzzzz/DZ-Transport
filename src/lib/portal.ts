@@ -759,6 +759,10 @@ export async function mountPortal(root:HTMLElement) {
    const locations=profileSection('my-saved-locations',labels.savedLocations);
    body.append(locations);
    await mountSavedLocations(locations,client,labels,form);
+   const {mountManagerMessages}=await import('./operator-portal');
+   const privateMessages=profileSection('manager-private-support',labels.managerPrivateMessages);
+   body.append(privateMessages);
+   if(!await mountManagerMessages({body,labels,form,el,show,client},privateMessages,false)) privateMessages.remove();
    if(configuration.operator) {
     const {mountAccountSupport}=await import('./operator-portal');
     await mountAccountSupport({body,labels,form,el,show,client});

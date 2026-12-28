@@ -9,11 +9,11 @@ type Customer={
 };
 type Entry={id:string;reference:string;origin:string;destination:string;status:string;created_at:string};
 type Directory={
- client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string;
+ client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string; privateMessage?:(id:string,name:string)=>void;
  form:(parent:HTMLElement,fields:Field[],label:string,submit:(data:FormData)=>Promise<void>)=>HTMLFormElement;
 };
 
-export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl}:Directory) {
+export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl,privateMessage}:Directory) {
  const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
   const node=document.createElement(tag);
   if(text!==undefined) node.textContent=text;
@@ -88,6 +88,15 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   const related=el('div');
   related.setAttribute('aria-live','polite');
   drawer.content.append(workspaceReference(labels.workspaceAccountId,customer.id),info);
+  if(privateMessage && customer.email_confirmed) {
+   const message=button(labels.managerPrivateMessage);
+   message.className='button primary';
+   message.addEventListener('click',()=>{
+    drawer.content.closest('dialog')?.close();
+    privateMessage(customer.id,customer.display_name || customer.email || labels.directoryCustomer);
+   });
+   drawer.content.append(message);
+  }
   if(users && customer.application_id) {
    const carrierApplication=el('a',labels.openCarrierApplication);
    carrierApplication.href='#application-'+customer.application_id;
