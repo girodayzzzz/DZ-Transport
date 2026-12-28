@@ -103,3 +103,21 @@ archives from the gazetteer in its `places/` subdirectory. Run
 `public/inquiry-directory/` files. Keep the snapshot date current. The gzip files are deterministic,
 load by country and are decoded by the browser. The form supports manual entry if decoding or
 loading is unavailable.
+
+### Estimated road distance for inquiries and carrier quotes
+
+Enable `PUBLIC_DZ_ROUTE_DISTANCE=true` as a Cloudflare Pages build variable and add the
+routing key as a Cloudflare Pages secret named `DZ_GEOAPIFY_ROUTING_KEY`. Rebuild after setting
+the variable. Both views use the same endpoint, the direction from pickup to delivery, and the
+same car routing profile. If the published locality is corrected by a manager, the carrier sees
+the estimate for the corrected route. The label is an estimate in kilometers in all locales.
+It is independent of the vehicle actually used, so carriers can still price their own route.
+
+The endpoint sends only two rounded locality coordinates to Geoapify. It does not send street
+addresses, user identifiers, or inquiry references. Successful results are cached at the edge for
+one day. The browser does not guess road kilometers when the provider is unavailable, the route
+is local to a single approximate point, or the locality cannot be resolved. The form and quoting
+remain usable. Use a provider key on the free tier or with an explicitly approved spending limit.
+Before activation confirm the provider disclosure and, if needed, set a Cloudflare rate limit
+for POST requests to `/api/route-distance` to protect the quota. Disable the public build variable
+to hide the estimate, and remove the secret to stop server requests.

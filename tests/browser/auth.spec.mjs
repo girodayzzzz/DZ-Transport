@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -105,6 +105,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    return route.fulfill({status:202,json:{payment:orderId,...(checkoutRedirect?{url:origin+'/fixture-checkout/'}:{})}});
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
+  if(routeDistanceFixture && /^inquiry-directory\/[A-Z]{2}\.json\.gz$/.test(relative)) {
+   return route.fulfill({body:await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative),
+    contentType:'application/gzip'});
+  }
+  if(routeDistanceFixture && url.pathname==='/api/route-distance') {
+   calls.push({path:url.pathname,data:route.request().postDataJSON()});
+   return route.fulfill({json:{meters:997850}});
+  }
   const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
   if(asset) {
    const mime={svg:'image/svg+xml',webp:'image/webp',png:'image/png',jpg:'image/jpeg'};
@@ -326,7 +334,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      ...(published?{pickup_date:['country-mismatch','expired-pickup'].includes(publication)?'2020-12-16':publicationPickupDate()}:{}),
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
-     pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350},
+     pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350,
+     ...(routeDistanceFixture?{pickup_city:'Ljubljana',delivery_city:'Berlin',delivery_postal:'10115'}:{})},
     marketplace_request_access:requestRole==='owner'?{
      owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
     }:null,
@@ -1050,6 +1059,34 @@ test('finder return requires an approved role and only accepts a named local des
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderApprovalHelp);
  expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
+});
+
+test('customer and carrier see the same estimated road distance',async({page})=>{
+ test.skip(process.env.PUBLIC_DZ_ROUTE_DISTANCE!=='true','Requires the route distance build flag');
+ const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier',partner:true,
+  workspaceFixture:true,routeDistanceFixture:true});
+ await page.goto(origin+base+'/en/inquiry/');
+ for(const [side,country,town,postal] of [
+  ['pickup','SI','Ljubljana','1000'],['delivery','DE','Berlin','10115']
+ ]) {
+  await page.locator('[name='+side+'Country]').selectOption(country);
+  await page.locator('[name='+side+'City]').fill(town);
+  await page.locator('[name='+side+'Postal]').fill(postal);
+ }
+ await page.locator('[name=pickupAddress]').fill('Private Lane 12');
+ const estimate='Estimated road distance · 998 km';
+ await expect(page.locator('[data-step=route] [data-route-distance]')).toContainText(estimate);
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.carrier);
+ await open('load','?id='+loadId+'#submitMarketplaceOffer');
+ await expect(page.locator('#submitMarketplaceOffer .route-distance')).toContainText(estimate);
+ const requests=calls.filter(call=>call.path==='/api/route-distance');
+ expect(requests).toHaveLength(2);
+ expect(requests[0].data).toEqual(requests[1].data);
+ expect(Object.keys(requests[0].data).sort()).toEqual(['delivery','pickup']);
 });
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page},info)=>{

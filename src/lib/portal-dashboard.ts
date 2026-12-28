@@ -1,3 +1,6 @@
+import {asset} from './routes';
+import {countryDirectoryLoader,inquiryDirectoryPoint} from './inquiry-directory.mjs';
+import {routeDistanceEnabled,showRouteDistance} from './route-distance-client';
 import {offerScheduleDate} from './offer-schedule.mjs';
 import {managerRouteIssues,pickupLeadDays,readManagerStop} from './manager-route-review.mjs';
 import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
@@ -20,7 +23,7 @@ import {bookingCopy} from './booking-copy';
 import {billingCopy,carrierPlans,type CarrierPlan} from './billing-copy';
 import {mountDashboardNavigation} from './dashboard-navigation';
 import {workspacePanel} from './workspace-panel';
-import {countryPlaces,drawTransportMap,nearbyPlace,placeName,placeSearchKey,type MapRoute} from './marketplace-map';
+import {countryPlaces,drawTransportMap,nearbyPlace,placeName,placeSearchKey,approximateTown,type MapRoute} from './marketplace-map';
 
 type Context = {
  client:SupabaseClient;
@@ -4450,6 +4453,39 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    route.append(stop);
   }
   detail.append(route);
+  const distanceNodes:HTMLElement[]=[];
+  const distanceBadge=()=>{
+   const badge=el('p');
+   badge.className='route-distance';
+   badge.hidden=true;
+   badge.setAttribute('role','status');
+   const source=distanceNodes[0];
+   if(source) {
+    badge.hidden=source.hidden;
+    badge.append(...Array.from(source.childNodes,child=>child.cloneNode(true)));
+   }
+   distanceNodes.push(badge);
+   return badge;
+  };
+  if(routeDistanceEnabled) {
+   detail.append(distanceBadge());
+   const stops=[
+    {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
+     postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
+    {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
+     postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
+   ];
+   const distance=showRouteDistance(distanceNodes,labels);
+   const directory=countryDirectoryLoader(asset('inquiry-directory/'),updateDistance);
+   function updateDistance() {
+    const entries=stops.map(stop=>stop.town ? directory(stop.country) : []);
+    if(entries.some(entry=>entry===undefined)) return;
+    const [start,end]=stops.map((stop,index)=>
+     inquiryDirectoryPoint(entries[index] ?? [],stop) ?? approximateTown(stop.country,stop.town));
+    distance(start,end,true);
+   }
+   updateDistance();
+  }
   const actions=el('div');
   actions.className='load-detail-actions';
   const renewal=load.my_bid?.status==='withdrawn' && userId
@@ -4589,6 +4625,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(eligibleToBid && (!load.my_bid || renewal)) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
    const offerPanel=section('submitMarketplaceOffer');
+   if(routeDistanceEnabled) offerPanel.append(distanceBadge());
    bidForm(offerPanel,id,true,recordUuid(renewal)?String(renewal):undefined);
    const editor=offerPanel.querySelector('details')!;
    const startOffer=detail.querySelector<HTMLAnchorElement>('[href="#submitMarketplaceOffer"]');

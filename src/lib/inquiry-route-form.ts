@@ -1,4 +1,5 @@
 import places from './marketplace-places.json';
+import {showRouteDistance} from './route-distance-client';
 import {approximateTown,drawInquiryMap} from './marketplace-map';
 import {countryDirectoryLoader,inquiryDirectoryPoint,inquiryDirectorySearch} from './inquiry-directory.mjs';
 import {inquiryRoute,postalSuggestions} from './manager-route-review.mjs';
@@ -109,6 +110,7 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
  const directory=countryDirectoryLoader(form.dataset.routeDirectory!,update);
  const pickupKey=form.querySelector<HTMLElement>('[data-map-pickup]')!;
  const deliveryKey=form.querySelector<HTMLElement>('[data-map-delivery]')!;
+ const distance=showRouteDistance([...form.querySelectorAll<HTMLElement>('[data-route-distance]')],copy);
  let mapped='';
  function update() {
   const {origin,destination,issues,fingerprint}=route();
@@ -180,6 +182,9 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
     : hasTown ? copy.routeMapUnavailable : copy.routeMapEmpty;
   }
   attribution.hidden=canvas.hidden && stops.every(stop=>stop.suggestionsLabel.hidden);
+  const complete=Boolean(origin.town && origin.country && destination.town && destination.country);
+  if(complete && entries.every(entry=>entry!==undefined)) distance(start,end,true);
+  else distance(undefined,undefined,false);
   wrapper.hidden=!issues.length;
   confirm.disabled=!issues.length;
  }

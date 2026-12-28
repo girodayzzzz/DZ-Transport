@@ -12,16 +12,18 @@ export function indexInquiryDirectory(rows) {
 export function countryDirectoryLoader(base,onLoaded) {
  const entries=new Map();
  return country=>{
-  if(!/^[A-Z]{2}$/.test(country) || typeof DecompressionStream!=='function') return;
+  if(!/^[A-Z]{2}$/.test(country) || typeof DecompressionStream!=='function') return [];
   if(!entries.has(country)) {
    entries.set(country,undefined);
    // Each filename is keyed only by country. Search text stays in the browser.
    fetch(base+country+'.json.gz').then(async response=>{
-    if(!response.ok || !response.body) return;
+    if(!response.ok || !response.body) return [];
     const decoded=new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
-    entries.set(country,indexInquiryDirectory(await decoded.json()));
+    return indexInquiryDirectory(await decoded.json());
+   }).catch(()=>[]).then(result=>{
+    entries.set(country,result);
     onLoaded();
-   }).catch(()=>{});
+   });
   }
   return entries.get(country);
  };
