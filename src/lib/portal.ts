@@ -829,7 +829,12 @@ export async function mountPortal(root:HTMLElement) {
      if(page==='carrier') {
       const application=await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle();
       if(application.data?.state) body.append(el('p',labels.status+' · '+(labels[application.data.state] ?? application.data.state)));
-      if(application.data?.state==='pending') body.append(el('p',labels.carrierReviewPending));
+      if(application.data?.state==='pending') {
+       const status=authLink('account',labels.dashboardApprovalStatus);
+       status.hash='my-carrier-application';
+       status.className='button primary';
+       body.append(el('p',labels.carrierReviewPending),status);
+      }
       body.append(authLink(application.data?.state?'support':'partnerApplication',
        application.data?.state?labels.support:labels.carrierJoin));
      } else {

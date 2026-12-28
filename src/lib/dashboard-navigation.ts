@@ -68,7 +68,17 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
  const titles:Record<string,string>=page==='manager'
   ? {managerWork:'workQueue',workMessages:'notificationBell',workTransports:'dashboardManagerRequests',workPartners:'dashboardManagerCarriers',bookingCases:'workspaceManagerTransports',workFinances:'workspaceManagerPayments',operator:'workspaceManagerOperators'}
   : page==='carrier' ? {managerWork:'workQueue',workTransports:'dashboardCarrierTrips',workMessages:'dashboardInbox',workOffers:'myCarrierOffers',workPartners:'companyProfile',workFinances:'carrierFinance'} : {workTransports:'dashboardCustomerTrips',workMessages:'dashboardInbox'};
+ const dock=page==='customer' || (page==='carrier' && Boolean(finder));
+ const mobile=window.matchMedia('(max-width:760px)');
+ const quick=page==='carrier'
+  ? ['overview','findTransport','workOffers','workMessages']
+  : ['overview','myInquiries','workTransports','workMessages'];
+ const shortTitles:Record<string,string>={
+  overview:'dashboardMobileHome',myInquiries:'dashboardMobileInquiries',workTransports:'dashboardMobileTransports',
+  findTransport:'dashboardMobileFinder',workOffers:'dashboardMobileOffers',workMessages:'dashboardMobileMessages'
+ };
  const nav=document.createElement('nav');
+ nav.toggleAttribute('data-dashboard-dock',dock);
  nav.className='dashboard-sections workspace-navigation';
  nav.id='view-workAll';
  nav.setAttribute('aria-label',labels.dashboardNavigation);
@@ -84,15 +94,37 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   anchor.href=url ?? '#'+(key==='notificationHistory'?'notifications':key==='overview' || key==='bookingCases'?key:'view-'+key);
   links.set(key,anchor);
   if(primary.includes(key)) anchor.dataset.workspacePrimary='';
-  (primary.includes(key)?nav:secondary).append(anchor);
+
  }
  nav.append(disclosure);
+ const arrange=()=>{
+  const keys=dock && mobile.matches ? quick : primary;
+  for(const key of keys) {
+   const anchor=links.get(key);
+   if(anchor) nav.insertBefore(anchor,disclosure);
+  }
+  for(const [key,anchor] of links) {
+   if(!keys.includes(key)) secondary.append(anchor);
+   const compact=dock && mobile.matches ? shortTitles[key] : undefined;
+   const title=labels[titles[key] ?? key];
+   anchor.textContent=compact ? labels[compact] : title;
+   if(compact) anchor.setAttribute('aria-label',title);
+   else anchor.removeAttribute('aria-label');
+  }
+  nav.toggleAttribute('data-secondary-current',Boolean(secondary.querySelector('[aria-current]')));
+ };
+ arrange();
+ if(dock) mobile.addEventListener('change',()=>{
+  arrange();
+  syncUnread();
+ },{signal:listener.signal});
  const syncUnread=()=>{
   const count=body.dataset.portalUnread;
   const anchor=links.get('workMessages');
   if(!anchor) return;
   anchor.dataset.unread=count || '';
-  anchor.setAttribute('aria-label',[anchor.textContent,count && labels.workUnread+' '+count].filter(Boolean).join(' · '));
+  const title=labels[titles.workMessages ?? 'workMessages'];
+  anchor.setAttribute('aria-label',[title,count && labels.workUnread+' '+count].filter(Boolean).join(' · '));
  };
  syncUnread();
  body.addEventListener('portal-unread',syncUnread,{signal:listener.signal});
@@ -115,7 +147,7 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
    else anchor.removeAttribute('aria-current');
   }
   nav.toggleAttribute('data-secondary-current',Boolean(secondary.querySelector('[aria-current]')));
-  setWorkspaceSection(links.get(active)?.textContent ?? '');
+  setWorkspaceSection(labels[titles[active] ?? active] ?? '');
   if(target) revealWorkspaceRecord(target);
   if(target instanceof HTMLDetailsElement && section) target.open=true;
   if(section) {

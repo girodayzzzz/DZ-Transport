@@ -642,6 +642,34 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return validCount;
  }
 
+ function dashboardHeading(overview:HTMLElement,href:string,label:string) {
+  const header=el('header');
+  header.className='dashboard-overview-heading';
+  header.append(overview.querySelector('h2')!);
+  link(header,href,label).className='button primary';
+  overview.prepend(header);
+ }
+
+ function overviewDistance(parent:HTMLElement,inquiryId:Row[string],origin?:Row[string],destination?:Row[string]) {
+  if(!routeDistanceEnabled) return;
+  const listing=requestLinks.find(entry=>entry.inquiry_id===inquiryId)?.load_id;
+  const stops=typeof origin==='string' && typeof destination==='string'
+   ? [readManagerStop(origin),readManagerStop(destination)] : [];
+  if(!recordUuid(listing) && (stops.length!==2 || !stops.every(stop=>stop.country))) return;
+  const badge=routeDistanceBadge();
+  parent.append(badge);
+  const observer=new IntersectionObserver(async entries=>{
+   if(!entries.some(entry=>entry.isIntersecting)) return;
+   observer.disconnect();
+   if(recordUuid(listing)) {
+    const {data}=await client.rpc('marketplace_load_detail',{p_load:listing});
+    if(!data || !parent.isConnected) return;
+    mountWorkspaceDistance([badge],listingStops(data as Row));
+   } else if(parent.isConnected) mountWorkspaceDistance([badge],stops);
+  });
+  observer.observe(parent);
+ }
+
  async function customer() {
   const [inquiries,quotes,orders,history,profiles,marketplace]=await Promise.all([
    unwrapQuery('transport_inquiries','id,reference,origin,destination,status,created_at','customer_id',userId),
@@ -697,7 +725,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
   overview.classList.add('customer-overview');
-  link(overview,inquiryUrl ?? '#newInquiry','newInquiry').className='button primary';
+  dashboardHeading(overview,inquiryUrl ?? '#newInquiry','newInquiry');
   const recent=el('section');
   recent.className='account-recent';
   recent.append(el('h3',labels.accountRecent));
@@ -724,7 +752,38 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    recent.append(list);
   }
-  overview.append(recent);
+  const active=el('section');
+  active.className='dashboard-active-trips';
+  active.append(el('h3',labels.workActiveTrips));
+  const activeTrips=inquiries.filter(row=>orders.some(order=>order.inquiry_id===row.id)
+   && !['completed','cancelled'].includes(String(row.status)));
+  if(!activeTrips.length) active.append(el('p',labels.dashboardActiveEmpty));
+  else {
+   const list=el('ul');
+   list.className='dashboard-trip-list';
+   for(const row of activeTrips.slice(0,3)) {
+    const item=el('li');
+    const order=orders.find(order=>order.inquiry_id===row.id);
+    const booking=bookingOrders.find(booking=>booking.order_id===order?.id);
+    const href=recordUuid(row.reference)?requestPageHref(loadUrl,row.reference):'#'+requests.get(row.id);
+    const stops=[readManagerStop(row.origin),readManagerStop(row.destination)];
+    item.append(el('h4',stops.map(stop=>stop.town).filter(Boolean).join(' → ') || labels.dashboardCustomerTrips));
+    appendRequestStatus(item,row.status);
+    if(row.reference) item.append(workspaceReference(labels.reference,String(row.reference)));
+    const schedule=booking?.agreement?.schedule;
+    if(schedule) item.append(el('p',labels.bookingSchedule+' · '+schedule));
+    overviewDistance(item,row.id,row.origin,row.destination);
+    link(item,href,'dashboardTrackDelivery').className='button secondary';
+    const conversation=conversations.find(chat=>chat.order_id===order?.id);
+    if(conversation) link(item,recordUuid(row.reference)?href+'#chat-'+conversation.id:'#chat-'+conversation.id,'inquiryOpenChat');
+    list.append(item);
+   }
+   active.append(list);
+  }
+  const activity=el('div');
+  activity.className='dashboard-overview-activity';
+  activity.append(active,recent);
+  overview.append(activity);
   countsPanel(overview,[
    ['inProgress',inquiries.filter(row=>!['completed','cancelled'].includes(String(row.status))).length],
    ['openOffers',pendingOffers],['pastTransports',inquiries.filter(row=>['completed','cancelled'].includes(String(row.status))).length]
@@ -808,9 +867,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     } else if(booking && row.status==='delivered' && !delivery) controls.before(el('p',labels.tripWaitForDelivery));
     else if(booking && ['scheduled','picked_up','in_transit'].includes(String(row.status)))
      controls.before(el('p',labels.tripWaitForCarrier));
+    const taskRoute=[readManagerStop(row.origin).town,readManagerStop(row.destination).town].filter(Boolean).join(' → ');
     if(delivery && booking && !issue) workspaceItems.push({
      href:requestHref ? requestHref+'#request-payment' : '#booking-'+booking.order_id,
-     label:'confirmDelivery',detail:String(row.reference),since:delivery.delivered_at,next:'workCustomerNext'
+     label:'confirmDelivery',detail:taskRoute || String(row.reference),since:delivery.delivered_at,next:'workCustomerNext'
     });
 
     const waiting=!archived && !order && !target &&
@@ -823,14 +883,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      link(controls,requestHref && booking ? requestHref+'#request-payment' : '#payment-'+attention.id,'tripReviewPayment');
     } else if(payment && !archived) {
      const href=requestHref ? requestHref+'#request-payment' : '#payment-'+payment.id;
-     workspaceItems.push({href,label:'resumePayment',detail:String(row.reference),since:payment.created_at,next:'workCustomerNext'});
+     workspaceItems.push({href,label:'resumePayment',detail:taskRoute || String(row.reference),since:payment.created_at,next:'workCustomerNext'});
      link(controls,href,'resumePayment');
     } else if(delivery && booking && !archived) {
      bookingLink(controls,booking.order_id,'confirmDelivery');
     } else if(!archived && !order && target) {
      const href=requestHref ? requestHref+'#request-offers' : '#'+linkId(target[0],row.id);
      workspaceItems.push({href:requestHref ? requestHref+'#request-offers' : href,label:'inquiryReviewOffers',
-      caption:labels.compareOfferCount?.replace('{count}',String(count)),detail:String(row.reference),next:'workCustomerNext'});
+      caption:labels.compareOfferCount?.replace('{count}',String(count)),detail:taskRoute || String(row.reference),next:'workCustomerNext'});
      link(controls,href,'inquiryReviewOffers').textContent=labels.compareOfferCount?.replace('{count}',String(count)) ?? labels.inquiryReviewOffers;
     } else if(order) {
      if(requestHref) link(controls,requestHref,'orderOpen');
@@ -1511,7 +1571,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   table(panel,applications,[['state','status']]);
   const company=section('company');
   table(company,companies,[['name','company'],['services','services'],['coverage','coverage']]);
-  if(applications[0]?.state!=='approved') return;
+  if(applications[0]?.state!=='approved') {
+   const overview=section('overview');
+   overview.classList.add('carrier-overview');
+   body.prepend(overview);
+   if(applications[0]?.state) appendRequestStatus(overview,applications[0].state);
+   if(accountUrl && applications[0]?.state) {
+    link(overview,accountUrl+'#my-carrier-application','dashboardApprovalStatus').className='button primary';
+   }
+   return;
+  }
   if(accountUrl) link(company,accountUrl+'#my-carrier-showcase','carrierShowcase').className='button secondary';
   const readiness=await client.rpc('carrier_offer_profile_ready');
   if(readiness.data===false && accountUrl) {
@@ -1524,6 +1593,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const bidLinks=new Map((Array.isArray(response?.data)?response.data as Row[]:[]).map(row=>[row.bid_id,row]));
   const statusFor=(row:Row)=>bidLinks.get(row.id)?.bid_state ?? (row.status==='sent' && !offerCurrent(row)?'offerExpired':row.status);
   const overview=section('overview');
+  overview.classList.add('carrier-overview');
+  if(findTransportUrl) dashboardHeading(overview,findTransportUrl,'findTransport');
   const schedule=await client.rpc('portal_assignment_dates',{p_orders:assignments.map(row=>row.order_id)});
   const dates=new Map((Array.isArray(schedule.data)?schedule.data as Row[]:[]).map(row=>[row.order_id,row]));
   const currentAssignments=assignments.map(row=>{
@@ -1553,6 +1624,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   countsPanel(overview,[['marketplaceLoads',marketplace.length],['opportunities',opportunities.filter(row=>row.open && !row.marketplace).length],
    ['offers',submitted.length],['workActiveTrips',activeOrders.length],['workPickup',events.filter(event=>event.label==='requestPickupDate').length],['workDelivery',events.filter(event=>event.label==='requestDeliveryDate').length]]);
   body.prepend(overview);
+  const next=events[0];
+  const nextStop=el('section');
+  nextStop.className='dashboard-next-stop';
+  nextStop.append(el('h3',labels.nextCarrierStop));
+  if(next) {
+   const {row,date,label}=next;
+   const target=recordUuid(row.requestReference)
+    ? requestPageHref(loadUrl,row.requestReference) : '#assignment-'+row.order_id;
+   const dateLabel=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(date));
+   const when=el('time',dateLabel);
+   when.dateTime=date;
+   nextStop.append(el('strong',String(row.route || row.reference || labels.transportAssignment)));
+   if(date<today) nextStop.dataset.overdue='';
+   nextStop.append(el('p',[labels[label],date<today ? labels.dashboardStopOverdue : ''].filter(Boolean).join(' · ')),when);
+   overviewDistance(nextStop,row.inquiryId);
+   link(nextStop,target,'orderOpen').className='button secondary';
+  } else nextStop.append(el('p',labels.dashboardNoScheduledStop));
+  overview.querySelector('.dashboard-counts')?.before(nextStop);
   const agenda=section('workSchedule');
   agenda.className='workspace-schedule';
   const scheduleHeading=agenda.querySelector('h2');
@@ -1631,7 +1720,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   for(const offer of submitted.filter(row=>statusFor(row)==='sent' && offerCurrent(row) && String(row.valid_until)<=new Date(Date.now()+2*86400000).toISOString().slice(0,10))) {
    const load=bidLinks.get(offer.id)?.load_id;
    const href=recordUuid(load) ? loadUrl+'?id='+load+'#offer-'+offer.id : '#offer-'+offer.id;
-   workspaceItems.push({href,label:'workOfferExpiring',detail:String(offer.valid_until)});
+   workspaceItems.push({href,label:'workOfferExpiring',detail:[priceText(offer),labels.valid+' '+offer.valid_until].join(' · ')});
   }
   const offerPanel=section('offers');
   const offerHeading=(row:Row)=>String(opportunities.find(item=>item.id===row.opportunity_id)?.summary || labels.offers);
@@ -3333,8 +3422,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   attention.append(el('h3',labels[page==='customer'?'accountNext':page==='manager' && body.querySelector('#managerAttention')?'notifications':'workAttention']));
   const tasks=el('ul');
   attention.append(tasks);
-  const primary=page==='customer' && overview?.querySelector(':scope > .button.primary');
-  if(primary) primary.after(attention);
+  const overviewHeader=overview?.querySelector('.dashboard-overview-heading');
+  if(overviewHeader && page==='customer') overviewHeader.after(attention);
+  else if(page==='carrier' && overview?.querySelector('.dashboard-next-stop')) overview.querySelector('.dashboard-next-stop')?.after(attention);
   else if(page==='manager') overview?.append(attention);
   else overview?.insertBefore(attention,overview.children[1] ?? null);
   const panel=section('notifications');
@@ -3394,7 +3484,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(!separate && count) work.push({href:'#notifications',label:'workUnread',detail:String(count)});
    const chats=new Set(data.filter(row=>row.conversation_id).map(row=>row.conversation_id));
    for(const conversation of conversations) if(chats.has(conversation.id)) {
-    work.push({href:'#chat-'+conversation.id,label:'inquiryOpenChat',detail:String(conversation.reference)});
+    const booking=bookingOrders.find(row=>row.order_id===conversation.order_id);
+    const reference=booking?.reference ?? conversation.reference;
+    const href=recordUuid(reference)?requestPageHref(loadUrl,reference)+'#chat-'+conversation.id:'#chat-'+conversation.id;
+    work.push({href,label:'inquiryOpenChat',detail:[conversation.origin,conversation.destination].filter(Boolean).join(' → ') || String(conversation.reference)});
    }
    const priority=['confirmDelivery','resumePayment','inquiryPayment','inquiryReviewOffers','inquiryOpenChat'];
    const rank=(key:string)=>key==='workWaitingForOffer' ? priority.length+1 : priority.includes(key)?priority.indexOf(key):priority.length;
@@ -4303,6 +4396,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return badge;
  }
 
+ function listingStops(load:Row) {
+  return [
+   {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
+    postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
+   {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
+    postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
+  ];
+ }
+
  function mountWorkspaceDistance(nodes:HTMLElement[],stops:{town:string;postal:string;country:string}[]) {
   const distance=showRouteDistance(nodes,labels);
   const directory=countryDirectoryLoader(asset('inquiry-directory/'),update);
@@ -4520,12 +4622,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    distanceNodes.push(badge);
    detail.append(badge);
   }
-  const stops=[
-   {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
-    postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
-   {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
-    postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
-  ];
+  const stops=listingStops(load);
   if(workspace && stops.every(stop=>stop.town)) workspace.heading.textContent=stops.map(stop=>stop.town).join(' → ');
   if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,stops);
   const actions=el('div');

@@ -2251,6 +2251,7 @@ test('pending carrier sees the application state and no marketplace actions',asy
  await expect(page).toHaveURL(origin+links.customer);
  await open('carrier');
  await expect(page.getByText(dictionary.carrierReviewPending)).toBeVisible();
+ await expect(page.getByRole('link',{name:dictionary.dashboardApprovalStatus})).toHaveAttribute('href',origin+links.account+'#my-carrier-application');
  await expect(page.getByRole('link',{name:dictionary.support,exact:true}).first()).toBeVisible();
  await expect(page.locator('header .header-account [data-auth-destination="carrier"]')).toBeHidden();
  await expect(page.locator('.dashboard-sections')).toHaveCount(0);
@@ -2310,6 +2311,7 @@ for(const width of [320,1366]) test('workspace screenshot · carrier finance · 
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
  const nav=page.getByRole('navigation',{name:dictionary.dashboardNavigation});
+ if(width===320) await nav.locator('summary').click();
  await nav.getByRole('link',{name:dictionary.carrierFinance,exact:true}).click();
  const payout=page.locator('#payoutActivity');
  await expect(payout.locator('.carrier-balance dd')).toHaveText([width===320?'€0.00':'€125.00',copy.carrierBalanceMissing]);
@@ -2653,6 +2655,40 @@ test('operator only sees the assigned inquiry task and can complete it',async({p
  expect(calls.find(call=>call.path.endsWith('/complete_inquiry_task')).data).toEqual({p_task:task.id,p_version:task.updated_at});
 });
 
+
+for(const role of ['customer','carrier']) for(const width of [320,1366]) {
+ test('workspace screenshot · dashboard overview · '+role+' · '+width,async({page},info)=>{
+  const carrier=role==='carrier';
+  const {open,dictionary}=await setup(page,{lang:width===320?'de':'sl',v7:true,workspaceFixture:true,
+   partner:carrier,booking:true,workflowLists:true,authNavigation:true});
+  await page.setViewportSize({width,height:820});
+  await open('login');
+  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+  const overview=page.locator('#overview');
+  const nav=page.getByRole('navigation',{name:dictionary.dashboardNavigation});
+  await expect(overview.locator('.dashboard-overview-heading').getByRole('link',{
+   name:carrier?dictionary.findTransport:dictionary.newInquiry
+  })).toBeVisible();
+  await expect(overview.locator(carrier?'.dashboard-next-stop':'.dashboard-active-trips')).toBeVisible();
+  if(carrier) {
+   await expect(overview.locator('.dashboard-next-stop')).toHaveAttribute('data-overdue','');
+   await expect(overview.locator('.dashboard-next-stop a')).toHaveAttribute('href',/#assignment-|\?ref=/);
+  }
+  if(width===320) {
+   await expect(nav.locator(':scope > a')).toHaveCount(4);
+   const more=nav.locator('summary');
+   await more.press('Enter');
+   await expect(nav.getByRole('link',{name:carrier?dictionary.carrierFinance:dictionary.myContactProfile,exact:true})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(more).toBeFocused();
+   await expect(nav.locator('details')).not.toHaveAttribute('open','');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await page.screenshot({path:info.outputPath('portal-dashboard-'+role+'-'+width+'.png')});
+ });
+}
 
 test('workspace screenshot · customer filters loaded inquiries and can open a filtered-out record link',async({page},info)=>{
  const {open,dictionary}=await setup(page,{lang:'sl',v7:true,workspaceFixture:true,workflowLists:true});
