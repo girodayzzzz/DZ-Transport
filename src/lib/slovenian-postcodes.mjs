@@ -1,4 +1,5 @@
-{
+// Slovenian postal localities from the GeoNames dataset credited in README.md.
+export default {
   "1000": [
     "Ljubljana"
   ],
@@ -1667,4 +1668,4 @@
   "9600": [
     "Murska Sobota"
   ]
-}
+};

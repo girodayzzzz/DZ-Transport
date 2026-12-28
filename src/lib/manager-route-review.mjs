@@ -1,4 +1,4 @@
-import postalNames from './slovenian-postcodes.json' with {type:'json'};
+import postalNames from './slovenian-postcodes.mjs';
 
 const normalizeTown=value=>value.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
 const postalTowns=new Set(Object.values(postalNames).flat().map(normalizeTown));
