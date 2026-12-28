@@ -14,13 +14,13 @@ const fixture='https://intake.test/inquiry';
 const partnerFixture='https://intake.test/partners';
 const endpointHeaders={'access-control-allow-origin':origin,'access-control-allow-headers':'content-type,accept','access-control-allow-methods':'POST, OPTIONS'};
 
-async function useFiles(page,{configured=false,guestPartner=false}={}) {
+async function useFiles(page,{configured=false,guestPartner=false,buildDir=pilotBuild || 'dist'}={}) {
  await page.route(origin+'/**',async route=>{
   try {
    const uri=new URL(route.request().url()).pathname;
    const file=uri.slice(root.length).replace(/^\//,'')+(uri.endsWith('/')?'index.html':'');
-   const location=resolve(pilotBuild || 'dist',file);
-   if (!location.startsWith(resolve(pilotBuild || 'dist')+'/')) return route.abort();
+   const location=resolve(buildDir,file);
+   if (!location.startsWith(resolve(buildDir)+'/')) return route.abort();
    const content=await readFile(location);
    const extension=location.split('.').pop();
    let body=configured&&extension==='html'
@@ -37,6 +37,14 @@ async function useFiles(page,{configured=false,guestPartner=false}={}) {
 }
 
 const byName=(page,name)=>page.locator('[name="'+name+'"]:visible');
+const quickStop=(page,side)=>page.locator('[data-quick-place="'+side+'Place"]');
+async function chooseQuickStop(page,side,query,known) {
+ const input=quickStop(page,side);
+ await input.fill(query);
+ const option=page.locator('#quick-'+side+'-suggestions option').filter({hasText:known}).first();
+ await expect(option).toHaveAttribute('value',new RegExp(known));
+ await input.fill(await option.getAttribute('value'));
+}
 const btn=(page,name)=>page.getByRole('button',{name,exact:true});
 async function fillRequired(page) {
  const inputs=page.locator('form :is(input,textarea,select):required:visible');
@@ -125,17 +133,15 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await page.getByRole('link',{name:'Deutsch',exact:true}).click();
  await expect(page.locator('html')).toHaveAttribute('lang','de');
  await page.goto(path('/en/'));
- await byName(page,'transportCategory').selectOption('pallet');
- await byName(page,'pickupCountry').selectOption('SI');
- await byName(page,'deliveryCountry').selectOption('DE');
- await byName(page,'pickupPlace').fill('Ljubljana');
- await byName(page,'deliveryPlace').fill('10115');
+ await chooseQuickStop(page,'pickup','Ljubljana','Ljubljana · 1000');
+ await quickStop(page,'delivery').fill('10115');
  await page.locator('[data-quick-submit]').click();
- await expect(page.locator('select[name=transportCategory]')).toHaveValue('pallet');
+ await expect(page.locator('select[name=transportCategory]')).toHaveValue('');
  await expect(page.getByRole('status').filter({hasText:'Step 1 of 4'})).toBeVisible();
  await expect(byName(page,'pickupCountry')).toHaveValue('SI');
  await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
- await expect(byName(page,'deliveryCountry')).toHaveValue('DE');
+ await expect(byName(page,'pickupPostal')).toHaveValue('1000');
+ await expect(byName(page,'deliveryCountry')).toHaveValue('');
  await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
 });
 
@@ -176,13 +182,30 @@ for(const [prefix,inquiry,faq] of [
  await expect(page.locator('#quote-price')).toBeVisible();
 });
 
-test('mobile quote shortcut stays clear of the footer and legal pages',async({page})=>{
+test('workspace screenshot · mobile service quote shortcut stays below content and clear of the menu',async({page},info)=>{
  await useFiles(page);
- await page.setViewportSize({width:390,height:820});
- await page.goto(path('/en/contact/'));
+ await page.setViewportSize({width:390,height:600});
+ await page.goto(path('/en/vehicle-transport/'));
  const shortcut=page.locator('.mobile-quote');
+ const scroller=page.locator('[data-site-flow]');
+ await expect(shortcut).toBeHidden();
+ await page.screenshot({path:info.outputPath('portal-vehicle-service-mobile.png')});
+ const primary=page.locator('[data-primary-quote]');
+ const threshold=await primary.evaluate(node=>node.getBoundingClientRect().bottom+24);
+ await scroller.evaluate((node,y)=>node.scrollTop=y,threshold);
+ await expect(shortcut).toBeVisible();
+ await expect(shortcut).toHaveAttribute('href',origin+root+'/en/inquiry/?transportCategory=car');
+ expect(await scroller.evaluate(node=>node.getBoundingClientRect().bottom)).toBeLessThanOrEqual((await shortcut.boundingBox()).y);
+ await shortcut.focus();
+ await expect(shortcut).toBeFocused();
+ const menu=page.getByRole('button',{name:'Menu',exact:true});
+ await menu.evaluate(node=>node.click());
+ await expect(shortcut).toBeHidden();
+ await menu.evaluate(node=>node.click());
  await expect(shortcut).toBeVisible();
  await page.locator('footer').scrollIntoViewIfNeeded();
+ await expect(shortcut).toBeHidden();
+ await scroller.evaluate(node=>node.scrollTop=0);
  await expect(shortcut).toBeHidden();
  for(const legal of ['privacy','terms','cookies']) {
   await page.goto(path('/en/'+legal+'/'));
@@ -809,14 +832,11 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   const quick=page.locator('[data-quick-submit]');
   await quick.click();
   await expect(page.locator('[data-quick-error]')).toBeVisible();
-  await expect(byName(page,'transportCategory')).toBeFocused();
-  await byName(page,'transportCategory').selectOption('car');
-  await byName(page,'pickupCountry').selectOption('SI');
-  await byName(page,'deliveryCountry').selectOption('DE');
-  await byName(page,'pickupPlace').fill('Ljubljana');
-  await byName(page,'deliveryPlace').fill('10115');
+  await expect(quickStop(page,'pickup')).toBeFocused();
+  await chooseQuickStop(page,'pickup','1000','Ljubljana · 1000');
+  await quickStop(page,'delivery').fill('10115');
   await expect(page.locator('[data-quick-error]')).toBeHidden();
-  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('[data-site-flow]').scrollTop=0;});
   await page.screenshot({path:info.outputPath('portal-inquiry-home-'+width+'.png')});
   const coverage=page.locator('.coverage-art');
   await coverage.scrollIntoViewIfNeeded();
@@ -832,7 +852,8 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   await expect(byName(page,'pickupCity')).toHaveValue('Ljubljana');
   await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
   await expect(page.locator('[data-route-summary]')).toBeHidden();
-  await byName(page,'pickupPostal').fill('1000');
+  await expect(byName(page,'pickupPostal')).toHaveValue('1000');
+  await byName(page,'deliveryCountry').selectOption('DE');
   await byName(page,'deliveryCity').fill('Berlin');
   for(const name of ['pickupSiteType','deliverySiteType']) await byName(page,name).selectOption('commercial');
   const next=btn(page,copy.next[locale]);
@@ -841,6 +862,7 @@ for(const [locale,home,inquiry,width] of [[0,'/','/povprasevanje/',320],[1,'/en/
   await expect(page.locator('[data-route-pickup]')).toContainText('1000 Ljubljana');
   await expect(page.locator('[data-route-delivery]')).toContainText('10115 Berlin');
   await expect(page.getByRole('heading',{name:steps[1][locale],exact:true})).toBeFocused();
+  await byName(page,'transportCategory').selectOption('car');
   await byName(page,'make').fill('Ford');
   await byName(page,'model').fill('Transit');
   await btn(page,copy.editRoute[locale]).click();
@@ -968,4 +990,46 @@ test('manual route remains usable when the map cannot draw',async({page})=>{
  await expect(page.locator('[data-map-description]')).toContainText('manually');
  await btn(page,'Next').click();
  await expect(page.locator('[data-step=cargo]')).toBeVisible();
+});
+
+
+for(const [locale,home,inquiry] of [[0,'/','/povprasevanje/'],[1,'/en/','/en/inquiry/'],[2,'/de/','/de/anfrage/']]) {
+ test('workspace screenshot · compact mobile inquiry entry · '+locale,async({page},info)=>{
+  await useFiles(page);
+  await page.setViewportSize({width:320,height:640});
+  await page.goto(path(home));
+  const quick=page.locator('[data-quick-submit]');
+  await expect(quick).toBeInViewport({ratio:1});
+  await page.screenshot({path:info.outputPath('portal-compact-home-'+locale+'-320.png')});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.addStyleTag({content:'html {font-size:200%}'});
+  await quickStop(page,'pickup').fill('Unlisted rural stop');
+  await quickStop(page,'delivery').fill('2000');
+  await quick.focus();
+  await expect(quick).toBeInViewport({ratio:1});
+  await quick.press('Enter');
+  await expect(page).toHaveURL(path(inquiry)+'?quick=1');
+  await expect(byName(page,'pickupCity')).toHaveValue('Unlisted rural stop');
+  await expect(byName(page,'pickupCountry')).toHaveValue('');
+  await expect(byName(page,'deliveryPostal')).toHaveValue('2000');
+  await expect(byName(page,'deliveryCountry')).toHaveValue('');
+ });
+}
+
+
+test('workspace screenshot · before and after the public inquiry entry',async({page},info)=>{
+ const baseline=process.env.DZ_ACCOUNT_BASELINE;
+ const scenes=[[320,640,'/','inquiry-home-mobile'],[1440,960,'/','inquiry-home-desktop'],
+  [390,820,'/prevoz-vozil/','vehicle-service-mobile']];
+ for(const [stage,buildDir] of [['before',baseline],['after',pilotBuild || 'dist']]) {
+  if(!buildDir) continue;
+  await useFiles(page,{buildDir});
+  for(const [width,height,suffix,name] of scenes) {
+   await page.setViewportSize({width,height});
+   await page.goto(path(suffix));
+   await expect(page.getByRole('heading',{level:1})).toBeVisible();
+   await page.screenshot({path:info.outputPath('portal-'+name+'-'+stage+'.png')});
+  }
+  await page.unroute(origin+'/**');
+ }
 });

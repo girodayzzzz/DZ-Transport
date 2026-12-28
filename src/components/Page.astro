@@ -28,6 +28,24 @@ const serviceExamples:Record<string,string[]> = {
  express:['En zaboj rezervnih delov z najpoznejšo dostavo ob 14.00 naslednji delovni dan.','A crate of spare parts to be delivered by 2 p.m. the next working day.','Eine Kiste mit Ersatzteilen, die spätestens am nächsten Werktag um 14 Uhr zugestellt werden soll.'],
  special:['Na paleto pritrjen stroj, 160 × 100 × 140 cm in 950 kg. Na prevzemu je na voljo viličar.','A pallet-mounted machine measuring 160 × 100 × 140 cm and weighing 950 kg. A forklift is available at pickup.','Eine auf einer Palette befestigte Maschine mit 160 × 100 × 140 cm und 950 kg. Bei der Abholung steht ein Gabelstapler zur Verfügung.']
 };
+const serviceHighlights:Partial<Record<Page,string[][]>>={
+ vehicle:[
+  ['Ali je vozilo vozno?','Does the vehicle run?','Ist das Fahrzeug fahrbereit?'],
+  ['Želeni termin prevzema','Preferred pickup date','Gewünschter Abholtermin'],
+  ['Posebnosti pri nakladanju','Loading requirements','Besondere Verladeanforderungen']
+ ],
+ pallet:[
+  ['Število, mere in masa palet','Pallet count, dimensions and weight','Anzahl, Maße und Gewicht der Paletten'],
+  ['Kaj je na paletah?','What is on the pallets?','Was ist auf den Paletten?'],
+  ['Oprema za nakladanje','Loading equipment','Verladeausrüstung']
+ ],
+ moving:[
+  ['Pohištvo in število kosov','Furniture and number of items','Möbel und Anzahl der Stücke'],
+  ['Nadstropje in dostop z dvigalom','Floor and lift access','Etage und Aufzug'],
+  ['Pomoč pri nošenju','Help with carrying','Tragehilfe']
+ ]
+};
+const highlights=selected?serviceHighlights[selected]:undefined;
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const carrierEnabled=interactive && import.meta.env.PUBLIC_DZ_PORTAL==='true' && import.meta.env.PUBLIC_DZ_PARTNER==='true';
 const billing=billingCopy(position(lang));
@@ -46,7 +64,8 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     <div>
      {page!=='inquiry' && <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>}
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
-     {selected && <a class="button primary" href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
+     {highlights && <ul class="service-highlights">{highlights.map(item=><li>{t(lang,item)}</li>)}</ul>}
+     {selected && <a class="button primary" data-primary-quote href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
      {page==='partners' && carrierEnabled && <div class="actions">
       <a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
       <a class="button light" href="#carrier-onboarding">{t(lang,['Možnosti za prevoznike','Carrier options','Optionen für Transportunternehmen'])}</a>
@@ -124,7 +143,19 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     </ul>
     <p>{t(lang,corridor.detail)}</p>
    </div>}
-   {page==='process' && <><ol class="process vertical">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol><p class="notice">{t(lang,booking)}</p><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></>}
+   {page==='process' && <>
+    <ol class="process vertical">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol>
+    <p class="notice">{t(lang,booking)}</p>
+    <a class="button primary" data-primary-quote href={url(lang,'inquiry')}>{quote}</a>
+    <aside class="sample-offer">
+     <h2>{t(lang,['Primer ponudbe','Example quote','Beispielangebot'])}</h2>
+     <p class="offer-price">{t(lang,['Skupna cena','Total price','Gesamtpreis'])} <strong>{new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'}).format(180)}</strong></p>
+     <dl class="offer-facts">
+      <div><dt>{t(lang,['Termin','Schedule','Termin'])}</dt><dd>{t(lang,['Prevzem v torek med 9. in 11. uro','Pickup on Tuesday between 9 and 11 a.m.','Abholung am Dienstag zwischen 9 und 11 Uhr'])}</dd></div>
+      <div><dt>{t(lang,['Pogoj','Condition','Bedingung'])}</dt><dd>{t(lang,['Paleta pripravljena pri vhodu','Pallet ready at the entrance','Palette steht am Eingang bereit'])}</dd></div>
+     </dl>
+    </aside>
+   </>}
    {page==='faq' && <div class="faq">{faq.map(([question,answer,id])=><details><summary>{t(lang,question)}</summary><p {id}>{t(lang,answer)}</p></details>)}</div>}
    {legal && (!isProduction || !settings.legal.approvalReference) && <p class="notice">{t(lang,['Osnutek za pregled upravljavca pred javno objavo.','Draft for operator review before public launch.','Entwurf zur Prüfung durch den Betreiber vor der Veröffentlichung.'])}</p>}
    {sections.length>0 && <div class="prose">{sections.map(([heading,body])=><section><h2>{t(lang,heading)}</h2><p>{t(lang,body)}</p></section>)}</div>}
@@ -169,7 +200,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <p>{localizedDisclosure(settings.privacy.retention,lang)}</p>
     </section>}
    </div>}
-   {page==='contact' && <a class="button primary" href={url(lang,'inquiry')}>{quote}</a>}
+   {page==='contact' && <a class="button primary" data-primary-quote href={url(lang,'inquiry')}>{quote}</a>}
    {page==='confirmation' && <>
     <article data-confirmation-copy={JSON.stringify(confirmation)} hidden class="submission-confirmation">
      <header>
