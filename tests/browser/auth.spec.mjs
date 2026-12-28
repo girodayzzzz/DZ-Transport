@@ -106,7 +106,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   }
   const relative=url.pathname.slice(base.length).replace(/^\//,'');
   if(routeDistanceFixture && /^inquiry-directory\/[A-Z]{2}\.json\.gz$/.test(relative)) {
-   return route.fulfill({body:await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative),
+   return route.fulfill({body:await readFile((buildOverride || pilotBuild || process.env.DZ_ROUTE_TEST_DIR || 'dist')+'/'+relative),
     contentType:'application/gzip'});
   }
   if(routeDistanceFixture && url.pathname==='/api/route-distance') {
@@ -116,12 +116,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
   if(asset) {
    const mime={svg:'image/svg+xml',webp:'image/webp',png:'image/png',jpg:'image/jpeg'};
-   const body=await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative);
+   const body=await readFile((buildOverride || pilotBuild || process.env.DZ_ROUTE_TEST_DIR || 'dist')+'/'+relative);
    return route.fulfill({body,contentType:mime[asset[1]]});
   }
   const html=!relative || relative.endsWith('/');
   if(relative && !/^(_astro\/[^/]+\.(js|css)|(?:(?:en|de)\/)?[a-z-]*\/)$/.test(relative)) return route.fulfill({status:404});
-  const file=await readFile((buildOverride || pilotBuild || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
+  const file=await readFile((buildOverride || pilotBuild || process.env.DZ_ROUTE_TEST_DIR || 'dist')+'/'+relative+(html?'index.html':''),'utf8');
   if(pilotBuild && html) return route.fulfill({body:file,contentType:'text/html'});
   if(html) {
    const escaped=init.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
@@ -241,7 +241,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     id:orderId,reference:loadId,state:'under_review',role:'customer',
     origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details',
     ...(noticeState.feed?{load_id:loadId,state:'awaiting_carrier_offer'}:{}),
-    ...(canonicalRequest==='chat'?{id:loadId,order_id:orderId,chat_id:chatId,state:'scheduled'}:{})
+    ...(canonicalRequest==='chat'?{id:loadId,order_id:orderId,chat_id:chatId,state:'scheduled'}:{}),
+    ...(routeDistanceFixture?{load_id:loadId,origin:'Lyons House',destination:'Private Street'}:{})
    } : null);
   }
   if(operatorFixture && url.pathname.includes('/rpc/operator_')) {
@@ -1087,6 +1088,25 @@ test('customer and carrier see the same estimated road distance',async({page})=>
  expect(requests).toHaveLength(2);
  expect(requests[0].data).toEqual(requests[1].data);
  expect(Object.keys(requests[0].data).sort()).toEqual(['delivery','pickup']);
+});
+
+for(const width of [390,1366]) test('workspace screenshot · estimated road distance on a private transport · '+width,async({page},info)=>{
+ test.skip(process.env.PUBLIC_DZ_ROUTE_DISTANCE!=='true','Requires the route distance build flag');
+ await page.setViewportSize({width,height:844});
+ const {calls,open}=await setup(page,{v7:true,marketplace:true,requestRole:'owner',canonicalRequest:true,
+  workspaceFixture:true,routeDistanceFixture:true});
+ await open('login','?request='+loadId);
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.load+'?ref='+loadId);
+ const estimate=page.locator('.transport-workspace-header .route-distance');
+ await expect(estimate).toContainText('Estimated road distance · 998 km');
+ await expect(page.locator('.transport-workspace-header h2')).toHaveText('Ljubljana → Berlin');
+ const routing=calls.filter(call=>call.path==='/api/route-distance');
+ expect(routing).toHaveLength(1);
+ expect(Object.keys(routing[0].data).sort()).toEqual(['delivery','pickup']);
+ await page.locator('.transport-workspace-header').screenshot({path:info.outputPath('portal-transport-route-'+width+'.png')});
 });
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page},info)=>{
@@ -2124,9 +2144,9 @@ for(const mode of ['failed','review']) test('trip payment only offers Checkout w
  }
 });
 
-test('a transport request opens and sends messages in its own conversation',async({page})=>{
+for(const width of [320,1366]) test('a transport request opens and sends messages in its own conversation · '+width,async({page},info)=>{
  const {open,calls}=await setup(page,{v7:true,workspaceFixture:true,booking:true,canonicalRequest:'chat'});
- await page.setViewportSize({width:320,height:780});
+ await page.setViewportSize({width,height:780});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -2139,6 +2159,12 @@ test('a transport request opens and sends messages in its own conversation',asyn
  await expect(chat.getByRole('dialog')).toBeVisible();
  await expect(chat.getByRole('log')).toContainText('Synthetic private message');
  await chat.getByLabel(labels.message,{exact:true}).fill('Message on the request');
+ await chat.getByRole('dialog').getByRole('link',{name:labels.chatBack}).click();
+ await expect(chat.getByRole('dialog')).toBeHidden();
+ await chat.locator('summary').click();
+ await expect(chat.getByLabel(labels.message,{exact:true})).toHaveValue('Message on the request');
+ await expect(chat.getByRole('button',{name:labels.sendMessage,exact:true})).toBeInViewport({ratio:.99});
+ await chat.getByRole('dialog').screenshot({path:info.outputPath('portal-transport-chat-'+width+'.png')});
  await chat.getByRole('button',{name:labels.sendMessage,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/send_transport_message'))?.data)
   .toMatchObject({p_conversation:chatId,p_body:'Message on the request'});

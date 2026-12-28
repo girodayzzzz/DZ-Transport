@@ -1040,3 +1040,27 @@
 }
 .offer-selection-recap dd {margin: 0; font-weight: 700}
 .offer-selection-recap p {margin: 0}
+
+.transport-workspace-header {
+ display: grid;
+ gap: .55rem;
+ padding-block-end: 1rem;
+ margin-block-end: 1rem;
+ border-block-end: 1px solid var(--workspace-line);
+}
+.transport-workspace-header > :is(h2,p,.route-distance) {margin: 0; overflow-wrap: anywhere}
+.transport-workspace-header > .transport-status {justify-self: start}
+.transport-workspace-header > .actions {display: flex; flex-wrap: wrap; gap: .55rem}
+.conversation-thread-footer {min-height: 0}
+:is(.dashboard-portal, .transport-request-chat) .conversation-composer {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto;
+ gap: .45rem;
+ align-items: end;
+}
+.conversation-composer > p {grid-column: 1 / -1; margin: 0}
+.conversation-composer > p:empty {display: none}
+.conversation-composer > button {min-width: 44px}
+@media (max-width: 760px) {
+ .transport-workspace-header > .actions > .button {width: 100%; justify-content: center}
+}

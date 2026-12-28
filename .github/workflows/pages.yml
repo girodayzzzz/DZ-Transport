@@ -70,6 +70,19 @@ jobs:
         with:
           name: portal-previews
           path: ${{ runner.temp }}/portal-screenshots/**/portal-*.png
+      - name: Verify the transport route and chat preview
+        if: github.event_name == 'pull_request'
+        env:
+          PUBLIC_DZ_ROUTE_DISTANCE: 'true'
+        run: |
+          export DZ_ROUTE_TEST_DIR="$PWD/.astro/route-preview"
+          npm run build -- --outDir "$DZ_ROUTE_TEST_DIR"
+          npm run test:browser -- --grep 'road distance|transport request opens' --output="$RUNNER_TEMP/route-screenshots"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: transport-route-and-chat
+          path: ${{ runner.temp }}/route-screenshots/**/portal-*.png
       - name: Measure mobile Lighthouse results
         shell: bash
         run: |

@@ -52,7 +52,7 @@ export async function mountPortal(root:HTMLElement) {
   if(reference && requestReference(reference)) try {
    sessionStorage.setItem(requestReturnKey,JSON.stringify({reference,offers:query.get('section')==='offers',target:requestWorkspaceTarget(query.get('target')),offer:recordUuid(offer)?offer:undefined}));
   } catch {}
-  if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,offer:recordUuid(offer)?offer:undefined}));} catch {}
+  if(!reference && recordUuid(listing)) try {sessionStorage.setItem(requestReturnKey,JSON.stringify({listing,target:requestWorkspaceTarget(query.get('target')),offer:recordUuid(offer)?offer:undefined}));} catch {}
   if(query.get('next')==='inquiry') try {
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'inquiry',revision:query.get('revision'),repeat:query.get('repeat')}));
    sessionStorage.removeItem(requestReturnKey);

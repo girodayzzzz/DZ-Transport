@@ -78,6 +78,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
+ const chatDrafts=new Map<Row[string],string>();
+ const chatPositions=new Map<Row[string],number>();
  let syncChatView: ((target:HTMLDetailsElement|null)=>void) | undefined;
  let reloadNotifications: (()=>Promise<void>) | undefined;
  let workspaceItems:WorkItem[]=[];
@@ -1627,7 +1629,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   } else results.append(el('p',labels.empty));
   available.append(results);
   for(const offer of submitted.filter(row=>statusFor(row)==='sent' && offerCurrent(row) && String(row.valid_until)<=new Date(Date.now()+2*86400000).toISOString().slice(0,10))) {
-   workspaceItems.push({href:'#offer-'+offer.id,label:'workOfferExpiring',detail:String(offer.valid_until)});
+   const load=bidLinks.get(offer.id)?.load_id;
+   const href=recordUuid(load) ? loadUrl+'?id='+load+'#offer-'+offer.id : '#offer-'+offer.id;
+   workspaceItems.push({href,label:'workOfferExpiring',detail:String(offer.valid_until)});
   }
   const offerPanel=section('offers');
   const offerHeading=(row:Row)=>String(opportunities.find(item=>item.id===row.opportunity_id)?.summary || labels.offers);
@@ -2983,7 +2987,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const noConversations=el('p',labels.empty);
   panel.append(noConversations);
   const cardsById = new Map<Row[string], {
-   details:HTMLDetailsElement;thread:HTMLDialogElement;badge:HTMLElement;preview:HTMLElement;read:HTMLFormElement;load:()=>Promise<void>;
+   details:HTMLDetailsElement;thread:HTMLDialogElement;log:HTMLElement;badge:HTMLElement;preview:HTMLElement;read:HTMLFormElement;load:()=>Promise<void>;
   }>();
   const latest = new Map<Row[string],Row>();
   const list=el('div');
@@ -2998,13 +3002,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   let selected:HTMLDetailsElement|null=null;
   function showThread(target:HTMLDetailsElement|null) {
    selected=target;
-   for(const {details,thread} of cardsById.values()) {
+   for(const [id,{details,thread,log}] of cardsById.entries()) {
     if(details===target && details.open && !panel.hidden) {
      if(!thread.open) {
       if(mobileChat.matches) thread.showModal();
       else thread.show();
+      const position=chatPositions.get(id);
+      if(position!==undefined) log.scrollTop=position;
      }
     } else {
+     if(thread.open) chatPositions.set(id,log.scrollTop);
      thread.close();
      details.open=false;
     }
@@ -3060,6 +3067,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     card.thread.close();
     card.details.remove();
     cardsById.delete(id);
+    chatDrafts.delete(id);
+    chatPositions.delete(id);
     latest.delete(id);
     conversations=conversations.filter(row=>row.id!==id);
     for(const anchor of body.querySelectorAll<HTMLAnchorElement>('a[href="#chat-'+id+'"]')) anchor.remove();
@@ -3130,7 +3139,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    main.append(older,log);
    const feedback=el('p');
    feedback.setAttribute('role','status');
-   footer.append(feedback);
+   const sendFeedback=el('p');
+   sendFeedback.setAttribute('role','status');
+   footer.append(feedback,sendFeedback);
    const seen=new Map<Row[string],Row>();
    let previous:string|undefined;
    let loading=false;
@@ -3177,6 +3188,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       const currentTop=log.scrollTop;
       const currentHeight=log.scrollHeight;
       const follow=!fetchOlder && (previous===undefined || currentHeight-currentTop-log.clientHeight<48);
+      const previousScroll=previous===undefined ? chatPositions.get(row.id) : undefined;
       previous=signature;
       log.replaceChildren();
       if(!ordered.length) log.append(el('p',labels.empty));
@@ -3189,7 +3201,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        bubble.append(metadata,el('p',String(message.body)));
        log.append(bubble);
       }
-      log.scrollTop=follow ? log.scrollHeight : fetchOlder ? currentTop+log.scrollHeight-currentHeight : currentTop;
+      log.scrollTop=previousScroll ?? (follow ? log.scrollHeight : fetchOlder ? currentTop+log.scrollHeight-currentHeight : currentTop);
      }
      feedback.textContent='';
      const newest=ordered.at(-1)?.id;
@@ -3219,13 +3231,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     for(const entry of unread) await rpc('mark_notification_read',{p_notification:entry.id});
     await reloadNotifications?.();
    });
-   cardsById.set(row.id,{details,thread,badge,preview,read:readForm,load});
+   cardsById.set(row.id,{details,thread,log,badge,preview,read:readForm,load});
    details.addEventListener('toggle',()=>{
     if(details.open) void load();
    });
    const retryKey='dzt-message-retry-'+userId+'-'+row.id;
    const composer=form(footer,[field('body','message',{type:'textarea',max:4000})],labels.sendMessage,async data=>{
     const message=read(data,'body').trim();
+    if(!message) return;
+    sendFeedback.textContent='';
     const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(message))),
      byte=>byte.toString(16).padStart(2,'0')).join('');
     let request=crypto.randomUUID();
@@ -3237,18 +3251,28 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     try {
      await rpc('send_transport_message',{p_conversation:row.id,p_request:request,p_body:message});
     } catch {
-     feedback.textContent=labels.workChatSendError;
+     sendFeedback.textContent=labels.workChatSendError;
      const submit=composer.querySelector('button');
      if(submit) submit.textContent=labels.workRetry;
      return;
     }
-    composer.reset();
+    const input=composer.querySelector('textarea')!;
+    if(input.value.trim()===message) {
+     composer.reset();
+     chatDrafts.delete(row.id);
+    }
     try {sessionStorage.removeItem(retryKey);} catch {}
     const submit=composer.querySelector('button');
     if(submit) submit.textContent=labels.sendMessage;
     await load();
    });
    composer.className='conversation-composer';
+   const draft=composer.querySelector('textarea')!;
+   draft.value=chatDrafts.get(row.id) ?? '';
+   draft.addEventListener('input',()=>{
+    if(draft.value) chatDrafts.set(row.id,draft.value);
+    else chatDrafts.delete(row.id);
+   });
    for(const button of tools.querySelectorAll('button')) button.className='button secondary';
    footer.append(tools);
   }
@@ -4271,6 +4295,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   return revision.latest?.state ?? null;
  }
 
+ function routeDistanceBadge() {
+  const badge=el('p');
+  badge.className='route-distance';
+  badge.hidden=true;
+  badge.setAttribute('role','status');
+  return badge;
+ }
+
+ function mountWorkspaceDistance(nodes:HTMLElement[],stops:{town:string;postal:string;country:string}[]) {
+  const distance=showRouteDistance(nodes,labels);
+  const directory=countryDirectoryLoader(asset('inquiry-directory/'),update);
+  function update() {
+   const entries=stops.map(stop=>stop.town ? directory(stop.country) : []);
+   if(entries.some(entry=>entry===undefined)) return;
+   const [start,end]=stops.map((stop,index)=>
+    inquiryDirectoryPoint(entries[index] ?? [],stop) ?? approximateTown(stop.country,stop.town));
+   distance(start,end,true);
+  }
+  update();
+ }
+
  async function requestByReference(reference:string) {
   const request=await rpc('transport_request_page',{p_reference:reference}) as Row|null;
   if(!request) {
@@ -4288,9 +4333,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(!request.role && request.load_id) {await requestDetails(String(request.load_id));return;}
   const panel=section('requestDetails');
   panel.classList.add('transport-workspace');
-  panel.prepend(el('p',labels.reference+' · '+(request.receipt_reference ?? request.reference)));
-  panel.querySelector('h2')!.textContent=[request.origin,request.destination].join(' → ');
-  appendRequestStatus(panel,request.state);
+  const summary=el('header');
+  summary.className='transport-workspace-header';
+  const heading=panel.querySelector('h2')!;
+  const route=routeDistanceEnabled && !request.load_id
+   ? (await client.from('transport_inquiries').select('origin,destination').eq('id',request.id).maybeSingle()).data : null;
+  const stops=route ? [readManagerStop(route.origin),readManagerStop(route.destination)] : [];
+  heading.textContent=(stops.length===2 && stops.every(stop=>stop.country)
+   ? stops.map(stop=>stop.town) : [request.origin,request.destination]).join(' → ');
+  panel.prepend(summary);
+  summary.append(heading,workspaceReference(labels.reference,String(request.receipt_reference ?? request.reference)));
+  appendRequestStatus(summary,request.state);
+  const headerDistance=routeDistanceEnabled ? routeDistanceBadge() : undefined;
+  if(headerDistance) {
+   summary.append(headerDistance);
+   if(!request.load_id && stops.length===2) mountWorkspaceDistance([headerDistance],stops);
+  }
   for(const [value,key] of [[request.agreed_schedule,'schedule'],[request.pickup_date,'requestPickupDate'],[request.delivery_date,'requestDeliveryDate']]) {
    if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
   }
@@ -4305,13 +4363,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(status) {
     journeyStatus=el('p',labels[status]);
     journeyStatus.className='customer-journey-status';
-    panel.querySelector('.transport-status')?.replaceWith(journeyStatus);
+    summary.querySelector('.transport-status')?.replaceWith(journeyStatus);
    }
   }
   const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
   const actions=el('div');
   actions.className='actions';
-  panel.append(actions);
+  summary.append(actions);
   const primary=(href:string,label:string)=>{
    const anchor=link(actions,href,label);
    anchor.className='button primary';
@@ -4366,7 +4424,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      markTripPrimary(editor.closest('details')?.querySelector('summary'));
     } else if(payer && request.payment_id) primary(home+'#payment-'+request.payment_id,'inquiryPayment');
     else if(payer && revisionState==='requested') primary('#inquiry-revision','inquiryRevision');
-    else if(payer && !order && !revisionPaused) compare=primary('#request-offers','workOfferCompare');
+    else if(payer && !order && !revisionPaused && requestOpen(request.state)) compare=primary('#request-offers','workOfferCompare');
     else if(bookingTarget) primary('#booking-'+order,'workViewProgress');
     else primary(home+(payer?record:'#assignment-'+order),payer?'workOwnRecord':'workManageAssignment');
     if(bookingTarget && !actions.querySelector('[href="#booking-'+order+'"]'))
@@ -4377,7 +4435,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const chatId=request.chat_id;
     const {data}=await client.from('transport_conversations').select('id,order_id,reference').eq('id',chatId).maybeSingle();
     if(data) {
-     conversations=[data];
+     const context=await client.rpc('portal_conversation_context');
+     const match=(Array.isArray(context.data)?context.data as Row[]:[]).find(row=>row.id===chatId);
+     conversations=[match ?? data];
      const notifications=await queryNotifications();
      const inbox=chatPanel(notifications.data,chatId);
      notificationWorkspace(notifications,inbox,true);
@@ -4389,7 +4449,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(['completed','cancelled'].includes(String(request.state))) repeatInquiryLink(actions,String(request.id));
    }
   }
-  const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),true) : [];
+  const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),{heading,distance:headerDistance}) : [];
   if(request.role==='customer') {
    const count=await renderPrivateRequestOffers(request,publishedOffers);
    if(count && journeyStatus && request.state==='awaiting_carrier_offer' && request.load_id && !revisionPaused && revisionState!=='requested')
@@ -4406,7 +4466,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   show('');
  }
 
- async function requestDetails(id:string,privateWorkspace=false) {
+ async function requestDetails(id:string,workspace?:{heading:HTMLElement;distance?:HTMLElement}) {
+  const privateWorkspace=Boolean(workspace);
   const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:Row})|null;
   if(!load?.category) {
    if(!privateWorkspace) {
@@ -4453,39 +4514,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    route.append(stop);
   }
   detail.append(route);
-  const distanceNodes:HTMLElement[]=[];
-  const distanceBadge=()=>{
-   const badge=el('p');
-   badge.className='route-distance';
-   badge.hidden=true;
-   badge.setAttribute('role','status');
-   const source=distanceNodes[0];
-   if(source) {
-    badge.hidden=source.hidden;
-    badge.append(...Array.from(source.childNodes,child=>child.cloneNode(true)));
-   }
+  const distanceNodes=workspace?.distance ? [workspace.distance] : [];
+  if(routeDistanceEnabled && !workspace?.distance) {
+   const badge=routeDistanceBadge();
    distanceNodes.push(badge);
-   return badge;
-  };
-  if(routeDistanceEnabled) {
-   detail.append(distanceBadge());
-   const stops=[
-    {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
-     postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
-    {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
-     postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
-   ];
-   const distance=showRouteDistance(distanceNodes,labels);
-   const directory=countryDirectoryLoader(asset('inquiry-directory/'),updateDistance);
-   function updateDistance() {
-    const entries=stops.map(stop=>stop.town ? directory(stop.country) : []);
-    if(entries.some(entry=>entry===undefined)) return;
-    const [start,end]=stops.map((stop,index)=>
-     inquiryDirectoryPoint(entries[index] ?? [],stop) ?? approximateTown(stop.country,stop.town));
-    distance(start,end,true);
-   }
-   updateDistance();
+   detail.append(badge);
   }
+  const stops=[
+   {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
+    postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
+   {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
+    postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
+  ];
+  if(workspace && stops.every(stop=>stop.town)) workspace.heading.textContent=stops.map(stop=>stop.town).join(' → ');
+  if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,stops);
   const actions=el('div');
   actions.className='load-detail-actions';
   const renewal=load.my_bid?.status==='withdrawn' && userId
@@ -4589,12 +4631,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const offers:Row[]=[];
   if(access) {
    const privateDetails=section('requestAddresses');
-   privateDetails.hidden=privateWorkspace && !access.can_cancel;
-   if(!privateWorkspace) privateDetails.append(el('p',labels.pickupPoint+' · '+String(access.pickup_address)),
-    el('p',labels.deliveryPoint+' · '+String(access.delivery_address)));
+   privateDetails.hidden=privateWorkspace && !access.can_cancel && !access.pickup_address && !access.delivery_address;
+   if(access.pickup_address) privateDetails.append(el('p',labels.pickupPoint+' · '+String(access.pickup_address)));
+   if(access.delivery_address) privateDetails.append(el('p',labels.deliveryPoint+' · '+String(access.delivery_address)));
    if(access.description) privateDetails.append(el('p',String(access.description)));
    const dashboard=access.owner?customerUrl:carrierUrl;
-   if(dashboard && access.chat_id) link(privateDetails,dashboard+'#chat-'+access.chat_id,'chat');
+   if(dashboard && access.chat_id && !privateWorkspace) link(privateDetails,dashboard+'#chat-'+access.chat_id,'chat');
    if(dashboard && access.order_id) link(privateDetails,dashboard+'#booking-'+access.order_id,'bookingCases');
    if(customerUrl && access.pending_payment) link(privateDetails,customerUrl+'#payment-'+access.pending_payment,'requestEndPayment');
    if(access.can_cancel) action(privateDetails,'requestCancel',[field('confirm','requestCancelConfirm',{type:'checkbox'})],async()=>{
@@ -4625,7 +4667,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(eligibleToBid && (!load.my_bid || renewal)) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
    const offerPanel=section('submitMarketplaceOffer');
-   if(routeDistanceEnabled) offerPanel.append(distanceBadge());
+   if(routeDistanceEnabled) {
+    const badge=routeDistanceBadge();
+    const source=distanceNodes[0];
+    badge.hidden=source.hidden;
+    badge.append(...Array.from(source.childNodes,child=>child.cloneNode(true)));
+    distanceNodes.push(badge);
+    offerPanel.append(badge);
+   }
    bidForm(offerPanel,id,true,recordUuid(renewal)?String(renewal):undefined);
    const editor=offerPanel.querySelector('details')!;
    const startOffer=detail.querySelector<HTMLAnchorElement>('[href="#submitMarketplaceOffer"]');

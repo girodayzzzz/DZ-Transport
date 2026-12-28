@@ -2,6 +2,7 @@
   "version": 1,
   "include": [
     "/api/inquiry",
+    "/api/route-distance",
     "/api/partner-application",
     "/api/transport-payments",
     "/api/stripe-transport-webhook",
