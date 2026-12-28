@@ -4363,7 +4363,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(status) {
     journeyStatus=el('p',labels[status]);
     journeyStatus.className='customer-journey-status';
-    summary.append(journeyStatus);
+    summary.querySelector('.transport-status')?.replaceWith(journeyStatus);
    }
   }
   const home=request.role==='customer'?customerUrl:request.role==='carrier'?carrierUrl:managerUrl;
@@ -4449,7 +4449,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(['completed','cancelled'].includes(String(request.state))) repeatInquiryLink(actions,String(request.id));
    }
   }
-  const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),true,headerDistance) : [];
+  const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),{heading,distance:headerDistance}) : [];
   if(request.role==='customer') {
    const count=await renderPrivateRequestOffers(request,publishedOffers);
    if(count && journeyStatus && request.state==='awaiting_carrier_offer' && request.load_id && !revisionPaused && revisionState!=='requested')
@@ -4466,7 +4466,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   show('');
  }
 
- async function requestDetails(id:string,privateWorkspace=false,headerDistance?:HTMLElement) {
+ async function requestDetails(id:string,workspace?:{heading:HTMLElement;distance?:HTMLElement}) {
+  const privateWorkspace=Boolean(workspace);
   const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:Row})|null;
   if(!load?.category) {
    if(!privateWorkspace) {
@@ -4513,18 +4514,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    route.append(stop);
   }
   detail.append(route);
-  const distanceNodes=headerDistance ? [headerDistance] : [];
-  if(routeDistanceEnabled && !headerDistance) {
+  const distanceNodes=workspace?.distance ? [workspace.distance] : [];
+  if(routeDistanceEnabled && !workspace?.distance) {
    const badge=routeDistanceBadge();
    distanceNodes.push(badge);
    detail.append(badge);
   }
-  if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,[
+  const stops=[
    {town:placeName(String(load.pickup_place ?? '')) ?? String(load.pickup_city ?? ''),
     postal:String(load.pickup_postal ?? ''),country:String(load.origin_country ?? '')},
    {town:placeName(String(load.delivery_place ?? '')) ?? String(load.delivery_city ?? ''),
     postal:String(load.delivery_postal ?? ''),country:String(load.destination_country ?? '')}
-  ]);
+  ];
+  if(workspace && stops.every(stop=>stop.town)) workspace.heading.textContent=stops.map(stop=>stop.town).join(' → ');
+  if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,stops);
   const actions=el('div');
   actions.className='load-detail-actions';
   const renewal=load.my_bid?.status==='withdrawn' && userId
@@ -4628,12 +4631,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const offers:Row[]=[];
   if(access) {
    const privateDetails=section('requestAddresses');
-   privateDetails.hidden=privateWorkspace && !access.can_cancel;
-   if(!privateWorkspace) privateDetails.append(el('p',labels.pickupPoint+' · '+String(access.pickup_address)),
-    el('p',labels.deliveryPoint+' · '+String(access.delivery_address)));
+   privateDetails.hidden=privateWorkspace && !access.can_cancel && !access.pickup_address && !access.delivery_address;
+   if(access.pickup_address) privateDetails.append(el('p',labels.pickupPoint+' · '+String(access.pickup_address)));
+   if(access.delivery_address) privateDetails.append(el('p',labels.deliveryPoint+' · '+String(access.delivery_address)));
    if(access.description) privateDetails.append(el('p',String(access.description)));
    const dashboard=access.owner?customerUrl:carrierUrl;
-   if(dashboard && access.chat_id) link(privateDetails,dashboard+'#chat-'+access.chat_id,'chat');
+   if(dashboard && access.chat_id && !privateWorkspace) link(privateDetails,dashboard+'#chat-'+access.chat_id,'chat');
    if(dashboard && access.order_id) link(privateDetails,dashboard+'#booking-'+access.order_id,'bookingCases');
    if(customerUrl && access.pending_payment) link(privateDetails,customerUrl+'#payment-'+access.pending_payment,'requestEndPayment');
    if(access.can_cancel) action(privateDetails,'requestCancel',[field('confirm','requestCancelConfirm',{type:'checkbox'})],async()=>{

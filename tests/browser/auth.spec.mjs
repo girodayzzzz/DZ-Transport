@@ -1102,6 +1102,7 @@ for(const width of [390,1366]) test('workspace screenshot · estimated road dist
  await expect(page).toHaveURL(origin+links.load+'?ref='+loadId);
  const estimate=page.locator('.transport-workspace-header .route-distance');
  await expect(estimate).toContainText('Estimated road distance · 998 km');
+ await expect(page.locator('.transport-workspace-header h2')).toHaveText('Ljubljana → Berlin');
  const routing=calls.filter(call=>call.path==='/api/route-distance');
  expect(routing).toHaveLength(1);
  expect(Object.keys(routing[0].data).sort()).toEqual(['delivery','pickup']);
@@ -2162,6 +2163,7 @@ for(const width of [320,1366]) test('a transport request opens and sends message
  await expect(chat.getByRole('dialog')).toBeHidden();
  await chat.locator('summary').click();
  await expect(chat.getByLabel(labels.message,{exact:true})).toHaveValue('Message on the request');
+ await expect(chat.getByRole('button',{name:labels.sendMessage,exact:true})).toBeInViewport({ratio:.99});
  await chat.getByRole('dialog').screenshot({path:info.outputPath('portal-transport-chat-'+width+'.png')});
  await chat.getByRole('button',{name:labels.sendMessage,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/send_transport_message'))?.data)
