@@ -883,7 +883,7 @@ for(const [locale,home,inquiry,privacy,terms,cookies] of [
  [0,'/','/povprasevanje/','/zasebnost/','/pogoji/','/piskotki/'],
  [1,'/en/','/en/inquiry/','/en/privacy/','/en/terms/','/en/cookies/'],
  [2,'/de/','/de/anfrage/','/de/datenschutz/','/de/bedingungen/','/de/cookies/']
-]) test('local map and policy links · '+locale,async({page})=>{
+]) test('workspace screenshot · local map and policy links · '+locale,async({page},info)=>{
  await useFiles(page);
  await page.setViewportSize({width:390,height:840});
  await page.goto(path(home));
@@ -900,7 +900,16 @@ for(const [locale,home,inquiry,privacy,terms,cookies] of [
   await link.click();
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   if(target===privacy) await expect(page.getByRole('heading',{name:['Dokazilo o dostavi','Proof of delivery','Zustellnachweis'][locale]})).toBeVisible();
-  if(target===cookies) await expect(page.getByRole('heading',{name:['Hiter vnos relacije','Quick route entry','Schnelle Streckeneingabe'][locale]})).toBeVisible();
+  if(target===terms) await expect(page.locator('#transport-support a[href^="mailto:"]')).toBeVisible();
+  if(target===cookies) {
+   const table=page.getByRole('table',{name:['Shranjevanje v brskalniku','Browser storage','Speicherung im Browser'][locale]});
+   await expect(table.getByRole('row')).toHaveCount(5);
+   for(const width of [320,390,1366]) {
+    await page.setViewportSize({width,height:840});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if(width!==390) await table.screenshot({path:info.outputPath('portal-cookie-policy-'+locale+'-'+width+'.png')});
+   }
+  }
  }
 });
 

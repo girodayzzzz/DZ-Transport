@@ -116,6 +116,22 @@ export const privacy: Section[] = [
   ]
  ],
  [
+  ['Podpora, obvestila in povezava računa','Support, notifications and account linking','Support, Benachrichtigungen und Kontoverknüpfung'],
+  [
+   'Pri obravnavi zahtevka uporabljamo referenco, kontakt, opis in poslana dokazila. Z vključeno dostavo obvestil se lahko za pošiljanje uporablja Resend. Ta obvestila so ločena od potrditve registracije in ponastavitve gesla. Če uporabite prijavo z Googlom, Google opravi preverjanje prijave. Pri povezavi gostujočega povpraševanja preverimo dostop do povezave in ujemanje potrjenega e-poštnega naslova.',
+   'To handle a support request we use the reference, contact details, description and any evidence you provide. When email notifications are enabled, Resend can send them. These notifications are separate from sign-up confirmation and password recovery. If you choose Google sign-in, Google verifies the sign-in. When linking a guest inquiry, we check the link and match the verified email address.',
+   'Für Supportanfragen verwenden wir Referenz, Kontaktdaten, Beschreibung und übermittelte Nachweise. Bei aktivierten E-Mail-Benachrichtigungen kann Resend diese versenden. Diese Nachrichten sind von Registrierungsbestätigung und Passwortwiederherstellung getrennt. Bei der Google-Anmeldung prüft Google die Anmeldung. Bei Verknüpfung einer Gastanfrage prüfen wir den Link und den Abgleich der bestätigten E-Mail-Adresse.'
+  ]
+ ],
+ [
+  ['Natančni naslovi in zemljevid','Exact addresses and map','Genaue Adressen und Karte'],
+  [
+   'Pred objavo se pregleda javni povzetek povpraševanja. Za pripravo ponudbe so lahko javno vidni podatki o kraju in tovoru. Natančni naslovi in kontakti se obravnavajo v pogledih z ustreznim dovoljenjem. Shematski zemljevid uporablja krajevne točke, ki so vključene v spletno mesto.',
+   'The public inquiry summary is reviewed before publication. Town and cargo details may be shown publicly to help carriers quote. Exact addresses and contact details are handled in views with the appropriate permission. The schematic map uses town points bundled with the site.',
+   'Die öffentliche Zusammenfassung wird vor der Veröffentlichung geprüft. Orts- und Ladungsangaben können zur Angebotserstellung öffentlich angezeigt werden. Genaue Adressen und Kontakte werden in Ansichten mit entsprechender Berechtigung verarbeitet. Die schematische Karte nutzt Ortskoordinaten der Website.'
+  ]
+ ],
+ [
   ['Namen in pravne podlage','Purposes and legal bases','Zwecke und Rechtsgrundlagen'],
   [
    'Predlagane podlage so predpogodbeni ukrepi na zahtevo posameznika in izvajanje pogodbe za naročila in povezano komunikacijo, zakoniti interesi pri varovanju sistema in obravnavi poslovnih kontaktov ter zakonske obveznosti pri obveznih poslovnih evidencah. Če se izvaja trženje, temelji na ločeni privolitvi, ki jo lahko prekličete. Natančen popis namenov, podlag, obveznih polj in posledic, če podatkov ne posredujete, še čaka na potrditev.',

@@ -16,7 +16,7 @@ const origin='https://portal-test.invalid';
 const project='https://dz-fixture.supabase.co';
 const base=(process.env.BASE_PATH||'/').replace(/\/$/,'');
 const routes={
- login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
+ transportTerms:'terms', login:'login',register:'register',forgot:'forgot-password',reset:'reset-password',verify:'verify-email',
  callback:'auth-callback',account:'account',logout:'logout',deletion:'account-deletion',customer:'customer-portal',
  carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
@@ -876,7 +876,7 @@ test('V8 customer can select a payable bid and resume its Stripe Checkout',async
  const bids=page.locator('#payableBids');
  await expect(bids.locator('.offer-price strong')).toHaveText('€500.00');
  await expect(bids.getByRole('heading',{name:'Synthetic Carrier'})).toBeVisible();
- await bids.locator('summary').filter({hasText:paymentLabels.payBid}).click();
+ await bids.locator('summary').filter({hasText:'Review before payment'}).click();
  await bids.getByLabel(bookingCopy(1).bookingConfirm).check();
  await bids.getByRole('button',{name:paymentLabels.payBid}).click();
  await expect.poll(()=>calls.filter(call=>call.path==='/api/transport-payments').length).toBe(1);
@@ -1409,7 +1409,15 @@ test('customer can choose a marketplace bid outside the legacy payable list',asy
  await showDashboard(page,'marketplaceOffers');
  const offer=page.locator('#marketplaceOffers .offer-card').filter({has:page.getByRole('heading',{name:'Second Carrier'})});
  const accept=paymentCopy(1).payBid;
- await offer.locator('summary').filter({hasText:accept}).click();
+ const button=offer.getByRole('button',{name:accept,exact:true});
+ await expect(button).toBeHidden();
+ await offer.locator('summary').filter({hasText:'Review before payment'}).click();
+ const recap=offer.locator('.offer-selection-recap');
+ await expect(recap).toContainText('Second Carrier');
+ await expect(recap).toContainText('€400.00');
+ await expect(recap).toContainText('Included');
+ await expect(recap).toContainText('Second terms');
+ await expect(recap).toContainText('binding once payment is confirmed');
  await expect(offer.getByRole('button',{name:accept,exact:true})).toBeVisible();
 });
 

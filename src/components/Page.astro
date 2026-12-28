@@ -8,6 +8,7 @@ import {portalCopy,portalTitles} from '../lib/portal-copy';
 import {billingCopy,carrierPlans} from '../lib/billing-copy';
 import {business,editorial} from '../lib/editorial';
 import {copy} from '../lib/form-copy';
+import {storageHeadings,storageIntro,storageRows} from '../lib/browser-storage-copy';
 import {asset,isTransportService,position,routeQuoteUrl,serviceQuoteUrl,url,type Page,type Lang} from '../lib/routes';
 import Layout from './Layout.astro';
 import Home from './Home.astro';
@@ -127,6 +128,26 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    {page==='faq' && <div class="faq">{faq.map(([question,answer,id])=><details><summary>{t(lang,question)}</summary><p {id}>{t(lang,answer)}</p></details>)}</div>}
    {legal && (!isProduction || !settings.legal.approvalReference) && <p class="notice">{t(lang,['Osnutek za pregled upravljavca pred javno objavo.','Draft for operator review before public launch.','Entwurf zur Prüfung durch den Betreiber vor der Veröffentlichung.'])}</p>}
    {sections.length>0 && <div class="prose">{sections.map(([heading,body])=><section><h2>{t(lang,heading)}</h2><p>{t(lang,body)}</p></section>)}</div>}
+   {page==='cookies' && <section class="prose" aria-labelledby="browser-storage">
+    <h2 id="browser-storage">{t(lang,['Shranjevanje v brskalniku','Browser storage','Speicherung im Browser'])}</h2>
+    <p>{t(lang,storageIntro)}</p>
+    <p><small>{t(lang,['Pregled shranjevanja','Storage review','Prüfung der Speicherung'])} · <time datetime="2026-12-28">{new Intl.DateTimeFormat(lang,{dateStyle:'long',timeZone:'UTC'}).format(new Date('2026-12-28T00:00:00Z'))}</time></small></p>
+    <table class="browser-storage-table" role="table" aria-labelledby="browser-storage">
+     <thead role="rowgroup"><tr role="row">{storageHeadings.map(label=><th role="columnheader" scope="col">{t(lang,label)}</th>)}</tr></thead>
+     <tbody role="rowgroup">{storageRows.map(([name,...cells])=><tr role="row">
+      <th role="rowheader" scope="row">{t(lang,name)}</th>
+      {cells.map((value,index)=><td role="cell"><span aria-hidden="true">{t(lang,storageHeadings[index+1])}</span>{t(lang,value)}</td>)}
+     </tr>)}</tbody>
+    </table>
+    <p>{t(lang,['Zunanji ponudniki se vključijo pri uporabi funkcij, kot so zaščiten obrazec, prijava ali plačilo. Podrobnosti so v politiki zasebnosti.','External providers are involved when you use features such as a protected form, sign-in or a payment. See the privacy policy for details.','Externe Anbieter werden bei geschützten Formularen, Anmeldungen oder Zahlungen eingebunden. Einzelheiten stehen in der Datenschutzerklärung.'])}</p>
+    {!settings.analytics.enabled && <p>{t(lang,['Analitika, ki jo upravlja spletna aplikacija, je izključena.','Analytics controlled by the web application is disabled.','Die von der Webanwendung gesteuerte Analyse ist deaktiviert.'])}</p>}
+    <p><a href={url(lang,'privacy')}>{t(lang,titles.privacy)}</a></p>
+   </section>}
+   {(page==='terms'||page==='contact') && <section class="prose" id="transport-support">
+    <h2>{t(lang,['Odpoved, vračilo ali reklamacija','Cancellation, refund or complaint','Stornierung, Erstattung oder Beschwerde'])}</h2>
+    <p>{t(lang,['Pri potrjenem prevozu lahko v portalu odprete zahtevo za odpoved. Ob škodi ali zamudi obvestite izbranega prevoznika in shranite dokazila. Če potrebujete pomoč z naročilom, vračilom ali uporabo platforme, nam pošljite referenco in kratek opis težave. Potrdimo, kdo obravnava primer, in odgovor sporočimo prek uporabljenega kanala.','For a confirmed transport, use the portal to request cancellation. If goods are damaged or delayed, contact the selected carrier and keep the evidence. For help with an order, a refund or the platform, send us the reference and a short description. We will identify who handles the issue and reply through the channel you used.','Für einen bestätigten Transport können Sie im Portal eine Stornierung anfragen. Melden Sie Schäden oder Verzögerungen dem gewählten Transportunternehmen und bewahren Sie Nachweise auf. Bei Fragen zu Auftrag, Erstattung oder Plattform senden Sie uns die Referenz und eine kurze Beschreibung. Wir klären die Zuständigkeit und antworten über den von Ihnen genutzten Kanal.'])}</p>
+    {settings.email && <a class="button secondary" href={'mailto:'+settings.email}>{t(lang,['Pišite podpori','Email support','Support per E-Mail kontaktieren'])}</a>}
+   </section>}
    {(legal||page==='contact') && <div class="prose">
     <h2>{t(lang,['Podatki upravljavca','Operator details','Betreiberangaben'])}</h2>
     {settings.operator ? <p>{settings.operator}<br/>{settings.address}<br/>{t(lang,['Matična številka','Registration number','Registernummer'])} {settings.registration}<br/>{t(lang,['ID za DDV','VAT ID','USt-IdNr.'])} {settings.vat}</p> : <p>{t(lang,['Podatki bodo dodani pred objavo.','Details will be added before launch.','Die Angaben werden vor der Veröffentlichung ergänzt.'])}</p>}
