@@ -1430,7 +1430,7 @@ test('customer can decline a directly submitted carrier offer',async({page})=>{
  await showDashboard(page,'marketplaceOffers');
  const offers=page.locator('#marketplaceOffers');
  await expect(offers.getByRole('heading',{name:'Marketplace Carrier'})).toBeVisible();
- await expect(offers.getByText('Pickup fixture')).toBeVisible();
+ await expect(offers.getByRole('heading',{name:'Pickup fixture → Delivery fixture',exact:true})).toBeVisible();
  await offers.locator('summary').filter({hasText:labels.marketplaceReject}).click();
  await offers.getByRole('button',{name:labels.marketplaceReject,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/decide_marketplace_offer'))?.data).toEqual({p_offer:loadId,p_accept:false});
