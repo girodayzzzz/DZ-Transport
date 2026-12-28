@@ -951,8 +951,8 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  }
  await expect(page.locator('[data-inquiry-map]')).toBeVisible();
  await expect(page.locator('[data-map-description]')).toContainText('schematic');
- await expect(page.locator('[data-map-pickup]')).toHaveText('Murska Sobota · SI');
- await expect(page.locator('[data-map-delivery]')).toHaveText('Maribor · SI');
+ await expect(page.locator('[data-map-pickup]')).toHaveText('Murska Sobota · 9000 · SI');
+ await expect(page.locator('[data-map-delivery]')).toHaveText('Maribor · 2000 · SI');
  await page.locator('[data-step=route]').screenshot({path:info.outputPath('portal-inquiry-map-'+width+'.png')});
  await btn(page,'Next').click();
  await btn(page,'Other or special cargo').press('Enter');
@@ -974,6 +974,61 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  expect(page.url()).not.toContain('Synthetic');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.locator('[data-step=review]').screenshot({path:info.outputPath('portal-inquiry-review-'+width+'.png')});
+});
+
+for(const [locale,route,width,placeLabel] of [
+ ['sl','/povprasevanje/',320,'Predlog iz imenika'],
+ ['en','/en/inquiry/',390,'Directory suggestion'],
+ ['de','/de/anfrage/',1366,'Vorschlag aus dem Verzeichnis']
+]) {
+ test('workspace screenshot · European inquiry directory · '+locale,async({page},info)=>{
+  await useFiles(page);
+  await page.setViewportSize({width,height:900});
+  const requests=[];
+  page.on('request',request=>{if(request.url().includes('/inquiry-directory/')) requests.push(request.url());});
+  await page.goto(path(route));
+  for(const [side,country,town,postal] of [
+   ['pickup','AT','Wien, Innere Stadt','1010'],['delivery','DE','Dresden','01067']
+  ]) {
+   const area=page.locator('[data-group='+side+']');
+   await byName(page,side+'Country').selectOption(country);
+   await byName(page,side+'Postal').fill(postal);
+   await expect(byName(page,side+'City')).toHaveValue('');
+   const wrapper=area.locator('.route-place-suggestion');
+   await expect(wrapper).toContainText(placeLabel);
+   const select=wrapper.locator('select');
+   const label=town+' · '+postal+' · '+country;
+   await expect(select.locator('option').nth(1)).toHaveText(label);
+   await select.focus();
+   await expect(select).toBeFocused();
+   await select.press('ArrowDown');
+   await expect(byName(page,side+'City')).toHaveValue(town);
+   await expect(byName(page,side+'Postal')).toHaveValue(postal);
+  }
+  await expect(page.locator('[data-inquiry-map]')).toBeVisible();
+  expect(requests.map(url=>new URL(url).pathname.split('/').pop()).sort()).toEqual(['AT.json.gz','DE.json.gz']);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.locator('[data-step=route]').screenshot({path:info.outputPath('portal-european-directory-'+locale+'.png')});
+ });
+}
+
+test('European directory keeps unknown and failed lookups editable',async({page})=>{
+ await useFiles(page);
+ await page.route('**/inquiry-directory/HR.json.gz',route=>route.abort());
+ await page.goto(path('/en/inquiry/'));
+ for(const [side,country,town,postal] of [
+  ['pickup','HR','Poljane nad Škofjo Loko','4223'],['delivery','IT','Synthetic rural depot','00100']
+ ]) {
+  await byName(page,side+'Country').selectOption(country);
+  await byName(page,side+'City').fill(town);
+  await byName(page,side+'Postal').fill(postal);
+  await byName(page,side+'SiteType').selectOption('commercial');
+ }
+ await expect(page.locator('[data-inquiry-map]')).toBeHidden();
+ await expect(page.locator('[data-map-description]')).toContainText('You can continue');
+ await expect(page.locator('[data-map-pickup]')).toHaveText('Poljane nad Škofjo Loko · 4223 · HR');
+ await btn(page,'Next').click();
+ await expect(page.locator('[data-step=cargo]')).toBeVisible();
 });
 
 test('manual route remains usable when the map cannot draw',async({page})=>{
@@ -1006,7 +1061,8 @@ for(const [locale,home,inquiry] of [[0,'/','/povprasevanje/'],[1,'/en/','/en/inq
   await quickStop(page,'pickup').fill('Unlisted rural stop');
   await quickStop(page,'delivery').fill('2000');
   await quick.focus();
-  await expect(quick).toBeInViewport({ratio:1});
+  // Allow for subpixel rounding at the viewport edge with enlarged text.
+  await expect(quick).toBeInViewport({ratio:0.999});
   await quick.press('Enter');
   await expect(page).toHaveURL(path(inquiry)+'?quick=1');
   await expect(byName(page,'pickupCity')).toHaveValue('Unlisted rural stop');
