@@ -26,8 +26,6 @@ img{max-width:100%;display:block;object-fit:cover}
 .light:hover{background:var(--navy-2)}
 button:disabled{cursor:default;opacity:.65}
 .header{background:var(--navy);color:#fff;position:relative;z-index:4}
-.topline{background:#14263d;color:#dce6f2;font-size:.79rem}
-.topline .wrap{display:flex;justify-content:space-between;padding-block:.23rem}
 .header-row{display:flex;align-items:center;justify-content:space-between;gap:clamp(.65rem,1.1vw,1.15rem);min-height:75px}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-size:1.19rem;line-height:1;text-decoration:none;font-weight:850;letter-spacing:-.04em;white-space:nowrap}
 .brand strong{font-weight:750;letter-spacing:.02em;font-size:.88em}
