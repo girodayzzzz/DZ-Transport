@@ -1064,3 +1064,129 @@
 @media (max-width: 760px) {
  .transport-workspace-header > .actions > .button {width: 100%; justify-content: center}
 }
+
+/* Customer and carrier overviews */
+.dashboard-overview-heading {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: space-between;
+ align-items: center;
+ gap: .75rem;
+ margin-block-end: 1.15rem;
+}
+.dashboard-overview-heading h2 {
+ margin: 0;
+ font-size: clamp(1.6rem, 3cqi, 2.25rem);
+ letter-spacing: -.025em;
+}
+.dashboard-overview-heading .button {min-height: 44px}
+:is(.customer-overview,.carrier-overview) > .workspace-attention {
+ margin-block: 0 1.15rem;
+ border-radius: .85rem;
+}
+.dashboard-active-trips {margin-block: 1.1rem}
+.dashboard-active-trips h3 {margin-block: 0 .65rem}
+.dashboard-trip-list {
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr));
+ gap: .65rem;
+ margin: 0;
+ padding: 0;
+ list-style: none;
+}
+.dashboard-trip-list > li, .dashboard-next-stop {
+ display: grid;
+ align-content: start;
+ justify-items: start;
+ gap: .4rem;
+ border: 1px solid var(--workspace-line);
+ border-radius: .8rem;
+ padding: .8rem;
+ overflow-wrap: anywhere;
+}
+.dashboard-trip-list h4, .dashboard-next-stop h3 {margin: 0; color: var(--workspace-ink)}
+.dashboard-trip-list p,.dashboard-next-stop p {margin: 0}
+.dashboard-trip-list > li > a,.dashboard-next-stop > a {margin-top: .3rem}
+.dashboard-next-stop {
+ background: var(--workspace-tint);
+ margin-block: 0 .85rem;
+}
+.dashboard-next-stop[data-overdue] {border-inline-start: .25rem solid #a84216}
+.dashboard-next-stop[data-overdue] time {font-weight: 750}
+
+@media (min-width: 761px) {
+ .dashboard-portal :is(.dashboard-sections.workspace-navigation,.operator-navigation.workspace-navigation) {
+  background: #142e50;
+  border-color: #142e50;
+ }
+ .dashboard-portal .workspace-navigation > a,
+ .dashboard-portal .workspace-navigation > .dashboard-more > summary {color: #fff}
+ .dashboard-portal .workspace-navigation > a:hover,
+ .dashboard-portal .workspace-navigation > .dashboard-more > summary:hover,
+ .dashboard-portal .workspace-navigation > a[aria-current],
+ .dashboard-portal .workspace-navigation[data-secondary-current] > .dashboard-more > summary {
+  background: #23486f;
+  color: #fff;
+ }
+ .dashboard-portal .workspace-navigation > a:focus-visible,
+ .dashboard-portal .workspace-navigation > .dashboard-more > summary:focus-visible {
+  outline-color: #ffcb71;
+ }
+ .dashboard-portal .workspace-navigation .dashboard-more > div {border-radius: .45rem}
+}
+@media (max-width: 760px) {
+ body:has(.dashboard-portal [data-dashboard-dock]) {padding-bottom: calc(4.5rem + env(safe-area-inset-bottom))}
+ .dashboard-portal .workspace-navigation[data-dashboard-dock] {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom));
+  border-radius: .6rem .6rem 0 0;
+  z-index: 20;
+  box-shadow: 0 -.3rem .9rem #122a4720;
+ }
+ .dashboard-portal [data-dashboard-dock] > :is(a,.dashboard-more) {min-width: 0}
+ .dashboard-portal [data-dashboard-dock] > a,
+ .dashboard-portal [data-dashboard-dock] > .dashboard-more > summary {
+  min-height: 44px;
+  padding: .25rem .15rem;
+  font-size: clamp(.7rem,2.7vw,.85rem);
+  justify-content: center;
+  text-align: center;
+ }
+ .dashboard-portal [data-dashboard-dock] > a {
+  flex-direction: column;
+  gap: .15rem;
+ }
+ .dashboard-portal [data-dashboard-dock] .dashboard-more > div {
+  position: absolute;
+  inset: auto 0 calc(100% + .35rem) auto;
+  width: min(16rem,88vw);
+  max-height: 50dvh;
+  overflow: auto;
+  z-index: 1;
+  border: 1px solid var(--workspace-line);
+  border-radius: .65rem;
+  box-shadow: 0 .35rem 1rem #122a4724;
+ }
+ .dashboard-portal:has([data-dashboard-dock]) :is(a,button,input,textarea,select,summary) {
+  scroll-margin-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+ }
+ .dashboard-overview-heading .button {width: 100%; justify-content: center}
+}
+.dashboard-overview-activity > .account-recent {min-width: 0}
+@media (min-width: 1100px) {
+ .dashboard-overview-activity {
+  display: grid;
+  grid-template-columns: minmax(0,1.65fr) minmax(0,1fr);
+  align-items: start;
+  gap: 1.15rem;
+ }
+ .dashboard-overview-activity .dashboard-active-trips {margin-block-start: 0}
+ .dashboard-portal .customer-overview .dashboard-overview-activity > .account-recent {
+  border-top: 0;
+  border-inline-start: 1px solid var(--workspace-line);
+  padding: 0 0 0 1rem;
+ }
+}
