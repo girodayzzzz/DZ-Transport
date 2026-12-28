@@ -8,7 +8,7 @@ export const workspaceCopy={
  dashboardMobileInquiries:['Zahtevki','Requests','Anfragen'],
  dashboardMobileTransports:['Prevozi','Trips','Fahrten'],
  dashboardMobileFinder:['Najdi tovor','Find loads','Fracht'],
- dashboardMobileOffers:['Ponudbe','Quotes','Angebote'],
+ dashboardMobileOffers:['Ponudbe','Quotes','Gebote'],
  dashboardMobileMessages:['Klepet','Chat','Chat'],
  workClose:['Zapri','Close','Schließen'],
  workReviewInquiry:['Preglej povpraševanje','Review inquiry','Anfrage prüfen'],

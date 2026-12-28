@@ -3481,8 +3481,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    tasks.replaceChildren();
    list.replaceChildren();
    const work=workspaceItems.filter(item=>page!=='customer' || item.label!=='workWaitingForOffer');
-   if(!separate && count) work.push({href:'#notifications',label:'workUnread',detail:String(count)});
-   const chats=new Set(data.filter(row=>row.conversation_id).map(row=>row.conversation_id));
+   const chatNotices=data.filter(row=>row.event==='transport_message');
+   const chats=new Set(chatNotices.map(row=>row.conversation_id));
+   const otherUnread=Math.max(0,count-chatNotices.filter(row=>conversations.some(chat=>chat.id===row.conversation_id)).length);
+   if(!separate && otherUnread) work.push({href:'#notifications',label:'workUnread',detail:String(otherUnread)});
    for(const conversation of conversations) if(chats.has(conversation.id)) {
     const booking=bookingOrders.find(row=>row.order_id===conversation.order_id);
     const reference=booking?.reference ?? conversation.reference;
