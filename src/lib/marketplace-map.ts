@@ -1,5 +1,6 @@
 import outlines from './marketplace-europe.json';
 import gazetteer from './marketplace-places.json';
+import slovenianPostcodeLocations from './slovenian-postcode-locations.json';
 
 // Natural Earth 1:110m boundaries. Markers represent approximate country centres.
 const centres:Record<string,[number,number]>={
@@ -56,17 +57,27 @@ function mapBackground(ctx:CanvasRenderingContext2D,project:(location:Coordinate
  }
 }
 
-// GeoNames populated-place centroids, rounded for the inquiry map.
-const inquiryTownCentres:Record<string,Coordinate>={
- 'SI-maribor':[15.646,46.556], // https://www.geonames.org/3195506/
- 'SI-murska sobota':[16.166,46.663] // https://www.geonames.org/3194648/
-};
+// GeoNames postal localities, rounded for the inquiry map.
+const slovenianTownPoints=new Map<string,{postal:string;point:Coordinate}[]>();
+for(const [postal,town,lon,lat] of slovenianPostcodeLocations as [string,string,number,number][]) {
+ const name=placeSearchKey(town).replace(/ - (?:dostava|postni predali)$/,'');
+ const entry={postal,point:[lon,lat] as Coordinate};
+ const existing=slovenianTownPoints.get(name);
+ if(existing) existing.push(entry);
+ else slovenianTownPoints.set(name,[entry]);
+}
 
-export function approximateTown(country:string,town:string):Coordinate | undefined {
- const name=placeSearchKey(town);
+export function approximateTown(country:string,town:string,postal:string):Coordinate | undefined {
+ const name=placeSearchKey(town).replace(/\s+/g,' ');
  if(!country || !name) return;
+ const postalLocations=country==='SI' && slovenianTownPoints.get(name);
+ if(postalLocations) {
+  const candidates=postal ? postalLocations.filter(entry=>entry.postal===postal) : postalLocations;
+  const first=candidates[0]?.point;
+  if(first && candidates.every(({point})=>point[0]===first[0] && point[1]===first[1])) return first;
+  return;
+ }
  const matches=Object.entries(places).filter(([id,data])=>id.startsWith(country+'-') && placeSearchKey(data.name)===name);
- if(!matches.length) return inquiryTownCentres[country+'-'+name];
  if(matches.length!==1) return;
  const [,place]=matches[0];
  return [place.lon,place.lat];

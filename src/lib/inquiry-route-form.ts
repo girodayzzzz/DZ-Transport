@@ -6,10 +6,10 @@ export const inquiryRouteCopy={
  routePlaceSuggestion:['Predlog iz imenika','Directory suggestion','Vorschlag aus dem Verzeichnis'],
  routeSelectPlace:['Izberite kraj in poštno številko','Choose a town and postcode','Ort und Postleitzahl auswählen'],
  routeMapApproximate:['Približne točke na ravni kraja. Črta je shematska.','Approximate town locations. The line is schematic.','Ungefähre Ortslagen. Die Linie ist schematisch.'],
- routeMapPartial:['Prikazan je kraj, ki ga zemljevid pozna. Drugi kraj lahko vnesete ročno.','The map shows the location it recognises. You can enter the other town manually.','Die Karte zeigt den bekannten Ort. Den anderen Ort können Sie manuell eingeben.'],
- routeMapUnavailable:['Zemljevid še nima točke za prikaz. Kraje lahko vnesete ročno.','No location to show on the map yet. You can enter towns manually.','Noch kein Ort für die Karte verfügbar. Sie können Orte manuell eingeben.'],
- routeMapNoMatch:['Zemljevid teh krajev ne prepozna. Vneseno relacijo preverite v poljih zgoraj.','The map does not recognise these towns. Review the route in the fields above.','Die Karte kennt diese Orte nicht. Prüfen Sie die Strecke in den Feldern oben.'],
- routeMapUnknown:['Točka ni na voljo','Location unavailable','Ort nicht verfügbar'],
+ routeMapPartial:['Približna lega je na voljo za en postanek. Relacija je navedena ob zemljevidu.','An approximate point is available for one stop. Both stops are listed next to the map.','Für einen Stopp ist eine ungefähre Lage verfügbar. Beide Stopps stehen bei der Karte.'],
+ routeMapUnavailable:['Zemljevid za to relacijo ni na voljo. Z ročnim vnosom lahko nadaljujete.','A map preview is unavailable for this route. You can continue with the details entered manually.','Für diese Strecke ist keine Kartenvorschau verfügbar. Sie können mit den manuell eingegebenen Angaben fortfahren.'],
+ routeMapEmpty:['Vnesite kraj in državo za predogled relacije.','Enter a town and country to preview the route.','Geben Sie Ort und Land für die Streckenvorschau ein.'],
+ routeMapUnknown:['Kraj še ni vnesen','Town not entered yet','Ort noch nicht eingegeben'],
  routeAcknowledge:['Potrjujem, da sem preveril kraj, poštno številko in državo.','I confirm that I checked the town, postcode and country.','Ich habe Ort, Postleitzahl und Land geprüft.'],
  routeReviewRequired:['Popravite relacijo ali potrdite preverjene podatke.','Correct the route or confirm the checked details.','Korrigieren Sie die Strecke oder bestätigen Sie die geprüften Angaben.'],
  routeUsePostcode:['Uporabi poštno številko {postal}','Use postcode {postal}','Postleitzahl {postal} verwenden'],
@@ -101,6 +101,7 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
  const canvas=form.querySelector<HTMLCanvasElement>('[data-inquiry-map]')!;
  const description=form.querySelector<HTMLElement>('[data-map-description]')!;
  const key=form.querySelector<HTMLElement>('[data-map-key]')!;
+ const attribution=form.querySelector<HTMLElement>('[data-map-attribution]')!;
  const pickupKey=form.querySelector<HTMLElement>('[data-map-pickup]')!;
  const deliveryKey=form.querySelector<HTMLElement>('[data-map-delivery]')!;
  let mapped='';
@@ -149,17 +150,22 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
    stop.usePostcode.dataset.postcode=suggestion;
    stop.usePostcode.textContent=suggestion ? copy.routeUsePostcode.replace('{postal}',suggestion) : '';
   }
-  const mapIdentity=JSON.stringify([origin.town,origin.country,destination.town,destination.country]);
+  const mapIdentity=JSON.stringify([origin,destination]);
   if(mapIdentity!==mapped) {
    mapped=mapIdentity;
-   const start=approximateTown(origin.country,origin.town);
-   const end=approximateTown(destination.country,destination.town);
+   const start=approximateTown(origin.country,origin.town,origin.postal);
+   const end=approximateTown(destination.country,destination.town,destination.postal);
    const drawn=drawInquiryMap(canvas,start,end);
-   canvas.hidden=key.hidden=!drawn;
-   pickupKey.textContent=start?[origin.town,origin.country].join(' · '):copy.routeMapUnknown;
-   deliveryKey.textContent=end?[destination.town,destination.country].join(' · '):copy.routeMapUnknown;
-   description.textContent=drawn ? (start && end?copy.routeMapApproximate:copy.routeMapPartial)
-    : origin.town && destination.town && !start && !end ? copy.routeMapNoMatch : copy.routeMapUnavailable;
+   const hasTown=Boolean(origin.town || destination.town);
+   const describe=(stop:typeof origin)=>stop.town
+    ? [stop.town,stop.postal,stop.country].filter(Boolean).join(' · ')
+    : copy.routeMapUnknown;
+   canvas.hidden=attribution.hidden=!drawn;
+   key.hidden=!hasTown;
+   pickupKey.textContent=describe(origin);
+   deliveryKey.textContent=describe(destination);
+   description.textContent=drawn ? (start && end ? copy.routeMapApproximate : copy.routeMapPartial)
+    : hasTown ? copy.routeMapUnavailable : copy.routeMapEmpty;
   }
   wrapper.hidden=!issues.length;
   confirm.disabled=!issues.length;

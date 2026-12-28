@@ -951,8 +951,8 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  }
  await expect(page.locator('[data-inquiry-map]')).toBeVisible();
  await expect(page.locator('[data-map-description]')).toContainText('schematic');
- await expect(page.locator('[data-map-pickup]')).toHaveText('Murska Sobota · SI');
- await expect(page.locator('[data-map-delivery]')).toHaveText('Maribor · SI');
+ await expect(page.locator('[data-map-pickup]')).toHaveText('Murska Sobota · 9000 · SI');
+ await expect(page.locator('[data-map-delivery]')).toHaveText('Maribor · 2000 · SI');
  await page.locator('[data-step=route]').screenshot({path:info.outputPath('portal-inquiry-map-'+width+'.png')});
  await btn(page,'Next').click();
  await btn(page,'Other or special cargo').press('Enter');
@@ -974,6 +974,34 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  expect(page.url()).not.toContain('Synthetic');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.locator('[data-step=review]').screenshot({path:info.outputPath('portal-inquiry-review-'+width+'.png')});
+});
+
+test('inquiry map shows small postal localities and keeps unlisted routes usable',async({page})=>{
+ await useFiles(page);
+ await page.setViewportSize({width:320,height:640});
+ await page.goto(path('/en/inquiry/'));
+ for(const [side,town,postal] of [['pickup','Golnik','4204'],['delivery','Poljane nad Škofjo Loko','4223']]) {
+  await byName(page,side+'Country').selectOption('SI');
+  await byName(page,side+'City').fill(town);
+  await byName(page,side+'Postal').fill(postal);
+  await byName(page,side+'SiteType').selectOption('commercial');
+ }
+ const map=page.locator('[data-inquiry-map]');
+ const caption=page.locator('[data-map-description]');
+ await expect(map).toBeVisible();
+ await expect(caption).toContainText('schematic');
+ await expect(page.locator('[data-map-pickup]')).toHaveText('Golnik · 4204 · SI');
+ await byName(page,'pickupPostal').fill('8311');
+ await expect(caption).toContainText('one stop');
+ await byName(page,'pickupPostal').fill('4204');
+ await expect(caption).toContainText('schematic');
+ await byName(page,'pickupCity').fill('Synthetic rural depot');
+ await byName(page,'deliveryCity').fill('Synthetic village');
+ await expect(map).toBeHidden();
+ await expect(caption).toContainText('You can continue');
+ await expect(page.locator('[data-map-delivery]')).toHaveText('Synthetic village · 4223 · SI');
+ await btn(page,'Next').click();
+ await expect(page.locator('[data-step=cargo]')).toBeVisible();
 });
 
 test('manual route remains usable when the map cannot draw',async({page})=>{
