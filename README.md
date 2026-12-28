@@ -121,3 +121,12 @@ remain usable. Use a provider key on the free tier or with an explicitly approve
 Before activation confirm the provider disclosure and, if needed, set a Cloudflare rate limit
 for POST requests to `/api/route-distance` to protect the quota. Disable the public build variable
 to hide the estimate, and remove the secret to stop server requests.
+
+For a read-only production check, send a JSON POST with two synthetic locality
+coordinates to `/api/route-distance` and the matching site Origin header. Check
+the deployed commit and `dist/_routes.json` if it returns an empty 405. A 503
+with `routing_not_configured` points to the production secret binding,
+`routing_key_rejected` to upstream authentication, and
+`routing_rate_limited` to the provider quota. These codes omit upstream response bodies
+and credentials. Confirm the estimate in the inquiry and in an authorized offer
+view before treating the rollout as verified.

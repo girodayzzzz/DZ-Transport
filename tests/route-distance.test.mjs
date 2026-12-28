@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {onRequestPost} from '../functions/api/route-distance.js';
 import {formatRouteDistance,routeDistancePoint} from '../src/lib/route-distance.mjs';
 
@@ -27,7 +28,9 @@ test('routing sends only approximate coordinates and returns distance in meters'
 
 test('missing configuration, invalid points, foreign origins and failed routes never fake a distance',async t=>{
  const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({features:[]}));
- assert.equal((await onRequestPost(build(valid,origin,{}))).status,503);
+ const unconfigured=await onRequestPost(build(valid,origin,{}));
+ assert.equal(unconfigured.status,503);
+ assert.deepEqual(await unconfigured.json(),{error:'unavailable',code:'routing_not_configured'});
  assert.equal((await onRequestPost(build(valid,'https://elsewhere.test'))).status,403);
  assert.equal((await onRequestPost(build({...valid,address:'Private 12'}))).status,400);
  assert.equal((await onRequestPost(build({...valid,pickup:[14.5,91]}))).status,400);
@@ -41,4 +44,21 @@ test('both views use the same point precision and localized kilometer unit',()=>
  assert.match(formatRouteDistance(1550,'sl'),/^1,6\s+km$/);
  assert.match(formatRouteDistance(1550,'de'),/^1,6\s+km$/);
  assert.match(formatRouteDistance(1550,'en'),/^1\.6\s+km$/);
+});
+
+test('Cloudflare dispatches route-distance POST requests to the Function',async()=>{
+ const manifest=JSON.parse(await readFile(new URL('../public/_routes.json',import.meta.url),'utf8'));
+ assert.ok(manifest.include.includes('/api/route-distance'));
+ assert.ok(!manifest.exclude.includes('/api/route-distance'));
+});
+
+test('routing reports limits and key rejection without returning provider details',async t=>{
+ let upstream=403;
+ t.mock.method(globalThis,'fetch',async()=>new Response('private provider response',{status:upstream}));
+ for(const [status,code] of [[403,'routing_key_rejected'],[429,'routing_rate_limited']]) {
+  upstream=status;
+  const response=await onRequestPost(build(valid));
+  assert.equal(response.status,503);
+  assert.deepEqual(await response.json(),{error:'unavailable',code});
+ }
 });

@@ -4,7 +4,8 @@ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'
 
 export async function onRequestPost({request,env,waitUntil}) {
  if(request.headers.get('Origin')!==new URL(request.url).origin) return reply(403,{error:'origin'});
- if(!env.DZ_GEOAPIFY_ROUTING_KEY) return reply(503,{error:'unavailable'});
+ const key=env.DZ_GEOAPIFY_ROUTING_KEY?.trim();
+ if(!key) return reply(503,{error:'unavailable',code:'routing_not_configured'});
  const size=Number(request.headers.get('Content-Length'));
  if(size>256 || !/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? ''))
   return reply(400,{error:'input'});
@@ -32,17 +33,19 @@ export async function onRequestPost({request,env,waitUntil}) {
   // Routing can still work when the edge cache is unavailable.
  }
  const upstream=new URL('https://api.geoapify.com/v1/routing');
- upstream.search=new URLSearchParams({waypoints,mode:'drive',units:'metric',apiKey:env.DZ_GEOAPIFY_ROUTING_KEY}).toString();
+ upstream.search=new URLSearchParams({waypoints,mode:'drive',units:'metric',apiKey:key}).toString();
  let distance;
  try {
   const response=await fetch(upstream,{signal:AbortSignal.timeout(6000),redirect:'error'});
-  if(!response.ok) return reply(503,{error:'unavailable'});
+  if(!response.ok) return reply(503,{error:'unavailable',code:
+   response.status===401 || response.status===403 ? 'routing_key_rejected' :
+   response.status===429 ? 'routing_rate_limited' : 'routing_provider_unavailable'});
   const data=await response.json();
   distance=data.features?.[0]?.properties?.distance;
  } catch {
-  return reply(503,{error:'unavailable'});
+  return reply(503,{error:'unavailable',code:'routing_provider_unavailable'});
  }
- if(!Number.isFinite(distance) || distance<=0) return reply(503,{error:'unavailable'});
+ if(!Number.isFinite(distance) || distance<=0) return reply(503,{error:'unavailable',code:'routing_no_route'});
  const result={meters:Math.round(distance)};
  if(cache) waitUntil(cache.put(cacheUrl.href,Response.json(result,{headers:{'Cache-Control':'public, max-age=86400'}})).catch(()=>{}));
  return reply(200,result);

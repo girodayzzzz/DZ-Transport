@@ -14,7 +14,7 @@ const fixture='https://intake.test/inquiry';
 const partnerFixture='https://intake.test/partners';
 const endpointHeaders={'access-control-allow-origin':origin,'access-control-allow-headers':'content-type,accept','access-control-allow-methods':'POST, OPTIONS'};
 
-async function useFiles(page,{configured=false,guestPartner=false,buildDir=pilotBuild || 'dist'}={}) {
+async function useFiles(page,{configured=false,guestPartner=false,buildDir=pilotBuild || process.env.DZ_ROUTE_TEST_DIR || 'dist'}={}) {
  await page.route(origin+'/**',async route=>{
   try {
    const uri=new URL(route.request().url()).pathname;
@@ -1029,6 +1029,45 @@ test('European directory keeps unknown and failed lookups editable',async({page}
  await expect(page.locator('[data-map-pickup]')).toHaveText('Poljane nad Škofjo Loko · 4223 · HR');
  await btn(page,'Next').click();
  await expect(page.locator('[data-step=cargo]')).toBeVisible();
+});
+
+test('road distance drops a stale response when the delivery locality changes',async({page})=>{
+ test.skip(process.env.PUBLIC_DZ_ROUTE_DISTANCE!=='true','Requires the route distance build flag');
+ await useFiles(page);
+ let requests=0;
+ let releaseFirst;
+ const first=new Promise(resolve=>{releaseFirst=resolve;});
+ await page.route(origin+'/api/route-distance',async route=>{
+  requests++;
+  if(requests===1) {
+   await first;
+   return route.fulfill({json:{meters:997850}});
+  }
+  return route.fulfill({status:503,json:{error:'unavailable'}});
+ });
+ await page.goto(path('/en/inquiry/'));
+ for(const [side,country,town,postal] of [
+  ['pickup','SI','Ljubljana','1000'],['delivery','DE','Berlin','10115']
+ ]) {
+  await byName(page,side+'Country').selectOption(country);
+  await byName(page,side+'City').fill(town);
+  await byName(page,side+'Postal').fill(postal);
+ }
+ await expect.poll(()=>requests).toBe(1);
+ const result=page.locator('[data-step=route] [data-route-distance]');
+ await byName(page,'deliveryCity').fill('Dresden');
+ await byName(page,'deliveryPostal').fill('01067');
+ await expect(result).toHaveText('A road distance estimate is unavailable for this route.');
+ await expect.poll(()=>requests).toBe(2);
+ const previousResponse=page.waitForResponse(response=>response.url().endsWith('/api/route-distance') && response.ok());
+ releaseFirst();
+ await previousResponse;
+ await expect(result).not.toContainText('998');
+ await byName(page,'deliveryCountry').selectOption('SI');
+ await byName(page,'deliveryCity').fill('Ljubljana');
+ await byName(page,'deliveryPostal').fill('1000');
+ await expect(result).toHaveText('Pickup and delivery share the same approximate point.');
+ expect(requests).toBe(2);
 });
 
 test('manual route remains usable when the map cannot draw',async({page})=>{
