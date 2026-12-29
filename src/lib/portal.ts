@@ -692,7 +692,7 @@ export async function mountPortal(root:HTMLElement) {
     const back=el('a',labels.loadReturn);
     back.className='button secondary';
     back.href=absolute(links.load)+'?id='+listing;
-    privateInfo.append(back);
+    extraNavigation.prepend(back);
    }
    body.append(privateInfo);
    const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];
