@@ -2,6 +2,7 @@ export const workspaceCopy={
  managerPrivateMessages:['Zasebna sporočila','Private messages','Private Nachrichten'],
  managerPrivateMessage:['Pošlji zasebno sporočilo','Send a private message','Private Nachricht senden'],
  managerPrivateSupport:['Podpora DZ Transport','DZ Transport Support','DZ Transport Support'],
+ dashboardDateUnknown:['Termin še ni določen','Date yet to be set','Termin noch offen'],
  dashboardNoScheduledStop:['Ni načrtovanih prevzemov ali dostav.','No pickups or deliveries are scheduled.','Es sind keine Abholungen oder Zustellungen geplant.'],
  dashboardStopOverdue:['Termin je potekel','Overdue','Überfällig'],
  dashboardActiveEmpty:['Trenutno nimate aktivnih prevozov.','You have no active transports.','Sie haben derzeit keine aktiven Transporte.'],

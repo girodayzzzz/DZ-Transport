@@ -62,6 +62,7 @@ jobs:
             ln -s "$PWD/node_modules" "$baseline/node_modules"
             export DZ_ACCOUNT_BASELINE="$baseline/.astro/rendered"
             (cd "$baseline" && npm run build -- --outDir "$DZ_ACCOUNT_BASELINE")
+            DZ_PILOT_TEST_DIR="$DZ_ACCOUNT_BASELINE" npm run test:browser -- --grep 'dashboard overview' --output="$RUNNER_TEMP/portal-screenshots/before"
           fi
           npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
           npm run test:browser -- --grep 'workspace screenshot|cargo lines calculate|Manager reviews and publishes|carrier can filter published transports' --output="$RUNNER_TEMP/portal-screenshots"
