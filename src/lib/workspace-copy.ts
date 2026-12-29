@@ -1,4 +1,11 @@
 export const workspaceCopy={
+ requestBackToTrips:['Nazaj na moje prevoze','Back to my transports','Zurück zu meinen Transporten'],
+ requestBackToAssignments:['Nazaj na dodeljene prevoze','Back to assigned transports','Zurück zu zugewiesenen Transporten'],
+ requestBackToManager:['Nazaj v upravljanje','Back to management','Zurück zur Verwaltung'],
+ requestRecordedHistory:['Potek povpraševanja','Inquiry history','Verlauf der Anfrage'],
+ requestClosedNoOffers:['Za to povpraševanje ni zabeleženih ponudb.','No quotes were recorded for this inquiry.','Für diese Anfrage sind keine Angebote verzeichnet.'],
+ requestQuoteHistory:['Zgodovina ponudb','Quote history','Angebotsverlauf'],
+ requestCargoDescription:['Opis tovora','Cargo description','Beschreibung der Ladung'],
  managerPrivateMessages:['Zasebna sporočila','Private messages','Private Nachrichten'],
  managerPrivateMessage:['Pošlji zasebno sporočilo','Send a private message','Private Nachricht senden'],
  managerPrivateSupport:['Podpora DZ Transport','DZ Transport Support','DZ Transport Support'],
