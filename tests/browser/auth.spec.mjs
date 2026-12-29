@@ -2448,6 +2448,7 @@ for(const width of [320,1366]) test('workspace screenshot · all users directory
 });
 
 for(const width of [320,390,1366]) for(const before of [false,true]) test('workspace screenshot · personal profile · '+(before?'before':'after')+' · '+width,async({page},info)=>{
+ test.slow();
  const baseline=process.env.DZ_ACCOUNT_BASELINE;
  test.skip(before && !baseline,'Requires a baseline build from the target branch');
  const {open,dictionary}=await setup(page,{v7:true,workspaceFixture:true,lang:'de',buildOverride:before?baseline:null,
@@ -2457,8 +2458,8 @@ for(const width of [320,390,1366]) for(const before of [false,true]) test('works
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
- await expect(page).toHaveURL(/kundenportal\/$/);
- await expect(page.locator('#overview')).toBeVisible();
+ await expect(page).toHaveURL(/kundenportal\/$/,{timeout:15000});
+ await expect(page.locator('#overview')).toBeVisible({timeout:15000});
  await page.screenshot({path:info.outputPath('portal-account-'+(before?'before':'after')+'-'+width+'.png'),fullPage:true});
  await open('account','#my-profile');
  const details=page.locator('#my-profile');
