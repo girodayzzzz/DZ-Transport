@@ -1201,3 +1201,133 @@
  overflow-wrap: anywhere;
 }
 .manager-private-messages .operator-composer textarea {font-size: 1rem}
+
+/* Customer and carrier workspaces */
+:is([data-portal="customer"],[data-portal="carrier"]) .dashboard-overview-heading {
+ margin-block-end: .75rem;
+}
+:is(.customer-overview,.carrier-overview) > .dashboard-counts {
+ grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+ gap: .45rem;
+ margin-block: 0 .85rem;
+}
+:is(.customer-overview,.carrier-overview) > .dashboard-counts > div {
+ background: var(--paper);
+ border-radius: .55rem;
+ padding: .5rem .65rem;
+}
+:is(.customer-overview,.carrier-overview) > .dashboard-counts dt a {
+ display: inline-flex;
+ align-items: center;
+ min-height: 2rem;
+ text-underline-offset: .15em;
+}
+:is([data-portal="customer"],[data-portal="carrier"]) .workspace-attention li:has(a) {
+ grid-template-columns: minmax(0,1fr) auto;
+ align-items: center;
+ gap: .45rem .8rem;
+ padding: .65rem .75rem;
+ overflow-wrap: anywhere;
+}
+:is([data-portal="customer"],[data-portal="carrier"]) .workspace-attention li > a:only-child {
+ grid-column: 1 / -1;
+}
+:is([data-portal="customer"],[data-portal="carrier"]) .workspace-attention .button {
+ min-width: 0;
+ min-height: 44px;
+ max-width: 100%;
+ text-align: center;
+ text-decoration: none;
+}
+.dashboard-portal :is(.dashboard-records,.dashboard-trip-list) {
+ grid-template-columns: minmax(0,1fr);
+ gap: .5rem;
+}
+.dashboard-records > .transport-card {
+ display: grid;
+ grid-template-columns: minmax(0,1fr) auto;
+ align-items: start;
+ gap: .55rem .85rem;
+ padding: .8rem .9rem;
+ border-radius: .6rem;
+}
+.dashboard-records > .transport-card[hidden] {display: none}
+.dashboard-records > .transport-card > * {
+ grid-column: 1 / -1;
+ min-width: 0;
+ overflow-wrap: anywhere;
+}
+.dashboard-records > .transport-card > h3 {
+ grid-column: 1;
+ margin: 0;
+}
+.dashboard-records > .transport-card > .transport-status {
+ grid-column: 2;
+ grid-row: 1;
+ margin: 0;
+ max-width: 13rem;
+}
+.dashboard-records > .transport-card > dl {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .35rem 1rem;
+ margin: 0;
+}
+.dashboard-records > .transport-card > dl > div {max-width: 100%}
+.dashboard-trip-list > li {
+ grid-template-columns: minmax(0,1fr) auto;
+ align-items: center;
+ border-radius: .6rem;
+}
+.dashboard-trip-list > li > :not(.transport-status) {grid-column: 1 / -1}
+.dashboard-trip-list > li > h4 {grid-column: 1}
+.dashboard-trip-list > li > .transport-status {grid-column: 2; grid-row: 1; margin: 0}
+.dashboard-trip-list > li > .button {margin: .2rem 0 0}
+:is([data-portal="customer"],[data-portal="carrier"]) :is(.dashboard-records,.dashboard-trip-list,.workspace-attention) .button:focus-visible {
+ outline: 2px solid var(--workspace-ink);
+ outline-offset: 3px;
+}
+@media (min-width: 761px) {
+ :is([data-portal="customer"],[data-portal="carrier"]) .dashboard-sections.workspace-navigation {
+  position: sticky;
+  top: 5rem;
+ }
+ :is([data-portal="customer"],[data-portal="carrier"]) .workspace-navigation > a[aria-current] {
+  font-weight: 800;
+ }
+}
+@media (max-width: 540px) {
+ :is(.customer-overview,.carrier-overview) > .dashboard-counts {grid-template-columns: repeat(2,minmax(0,1fr))}
+ :is([data-portal="customer"],[data-portal="carrier"]) .workspace-attention li:has(a),
+ .dashboard-records > .transport-card,
+ .dashboard-trip-list > li {grid-template-columns: minmax(0,1fr)}
+ .dashboard-records > .transport-card > .transport-status,
+ .dashboard-trip-list > li > .transport-status {
+  grid-area: auto;
+  justify-self: start;
+  max-width: 100%;
+ }
+ .dashboard-records > .transport-card .trip-primary,
+ .dashboard-trip-list > li > .button,
+ :is([data-portal="customer"],[data-portal="carrier"]) .workspace-attention .button {
+  width: 100%;
+  justify-content: center;
+ }
+}
+[data-portal="load"] .offer-comparison .offer-card {
+ border-radius: .75rem;
+ border-top: 3px solid var(--workspace-line);
+}
+[data-portal="load"] .offer-comparison .offer-card:target {
+ border-top-color: var(--orange);
+}
+/* The header and overview already identify the signed-in workspace. Keep its page heading for assistive technology. */
+#main:has(:is([data-portal="customer"],[data-portal="carrier"]) .dashboard-sections-ready) > .dashboard-hero {
+ position: absolute;
+ width: 1px;
+ height: 1px;
+ padding: 0;
+ overflow: hidden;
+ clip-path: inset(50%);
+ white-space: nowrap;
+}

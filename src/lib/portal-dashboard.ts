@@ -57,7 +57,7 @@ type Context = {
 };
 type Row = Record<string,string|number|boolean|null>;
 type Columns = [string,string][];
-type WorkItem={href:string;label:string;caption?:string;detail?:string;since?:Row[string];next?:string};
+type WorkItem={inquiryId?:Row[string];href:string;label:string;caption?:string;detail?:string;since?:Row[string];next?:string};
 type BookingOrder = {
  order_id:string; inquiry_id:string; reference:string; origin:string; destination:string; status:string;
  party:'customer'|'carrier'|'admin'; agreement:Row|null; accepted_at:string|null; transfer_review:boolean;
@@ -149,7 +149,61 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  };
  const managerFilter={term:'',status:'all',page:0};
  const managerQueue={reference:'',kind:'all',sort:'oldest',scope:'all',page:0};
+ const isRoleDashboard=page==='customer' || page==='carrier';
  const listFilters=new Map<string,{term:string;status:string}>();
+ const returnKey='dz-dashboard-return:'+userId;
+ const returnState=window.history.state?.dzDashboard;
+ const sameDashboard=returnState?.account===userId && returnState.page===page;
+ const returning=performance.getEntriesByType('navigation').some(entry=>(entry as PerformanceNavigationTiming).type==='back_forward');
+ if(isRoleDashboard && sameDashboard) {
+  for(const [id,state] of Object.entries(returnState.filters ?? {})) {
+   const filter=state as {term?:unknown;status?:unknown}|null;
+   if(typeof filter?.term==='string' && typeof filter.status==='string') listFilters.set(id,{term:filter.term,status:filter.status});
+  }
+ }
+ let restorePosition=returning && sameDashboard && Number.isFinite(returnState.scroll);
+ function restoreDashboardPosition() {
+  if(!restorePosition) return;
+  restorePosition=false;
+  requestAnimationFrame(()=>{
+   const origin=typeof returnState.record==='string' ? document.getElementById(returnState.record) : null;
+   const anchor=origin && Array.from(origin.querySelectorAll<HTMLAnchorElement>('a[href]')).find(link=>link.href===returnState.destination);
+   if(anchor && anchor.getClientRects().length) anchor.focus({preventScroll:true});
+   window.scrollTo(0,returnState.scroll);
+  });
+ }
+ if(isRoleDashboard) body.addEventListener('click',event=>{
+  if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const anchor=event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+  if(!anchor || anchor.target || anchor.origin!==window.location.origin
+   || (anchor.pathname===window.location.pathname && anchor.search===window.location.search)) return;
+  const record=anchor.closest<HTMLElement>('.transport-card[id]');
+  window.history.replaceState({...window.history.state,dzDashboard:{
+   account:userId,page,filters:Object.fromEntries(listFilters),scroll:window.scrollY,record:record?.id,destination:anchor.href
+  }},'');
+  if(anchor.pathname===new URL(loadUrl,window.location.origin).pathname) {
+   try {
+    sessionStorage.setItem(returnKey,JSON.stringify({from:window.location.pathname,to:anchor.pathname+anchor.search}));
+   } catch {}
+  }
+ });
+ function linkBackToDashboard(parent:HTMLElement,home:string,fragment:string,label:string) {
+  const anchor=link(parent,home+fragment,label);
+  anchor.className='button secondary';
+  if(!document.referrer) return;
+  const previous=new URL(document.referrer);
+  try {
+   const source=JSON.parse(sessionStorage.getItem(returnKey) ?? 'null');
+   if(source?.from!==new URL(home,window.location.origin).pathname || previous.origin!==window.location.origin
+    || previous.pathname!==source.from || source.to!==window.location.pathname+window.location.search) return;
+   anchor.addEventListener('click',event=>{
+    if(event.button!==0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    sessionStorage.removeItem(returnKey);
+    window.history.back();
+   });
+  } catch {}
+ }
  let pendingQueueRecord:{id:string;title:string}|undefined;
  let openQueueRecord: (()=>void) | undefined;
  let pendingManagerInquiry='';
@@ -198,7 +252,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const item=el('div');
    const name=el('dt');
    const target=destinations[label];
-   if(target) link(name,'#'+target,label).dataset.dashboardTarget=target;
+   if(label==='marketplaceLoads' && findTransportUrl) link(name,findTransportUrl,label);
+   else if(target) link(name,'#'+target,label).dataset.dashboardTarget=target;
    else name.textContent=text(label);
    item.append(name,el('dd',cell('count',value)));
    list.append(item);
@@ -264,6 +319,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(!data.length) {parent.append(el('p',labels.empty));return;}
   const list=el('ul');
   list.className='transport-cards';
+  if(isRoleDashboard && ['inProgress','pastTransports','assignments','offers'].includes(parent.id)) list.classList.add('dashboard-records');
   for(const row of data) {
    const card=el('li');
    card.className='transport-card';
@@ -727,13 +783,18 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   ].filter(row=>!activePayments.has(row.inquiry_id)).map(row=>row.id))].length;
   const overview=section('overview');
   overview.classList.add('customer-overview');
+  overview.querySelector('h2')!.textContent=labels.overview;
   dashboardHeading(overview,inquiryUrl ?? '#newInquiry','newInquiry');
   const recent=el('section');
   recent.className='account-recent';
   recent.append(el('h3',labels.accountRecent));
   const latest=new Map<Row[string],Row>();
   for(const event of history) if(!latest.has(event.inquiry_id)) latest.set(event.inquiry_id,event);
-  const recentInquiries=[...inquiries].sort((a,b)=>String(latest.get(b.id)?.created_at ?? b.created_at ?? '').localeCompare(String(latest.get(a.id)?.created_at ?? a.created_at ?? ''))).slice(0,3);
+  const activeOrders=new Set(orders.map(order=>order.inquiry_id));
+  const activeTrips=inquiries.filter(row=>activeOrders.has(row.id)
+   && !['completed','cancelled'].includes(String(row.status)));
+  const featured=new Set(activeTrips.slice(0,3).map(row=>row.id));
+  const recentInquiries=inquiries.filter(row=>!featured.has(row.id)).sort((a,b)=>String(latest.get(b.id)?.created_at ?? b.created_at ?? '').localeCompare(String(latest.get(a.id)?.created_at ?? a.created_at ?? ''))).slice(0,3);
   if(!recentInquiries.length) recent.append(el('p',labels.empty));
   else {
    const list=el('ul');
@@ -757,8 +818,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const active=el('section');
   active.className='dashboard-active-trips';
   active.append(el('h3',labels.workActiveTrips));
-  const activeTrips=inquiries.filter(row=>orders.some(order=>order.inquiry_id===row.id)
-   && !['completed','cancelled'].includes(String(row.status)));
   if(!activeTrips.length) active.append(el('p',labels.dashboardActiveEmpty));
   else {
    const list=el('ul');
@@ -775,9 +834,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const schedule=booking?.agreement?.schedule;
     if(schedule) item.append(el('p',labels.bookingSchedule+' · '+schedule));
     overviewDistance(item,row.id,row.origin,row.destination);
-    link(item,href,'dashboardTrackDelivery').className='button secondary';
     const conversation=conversations.find(chat=>chat.order_id===order?.id);
-    if(conversation) link(item,recordUuid(row.reference)?href+'#chat-'+conversation.id:'#chat-'+conversation.id,'inquiryOpenChat');
+    const delivery=paymentRows.some(payment=>payment.inquiry_id===row.id && canConfirmDelivery(payment,booking));
+    const payment=activePayments.get(row.id);
+    const issue=tripIssue(booking,payment ?? paymentRows.find(entry=>entry.inquiry_id===row.id && !entry.superseded),'customer');
+    const target=recordUuid(row.reference)?href+'#request-payment'
+     : payment?'#payment-'+payment.id:booking?'#booking-'+booking.order_id:href;
+    if(!issue && (delivery || payment)) link(item,target,delivery?'confirmDelivery':'resumePayment').className='button primary';
+    else if(!issue && conversation) link(item,recordUuid(row.reference)?href+'#chat-'+conversation.id:'#chat-'+conversation.id,'inquiryOpenChat').className='button primary';
+    else link(item,href,'dashboardTrackDelivery').className='button primary';
     list.append(item);
    }
    active.append(list);
@@ -871,7 +936,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      controls.before(el('p',labels.tripWaitForCarrier));
     const taskRoute=[readManagerStop(row.origin).town,readManagerStop(row.destination).town].filter(Boolean).join(' → ');
     if(delivery && booking && !issue) workspaceItems.push({
-     href:requestHref ? requestHref+'#request-payment' : '#booking-'+booking.order_id,
+     inquiryId:row.id,href:requestHref ? requestHref+'#request-payment' : '#booking-'+booking.order_id,
      label:'confirmDelivery',detail:taskRoute || String(row.reference),since:delivery.delivered_at,next:'workCustomerNext'
     });
 
@@ -885,13 +950,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      link(controls,requestHref && booking ? requestHref+'#request-payment' : '#payment-'+attention.id,'tripReviewPayment');
     } else if(payment && !archived) {
      const href=requestHref ? requestHref+'#request-payment' : '#payment-'+payment.id;
-     workspaceItems.push({href,label:'resumePayment',detail:taskRoute || String(row.reference),since:payment.created_at,next:'workCustomerNext'});
+     workspaceItems.push({inquiryId:row.id,href,label:'resumePayment',detail:taskRoute || String(row.reference),since:payment.created_at,next:'workCustomerNext'});
      link(controls,href,'resumePayment');
     } else if(delivery && booking && !archived) {
      bookingLink(controls,booking.order_id,'confirmDelivery');
     } else if(!archived && !order && target) {
      const href=requestHref ? requestHref+'#request-offers' : '#'+linkId(target[0],row.id);
-     workspaceItems.push({href:requestHref ? requestHref+'#request-offers' : href,label:'inquiryReviewOffers',
+     workspaceItems.push({inquiryId:row.id,href:requestHref ? requestHref+'#request-offers' : href,label:'inquiryReviewOffers',
       caption:labels.compareOfferCount?.replace('{count}',String(count)),detail:taskRoute || String(row.reference),next:'workCustomerNext'});
      link(controls,href,'inquiryReviewOffers').textContent=labels.compareOfferCount?.replace('{count}',String(count)) ?? labels.inquiryReviewOffers;
     } else if(order) {
@@ -1643,7 +1708,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    overviewDistance(nextStop,row.inquiryId);
    link(nextStop,target,'orderOpen').className='button secondary';
   } else nextStop.append(el('p',labels.dashboardNoScheduledStop));
-  overview.querySelector('.dashboard-counts')?.before(nextStop);
+  overview.append(nextStop);
   const agenda=section('workSchedule');
   agenda.className='workspace-schedule';
   const scheduleHeading=agenda.querySelector('h2');
@@ -1657,7 +1722,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const list=el('ul');
    for(const {date,label,row} of items) {
     const item=el('li');
-    if(events[0]?.row===row && events[0]?.label===label) item.append(el('strong',labels.nextCarrierStop+' · '));
     const when=el('time',new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(date)));
     when.dateTime=date;
     const destination=typeof row.requestReference==='string' && recordUuid(row.requestReference)
@@ -1669,14 +1733,27 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    agenda.append(list);
   }
-  overview.querySelector('.dashboard-counts')?.before(agenda);
+  const unscheduled=activeOrders.filter(row=>{
+   if(row.status==='delivered') return false;
+   const field=['picked_up','in_transit'].includes(String(row.status)) ? 'delivery_date' : 'pickup_date';
+   return !/^\d{4}-\d{2}-\d{2}$/.test(String(dates.get(row.order_id)?.[field] ?? ''));
+  });
+  if(unscheduled.length) {
+   agenda.append(el('h3',labels.dashboardDateUnknown));
+   const list=el('ul');
+   for(const row of unscheduled) {
+    const item=el('li');
+    const href=recordUuid(row.requestReference) ? requestPageHref(loadUrl,row.requestReference) : '#assignment-'+row.order_id;
+    link(item,href,'orderOpen').textContent=String(row.route || row.reference || labels.transportAssignment);
+    list.append(item);
+   }
+   agenda.append(list);
+  }
   if(findTransportUrl) {
-   const marketplacePanel=section('marketplaceLoads');
-   agenda.after(marketplacePanel);
-   link(marketplacePanel,findTransportUrl,'findTransport').className='button primary';
    const saved=marketplace.filter(load=>load.saved_match && !load.bid_status).slice(0,3);
    if(saved.length) {
-    marketplacePanel.append(el('h3',labels.savedRouteLoads));
+    const marketplacePanel=section('marketplaceLoads');
+    marketplacePanel.querySelector('h2')!.textContent=labels.savedRouteLoads;
     const regions=new Intl.DisplayNames(document.documentElement.lang,{type:'region'});
     cards(marketplacePanel,saved,row=>[
      row.pickup_city || regions.of(String(row.origin_country)),
@@ -1731,7 +1808,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    [['amountDisplay','amount'],['vat_treatment','vat'],['valid_until','valid']],(parent,row)=>{
    parent.id='offer-'+row.id;
    const listing=bidLinks.get(row.id)?.load_id;
-   if(recordUuid(listing)) link(parent,loadUrl+'?id='+listing+'#offer-'+row.id,'notificationOpenOffer');
+   if(recordUuid(listing)) markTripPrimary(link(parent,loadUrl+'?id='+listing+'#offer-'+row.id,'notificationOpenOffer'));
    else if(row.status==='sent') action(parent,'withdrawBooking',[],async()=>{await rpc('withdraw_booking_offer',{p_bid:row.id});});
   });
   filterCards(offerPanel,offerList,ownOffers,row=>[offerHeading(row)],labels.workspaceOfferSearch);
@@ -1762,8 +1839,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     else if(booking) markTripPrimary(bookingLink(controls,booking.order_id,'workViewProgress'));
     else if(payment) markTripPrimary(link(controls,'#payment-'+payment.id,'tripReviewPayment'));
    } else if(next && row.inquiryId) {
-    const href=requestHref || '#action-'+row.order_id;
-    workspaceItems.push({href,label:carrierActionLabel[next],detail:[row.route,row.reference].filter(Boolean).join(' · '),
+    const href=requestHref ? requestHref+'#request-payment' : '#action-'+row.order_id;
+    workspaceItems.push({inquiryId:row.inquiryId,href,label:carrierActionLabel[next],detail:[row.route,row.reference].filter(Boolean).join(' · '),
      since:history.find(event=>event.inquiry_id===row.inquiryId && event.status===row.status)?.created_at,next:'workCarrierNext'});
     const update=carrierStatusAction(controls,String(row.inquiryId),next);
     update.closest('details')!.id='action-'+row.order_id;
@@ -1774,6 +1851,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     markTripPrimary(requestHref?link(controls,requestHref,'workViewProgress'):bookingLink(controls,booking.order_id,'orderOpen'));
    }
    if(row.inquiryId && !controls.querySelector('a.trip-primary')) requestDetailLink(controls,row.inquiryId,row.requestReference);
+   if(!controls.querySelector('.trip-primary')) markTripPrimary(controls.querySelector('a'));
    if(booking && issue?.type!=='case') bookingLink(controls,booking.order_id,'tripAgreementAndDocuments');
    chatLink(controls,row.order_id);
    if(controls.childElementCount) parent.append(controls);
@@ -3433,8 +3511,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const tasks=el('ul');
   attention.append(tasks);
   const overviewHeader=overview?.querySelector('.dashboard-overview-heading');
-  if(overviewHeader && page==='customer') overviewHeader.after(attention);
-  else if(page==='carrier' && overview?.querySelector('.dashboard-next-stop')) overview.querySelector('.dashboard-next-stop')?.after(attention);
+  const indicators=overview?.querySelector('.dashboard-counts');
+  if(isRoleDashboard && overviewHeader) {
+   overviewHeader.after(attention);
+   if(indicators) attention.after(indicators);
+  }
   else if(page==='manager') overview?.append(attention);
   else overview?.insertBefore(attention,overview.children[1] ?? null);
   const panel=section('notifications');
@@ -3499,19 +3580,28 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     const booking=bookingOrders.find(row=>row.order_id===conversation.order_id);
     const reference=booking?.reference ?? conversation.reference;
     const href=recordUuid(reference)?requestPageHref(loadUrl,reference)+'#chat-'+conversation.id:'#chat-'+conversation.id;
-    work.push({href,label:'inquiryOpenChat',detail:[conversation.origin,conversation.destination].filter(Boolean).join(' → ') || String(conversation.reference)});
+    work.push({inquiryId:booking?.inquiry_id,href,label:'inquiryOpenChat',detail:[conversation.origin,conversation.destination].filter(Boolean).join(' → ') || String(conversation.reference)});
    }
    const priority=['confirmDelivery','resumePayment','inquiryPayment','inquiryReviewOffers','inquiryOpenChat'];
    const rank=(key:string)=>key==='workWaitingForOffer' ? priority.length+1 : priority.includes(key)?priority.indexOf(key):priority.length;
+   const shown=new Set<Row[string]>();
    for(const item of work.sort((a,b)=>rank(a.label)-rank(b.label))) {
+    if(isRoleDashboard && item.inquiryId) {
+     if(shown.has(item.inquiryId)) continue;
+     shown.add(item.inquiryId);
+    }
     const row=el('li');
     const action=link(row,item.href,item.label);
     if(item.caption) action.textContent=item.caption;
     const age=elapsedLabel(item.since,document.documentElement.lang);
-    if(item.detail || item.next || age) row.append(el('span',[item.detail,item.next && text(item.next),age].filter(Boolean).join(' · ')));
+    const detail=[item.detail,isRoleDashboard ? null : item.next && text(item.next),age].filter(Boolean).join(' · ');
+    if(isRoleDashboard) {
+     action.className='button primary';
+     if(detail) row.prepend(el('strong',detail));
+    } else if(detail) row.append(el('span',detail));
     tasks.append(row);
    }
-   if(!work.length) tasks.append(el('li',labels.workClear));
+   if(!tasks.childElementCount) tasks.append(el('li',labels.workClear));
    if(separate) return;
    for(const row of data) {
     const notice=el('li');
@@ -4559,8 +4649,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    }
    if(request.role==='customer') {
-    link(actions,home+record,'customer').className='button secondary';
+    linkBackToDashboard(actions,home,record,'customer');
     if(['completed','cancelled'].includes(String(request.state))) repeatInquiryLink(actions,String(request.id));
+   } else if(request.role==='carrier' && request.order_id) {
+    linkBackToDashboard(actions,home,'#assignment-'+request.order_id,'carrier');
    }
   }
   const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),{heading,distance:headerDistance}) : [];
@@ -4942,6 +5034,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(page==='manager') await manager();
    else if(page==='customer' || page==='carrier') {
     const panel=section('managerPrivateMessages');
+    panel.querySelector('h2')!.textContent=labels.managerPrivateSupport;
     const inbox=await mountManagerMessages({client,body,labels,form,el,show},panel,false);
     if(!inbox) panel.remove();
     stopPrivateInbox=inbox?.dispose;
@@ -4976,6 +5069,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    focusChat();
    openQueueRecord?.();
    restoreOfferPosition();
+   restoreDashboardPosition();
   } catch {
    show(labels.error);
   }

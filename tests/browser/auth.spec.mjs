@@ -407,7 +407,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     return respond(fixtures.transport_conversations);
    if(workflowLists) {
     if(!partner && key==='transport_inquiries') return respond([
-     {...fixtures.transport_inquiries[0],origin:'Črnomelj',destination:'Ljubljana'},
+     {...fixtures.transport_inquiries[0],reference:canonicalRequest?loadId:loadReference,origin:'Črnomelj',destination:'Ljubljana'},
      {id:chatId,reference:'Second reference',origin:'Maribor',destination:'Graz',status:'under_review'},
      {id:orderId,reference:'Archived reference',origin:'Graz',destination:'Ptuj',status:'completed'}
     ]);
@@ -1923,7 +1923,7 @@ test('open mobile inbox fits 320 px and keeps the composer inside the dialog',as
  await expect(page.locator('#chat summary')).toBeFocused();
 });
 
-test('mobile bell isolates chat and restores both quote targets through sign-in',async({page,context})=>{
+test('workspace screenshot · mobile bell isolates chat and restores both quote targets through sign-in',async({page,context},info)=>{
  const makeNotice=(id,quote)=>({id,quote_id:quote,event:'portal_offer',reference:loadId,read_at:null,
   pickup:'Ljubljana',delivery:'München',created_at:'2026-12-12T13:00:00Z'});
  const first=makeNotice('77200000-0000-0000-0000-000000000001',loadId);
@@ -1958,6 +1958,7 @@ test('mobile bell isolates chat and restores both quote targets through sign-in'
  await expect(page.locator('#offer-'+chatId)).toBeVisible();
  const comparison=page.locator('#marketplaceOffers .offer-comparison');
  await expect(comparison.locator('.offer-card')).toHaveCount(3);
+ await page.screenshot({path:info.outputPath('portal-mobile-offer-comparison.png')});
  await expect(comparison.getByRole('heading',{name:'Manager offer'})).toBeVisible();
  await expect(page.locator('.customer-journey-status')).toContainText('Published');
  const other=await context.browser().newContext();
@@ -2769,6 +2770,27 @@ test('workspace screenshot · customer filters loaded inquiries and can open a f
  await expect(panel.locator('#request-'+loadId)).toBeFocused();
  await expect(panel.getByRole('combobox',{name:dictionary.status,exact:true})).toHaveValue('');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('returning from a request restores the dashboard filter and keyboard focus',async({page})=>{
+ const {open,dictionary}=await setup(page,{v7:true,workspaceFixture:true,workflowLists:true,canonicalRequest:true});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await showDashboard(page,'view-myInquiries');
+ const panel=page.locator('#inProgress');
+ const search=panel.getByRole('searchbox',{name:dictionary.workspaceListSearch});
+ await search.fill('crnomelj');
+ const request=panel.locator('#request-'+loadId);
+ const details=request.locator('a[href*="?ref="]').first();
+ await details.press('Enter');
+ await expect(page).toHaveURL(new RegExp('ref='+loadId));
+ await page.goBack();
+ await expect(page).toHaveURL(/#view-myInquiries$/);
+ await expect(search).toHaveValue('crnomelj');
+ await expect(panel.locator('#request-'+chatId)).toBeHidden();
+ await expect(details).toBeFocused();
 });
 
 test('workspace screenshot · carrier retains overdue stops and filters offers and assignments',async({page},info)=>{
