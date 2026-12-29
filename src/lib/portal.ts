@@ -626,6 +626,7 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    });
   } else if(page==='account') {
+   show(labels.working);
    const navigation=root.querySelector<HTMLElement>('[data-account-navigation]');
    const profileNavigation=el('div');
    profileNavigation.className='account-section-links';
@@ -666,7 +667,10 @@ export async function mountPortal(root:HTMLElement) {
      else anchor.removeAttribute('aria-current');
     }
     for(const link of document.querySelectorAll<HTMLAnchorElement>('[data-language]')) link.hash=id==='my-business'?'my-business':panel.id;
-    if(focus) panel.querySelector('h2')?.focus();
+    const heading=panel.querySelector('h2');
+    const context=document.querySelector('[data-workspace-title]');
+    if(context) context.textContent=heading?.textContent ?? '';
+    if(focus) heading?.focus();
     if(id==='my-business') panel.querySelector('#my-business')?.scrollIntoView({block:'nearest'});
    }
    if(configuration.manager) {
@@ -874,6 +878,7 @@ export async function mountPortal(root:HTMLElement) {
    });
    window.addEventListener('hashchange',()=>selectSection(true));
    selectSection(false,true);
+   show('');
   } else if(page==='deletion') {
    const request=unwrap(await client.from('account_deletion_requests').select('id').eq('user_id',user.id).maybeSingle());
    if(request) show(labels.saved);

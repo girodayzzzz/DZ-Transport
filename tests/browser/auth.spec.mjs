@@ -2463,6 +2463,7 @@ for(const width of [320,390,1366]) for(const before of [false,true]) test('works
  await open('account','#my-profile');
  const details=page.locator('#my-profile');
  const phone=details.getByLabel(dictionary.accountPhone);
+ await expect(phone).toBeVisible();
  await expect(phone).toHaveValue('+38640123456');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-profile-'+(before?'before':'after')+'-'+width+'.png'),fullPage:true});
