@@ -36,6 +36,8 @@ export async function mountPortal(root:HTMLElement) {
  const move=(target:string)=>location.replace(target==='load' && (returnRequest || returnListing)
   ? (returnListing ? absolute(links.load)+'?id='+returnListing : requestPageHref(absolute(links.load),returnRequest))+(returnOffer?'#offer-'+returnOffer:returnAnchor?'#'+returnAnchor:returnOffers?'#request-offers':'')
   : absolute(links[target])+(target==='inquiry' ? '?from=account'+(returnRevision?'&revision='+returnRevision:returnRepeat?'&repeat='+returnRepeat:'') : workspaceRecord ? '#'+workspaceRecord : ''));
+ const accountSections=new Set(['my-profile','my-business','my-carrier-application','my-public-profile','my-carrier-showcase',
+  'my-saved-locations','manager-private-support','operator-support','my-preferences','my-security']);
  const workspaceReturnKey='dzt-portal-return';
  const requestReturnKey='dzt-request-return';
  if(page==='login') {
@@ -59,6 +61,11 @@ export async function mountPortal(root:HTMLElement) {
   } catch {}
   if(configuration.partner && query.get('next')==='carrierApplication') try {
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'carrierApplication'}));
+   sessionStorage.removeItem(requestReturnKey);
+  } catch {}
+  const settingsSection=query.get('record') ?? '';
+  if(query.get('next')==='account' && accountSections.has(settingsSection)) try {
+   sessionStorage.setItem(workspaceReturnKey,JSON.stringify({portal:'account',record:settingsSection}));
    sessionStorage.removeItem(requestReturnKey);
   } catch {}
   if(request) try {
@@ -187,6 +194,10 @@ export async function mountPortal(root:HTMLElement) {
     sessionStorage.removeItem(workspaceReturnKey);
     if(target?.portal==='carrierApplication' && configuration.partner) {
      workspaceRecord='my-carrier-application';
+     return 'account';
+    }
+    if(target?.portal==='account' && accountSections.has(target.record)) {
+     workspaceRecord=target.record;
      return 'account';
     }
     if(target?.portal==='inquiry') {
@@ -529,6 +540,8 @@ export async function mountPortal(root:HTMLElement) {
      login.href+='?'+new URLSearchParams({next:page,record});
     if(page==='account' && record==='my-carrier-application' && configuration.partner) {
      login.href+='?next=carrierApplication';
+    } else if(page==='account' && accountSections.has(record)) {
+     login.href+='?'+new URLSearchParams({next:'account',record});
     }
     body.append(login);
    }
@@ -613,33 +626,76 @@ export async function mountPortal(root:HTMLElement) {
     move('login');
    });
   } else if(page==='account') {
+   show(labels.working);
    const navigation=root.querySelector<HTMLElement>('[data-account-navigation]');
    const profileNavigation=el('div');
    profileNavigation.className='account-section-links';
-   navigation?.prepend(profileNavigation);
-   function profileSection(id:string,heading:string) {
+   const extraNavigation=el('div');
+   extraNavigation.className='account-extra-links';
+   const menu=el('details');
+   menu.className='account-settings-menu';
+   const menuTitle=el('summary',labels.accountPersonal);
+   menu.append(menuTitle,profileNavigation,extraNavigation);
+   navigation?.prepend(menu);
+   const compact=window.matchMedia('(max-width:849px)');
+   const arrangeMenu=()=>{menu.open=!compact.matches;};
+   arrangeMenu();
+   compact.addEventListener('change',arrangeMenu);
+   menu.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && compact.matches && menu.open) {
+     menu.open=false;
+     menuTitle.focus();
+    }
+   });
+   menu.addEventListener('click',event=>{
+    if(compact.matches && event.target instanceof Element && event.target.closest('a')) menu.open=false;
+   });
+   const primarySections=['my-profile','my-public-profile','my-saved-locations','my-preferences','my-security'];
+   const panels=new Map<string,HTMLElement>();
+   const sectionLink=(id:string,label:string)=>{
+    const anchor=el('a',label);
+    anchor.href='#'+id;
+    const index=primarySections.indexOf(id);
+    const group=index<0?extraNavigation:profileNavigation;
+    const next=Array.from(group.querySelectorAll('a')).find(link=>primarySections.indexOf(link.hash.slice(1))>index);
+    group.insertBefore(anchor,next ?? null);
+    return anchor;
+   };
+   function profileSection(id:string,heading:string,addLink=true) {
     const section=el('section');
     section.id=id;
     section.className='account-card';
-    section.append(el('h2',heading));
-    const anchor=el('a',heading);
-    anchor.href='#'+id;
-    profileNavigation.append(anchor);
+    section.hidden=true;
+    const title=el('h2',heading);
+    title.tabIndex=-1;
+    section.append(title);
+    panels.set(id,section);
+    if(addLink) sectionLink(id,heading);
     return section;
    }
-   const sections=()=>{
-    const id=window.location.hash || '#my-profile';
-    for(const anchor of profileNavigation.querySelectorAll('a')) {
-     if(anchor.hash===id) anchor.setAttribute('aria-current','location');
+   function selectSection(focus=false,normalize=false) {
+    const id=window.location.hash.slice(1);
+    const panel=(id==='my-business'?panels.get('my-profile'):panels.get(id)) ?? panels.get('my-profile');
+    if(!panel) return;
+    if((normalize && !id) || (id && id!=='my-business' && id!==panel.id)) window.history.replaceState(window.history.state,'','#'+panel.id);
+    for(const section of panels.values()) section.hidden=section!==panel;
+    for(const anchor of navigation?.querySelectorAll<HTMLAnchorElement>('a[href^="#"]') ?? []) {
+     if(anchor.hash==='#'+panel.id) anchor.setAttribute('aria-current','location');
      else anchor.removeAttribute('aria-current');
     }
-   };
-   window.addEventListener('hashchange',sections);
+    for(const link of document.querySelectorAll<HTMLAnchorElement>('[data-language]')) link.hash=id==='my-business'?'my-business':panel.id;
+    const heading=panel.querySelector('h2');
+    const context=document.querySelector('[data-workspace-title]');
+    if(context) context.textContent=heading?.textContent ?? '';
+    if(heading?.textContent) menuTitle.textContent=heading.textContent;
+    if(focus) heading?.focus();
+    if(id==='my-business') panel.querySelector('#my-business')?.scrollIntoView({block:'nearest'});
+   }
    if(configuration.manager) {
     const {data}=await approvedRole(client,user.id,'admin');
     if(data?.id) root.querySelector('[data-account-navigation]')?.append(authLink('manager',labels.manager));
    }
-   const contact=await client.from('profiles').select('display_name,account_type,business_name,contact_phone').eq('id',user.id).maybeSingle();
+   const contact=await client.from('profiles').select('display_name,account_type,business_name,contact_phone,onboarding_completed_at').eq('id',user.id).maybeSingle();
    // Keep the existing name editor usable while the directory migration is being deployed.
    const profile=contact.error
     ? unwrap(await client.from('profiles').select('display_name').eq('id',user.id).maybeSingle())
@@ -654,7 +710,7 @@ export async function mountPortal(root:HTMLElement) {
     const back=el('a',labels.loadReturn);
     back.className='button secondary';
     back.href=absolute(links.load)+'?id='+listing;
-    privateInfo.append(back);
+    navigation?.prepend(back);
    }
    body.append(privateInfo);
    const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];
@@ -667,7 +723,7 @@ export async function mountPortal(root:HTMLElement) {
    }
    const saved=el('p');
    saved.setAttribute('role','status');
-   const edit=form(privateInfo,fields,labels.save,async values=>{
+   const edit=form(privateInfo,fields,labels.accountSavePersonal,async values=>{
     saved.textContent='';
     const name=value(values,'display_name');
     const phone=value(values,'contact_phone').trim();
@@ -691,17 +747,15 @@ export async function mountPortal(root:HTMLElement) {
     group.id='my-business';
     group.append(el('legend',labels.accountBusiness),business);
     edit.querySelector('button')?.before(group);
-    const anchor=el('a',labels.accountBusiness);
-    anchor.href='#my-business';
-    profileNavigation.append(anchor);
    }
    privateInfo.append(saved);
    const {mountSavedLocations,mountCarrierShowcase}=await import('./account-transport-preferences');
    let hasApprovedCarrierProfile=false;
+   let hasCarrierWorkspace=false;
    if(configuration.partner) {
     const preferred=preferredCarrierPlan(user.user_metadata?.dz_preferred_plan);
     if(user.user_metadata?.dz_signup_intent==='carrier' && preferred) {
-     body.append(el('p',labels.preferredPlan+' · '+(labels[preferred] ?? preferred)));
+     extraNavigation.append(el('p',labels.preferredPlan+' · '+(labels[preferred] ?? preferred)));
     }
     const application=unwrap(await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle());
     if(!application?.state) {
@@ -712,7 +766,7 @@ export async function mountPortal(root:HTMLElement) {
       {name:'services',label:labels.services,max:500}
      ],labels.apply,async values=>{
       ensure(await client.rpc('apply_as_partner',{p_name:value(values,'name'),p_coverage:value(values,'coverage'),p_services:value(values,'services')}));
-      move('account');
+      location.reload();
      });
      body.append(section);
     } else {
@@ -723,7 +777,10 @@ export async function mountPortal(root:HTMLElement) {
       hasApprovedCarrierProfile=true;
       const actions=el('div');
       actions.className='actions';
-      actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
+      hasCarrierWorkspace=Boolean((await approvedRole(client,user.id,'partner')).data?.id);
+      if(hasCarrierWorkspace) {
+       actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
+      }
       applicationStatus.append(actions);
      }
      body.append(applicationStatus);
@@ -731,24 +788,37 @@ export async function mountPortal(root:HTMLElement) {
    }
    const publicProfile=await client.rpc('my_marketplace_profile');
    if(!publicProfile.error && links.publicProfile) {
-    const record=publicProfile.data;
     const section=profileSection('my-public-profile',labels.accountPublicIdentity);
-    section.append(el('p',labels.publicProfileHelp));
+    const profileState=el('p');
+    profileState.className='account-profile-state';
+    const generatedName=el('p',labels.accountGeneratedName);
+    const profileLink=el('a',labels.accountViewPublic);
+    profileLink.className='button secondary';
+    const savedProfile=el('p');
+    savedProfile.setAttribute('role','status');
+    section.append(profileState,el('p',labels.publicProfileHelp),generatedName);
     const formProfile=form(section,[
-     {name:'publicName',label:labels.publicProfileName,max:60,optional:true,value:record?.name},
+     {name:'publicName',label:labels.publicProfileName,max:60,optional:true},
      {name:'publicVisible',label:labels.publicProfileEnable,type:'checkbox',optional:true}
-    ],labels.save,async values=>{
+    ],labels.accountSavePublic,async values=>{
+     savedProfile.textContent='';
      ensure(await client.rpc('save_marketplace_profile',{p_name:value(values,'publicName'),p_visible:values.has('publicVisible')}));
-     move('account');
+     renderPublicProfile(unwrap(await client.rpc('my_marketplace_profile')));
+     savedProfile.textContent=labels.saved;
     });
-    const visible=formProfile.querySelector<HTMLInputElement>('[name=publicVisible]');
-    if(visible) visible.checked=record?.visible===true;
-    if(record?.visible) {
-     const profile=el('a',labels.publicProfile);
-     profile.className='button secondary';
-     profile.href=links.publicProfile+'?id='+record.id;
-     section.append(profile);
+    const name=formProfile.querySelector<HTMLInputElement>('[name=publicName]')!;
+    const visible=formProfile.querySelector<HTMLInputElement>('[name=publicVisible]')!;
+    function renderPublicProfile(record:{id?:string;name?:string;visible?:boolean}|null) {
+     name.value=record?.name ?? '';
+     visible.checked=record?.visible===true;
+     profileState.textContent=labels[visible.checked?'accountProfilePublished':'accountProfilePrivate'];
+     generatedName.hidden=!/^DZ-[A-P]{12}$/.test(name.value);
+     profileLink.hidden=!visible.checked || !record?.id;
+     if(record?.id) profileLink.href=links.publicProfile+'?id='+record.id;
     }
+    renderPublicProfile(publicProfile.data);
+    formProfile.addEventListener('input',()=>{savedProfile.textContent='';});
+    section.append(savedProfile,profileLink);
     body.append(section);
    }
    if(hasApprovedCarrierProfile) {
@@ -759,18 +829,41 @@ export async function mountPortal(root:HTMLElement) {
    const locations=profileSection('my-saved-locations',labels.savedLocations);
    body.append(locations);
    await mountSavedLocations(locations,client,labels,form);
-   const {mountManagerMessages}=await import('./operator-portal');
-   const privateMessages=profileSection('manager-private-support',labels.managerPrivateMessages);
+   const {mountManagerMessages,mountAccountSupport}=await import('./operator-portal');
+   const privateMessages=profileSection('manager-private-support',labels.managerPrivateMessages,false);
    body.append(privateMessages);
-   if(!await mountManagerMessages({body,labels,form,el,show,client},privateMessages,false)) privateMessages.remove();
+   if(await mountManagerMessages({body,labels,form,el,show,client},privateMessages,false)) {
+    if(configuration.onboarding && !contact.data?.onboarding_completed_at && !hasCarrierWorkspace) {
+     sectionLink(privateMessages.id,labels.managerPrivateMessages);
+    } else {
+     const messages=authLink(hasCarrierWorkspace?'carrier':'customer',labels.managerPrivateMessages);
+     messages.hash='managerPrivateMessages';
+     extraNavigation.append(messages);
+    }
+   } else {
+    panels.delete(privateMessages.id);
+    privateMessages.remove();
+   }
    if(configuration.operator) {
-    const {mountAccountSupport}=await import('./operator-portal');
-    await mountAccountSupport({body,labels,form,el,show,client});
+    const support=await mountAccountSupport({body,labels,form,el,show,client});
+    if(support) {
+     support.hidden=true;
+     support.classList.add('account-card');
+     support.querySelector('h2')!.tabIndex=-1;
+     panels.set(support.id,support);
+     sectionLink(support.id,labels.opSupport);
+    }
    }
    if(configuration.operator && ((configuration.manager && (await approvedRole(client,user.id,'admin')).data?.id) ||
-     (await approvedRole(client,user.id,'operator')).data?.id)) body.append(authLink('operator',labels.operator));
+     (await approvedRole(client,user.id,'operator')).data?.id)) extraNavigation.append(authLink('operator',labels.operator));
    const preferences=profileSection('my-preferences',labels.profilePreferences);
-   preferences.append(el('p',labels.profileLanguageHelp));
+   const language=el('section');
+   language.append(el('h3',labels.accountLanguage),el('p',labels.accountLanguageHelp));
+   const notifications=el('section');
+   const history=authLink('customer',labels.notificationHistory);
+   history.hash='notifications';
+   notifications.append(el('h3',labels.notificationHistory),el('p',labels.accountNotificationsHelp),history);
+   preferences.append(language,notifications);
    body.append(preferences);
    const security=profileSection('my-security',labels.profileSecurity);
    security.append(authLink('forgot',labels.forgot));
@@ -788,16 +881,22 @@ export async function mountPortal(root:HTMLElement) {
      security.append(setup);
      form(setup,[{name:'code',label:labels.code,min:6,max:6,autocomplete:'one-time-code'}],labels.mfa,async values=>{
       ensure(await auth.mfa.challengeAndVerify({factorId:factor.id,code:value(values,'code')}));
-      move('account');
+      location.reload();
      });
      enrollment.remove();
     });
    }
-   sections();
-   const sectionTarget=location.hash.slice(1);
-   if(['my-carrier-application','my-carrier-showcase','my-saved-locations'].includes(sectionTarget)) {
-    document.getElementById(sectionTarget)?.scrollIntoView();
-   }
+   const deletion=el('div');
+   deletion.className='account-sensitive';
+   deletion.append(el('h3',labels.deletion),el('p',labels.deletionHelp),authLink('deletion',labels.deletion));
+   security.append(deletion);
+   navigation?.addEventListener('click',event=>{
+    const anchor=event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+    if(anchor?.getAttribute('href')===location.hash) selectSection(true);
+   });
+   window.addEventListener('hashchange',()=>selectSection(true));
+   selectSection(false,true);
+   show('');
   } else if(page==='deletion') {
    const request=unwrap(await client.from('account_deletion_requests').select('id').eq('user_id',user.id).maybeSingle());
    if(request) show(labels.saved);

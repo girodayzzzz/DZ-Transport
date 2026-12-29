@@ -43,7 +43,9 @@ export async function mountSavedLocations(section:HTMLElement,client:SupabaseCli
  section.append(node('p',labels.savedLocationHelp));
  const entries=node('ul');
  entries.className='saved-location-list';
- section.append(entries);
+ const empty=node('p',labels.accountSavedLocationsEmpty);
+ const updateEmpty=()=>{empty.hidden=entries.childElementCount>0;};
+ section.append(empty,entries);
  const feedback=message(section,'');
  function edit(parent:HTMLElement,record?:SavedLocation) {
   form(parent,fields.map(field=>({...field,value:record?.[field.name as keyof SavedLocation]})),
@@ -54,6 +56,7 @@ export async function mountSavedLocations(section:HTMLElement,client:SupabaseCli
     if(response.error) throw response.error;
     if(record) parent.closest('li')?.replaceWith(card(response.data));
     else {entries.append(card(response.data));add.reset();}
+    updateEmpty();
     feedback.textContent=labels.saved;
    });
  }
@@ -74,6 +77,7 @@ export async function mountSavedLocations(section:HTMLElement,client:SupabaseCli
   return item;
  }
  for(const record of response.data ?? []) entries.append(card(record));
+ updateEmpty();
  const addPanel=node('details');
  addPanel.append(node('summary',labels.savedLocationAdd));
  section.append(addPanel);

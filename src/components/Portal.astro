@@ -20,10 +20,10 @@ const authFlow=authPage || ['forgot','reset','verify','callback'].includes(page)
 const photoStyle=`--auth-photo: url(${asset('images/cargo-800.webp')})`;
 const dashboard=['customer','carrier','manager','operator'].includes(page);
 const profile=page==='account';
-const navigation=page==='account' ? ['customer','deletion'] : page==='findTransport' ? ['carrier','account'] : ['account'];
+const navigation=page==='account' ? ['customer'] : page==='findTransport' ? ['carrier','account'] : ['account'];
 ---
 <Layout {lang} {page}>
- {!authFlow && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{labels[page]}</h1></div></section>}
+ {!authFlow && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{profile ? labels.accountSettingsTitle : labels[page]}</h1></div></section>}
  <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authFlow ? <div class="auth-shell">
    <div class="auth-card">
@@ -48,8 +48,8 @@ const navigation=page==='account' ? ['customer','deletion'] : page==='findTransp
   </div> : active ? <div class:list={['portal-grid',dashboard && 'dashboard-grid']}>
    {!dashboard && <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
     {!['logout','findTransport'].includes(page) && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
-    {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{labels[key]}</a>)}
-    {page!=='logout' && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
+    {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{profile && key==='customer' ? labels.accountBack : labels[key]}</a>)}
+    {!['logout','account'].includes(page) && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
     <a href={url(lang,'contact')}>{labels.support}</a>
    </nav>}
    <div class="portal-content">
