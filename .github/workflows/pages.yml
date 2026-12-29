@@ -32,6 +32,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - name: Capture the portal previews
+        if: ${{ !cancelled() && (success() || github.event_name == 'pull_request') }}
         env:
           PORTAL_BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_PATH: /
@@ -65,12 +66,20 @@ jobs:
             DZ_PILOT_TEST_DIR="$DZ_ACCOUNT_BASELINE" npm run test:browser -- --grep 'dashboard overview' --output="$RUNNER_TEMP/portal-screenshots/before"
           fi
           npm run build -- --outDir "$DZ_PILOT_TEST_DIR"
+          if [ -n "$PORTAL_BASELINE_SHA" ]; then
+            npm run test:browser -- --grep 'personal profile|account settings preserve' --output="$RUNNER_TEMP/account-settings-screenshots"
+          fi
           npm run test:browser -- --grep 'workspace screenshot|cargo lines calculate|Manager reviews and publishes|carrier can filter published transports' --output="$RUNNER_TEMP/portal-screenshots"
           npm run test:browser -- --grep 'pilot build submits structured forms' --output="$RUNNER_TEMP/intake-tests"
       - uses: actions/upload-artifact@v4
         with:
           name: portal-previews
           path: ${{ runner.temp }}/portal-screenshots/**/portal-*.png
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          name: account-settings-previews
+          path: ${{ runner.temp }}/account-settings-screenshots/**/portal-*.png
       - name: Verify the transport route and chat preview
         if: github.event_name == 'pull_request'
         env:

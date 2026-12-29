@@ -1331,3 +1331,38 @@
  clip-path: inset(50%);
  white-space: nowrap;
 }
+
+/* Account settings use one visible panel and the same navigation colors as My Account. */
+.account-workspace :is(.account-card,[data-portal-body]) [hidden],
+.account-workspace .account-card[hidden] {display: none}
+.account-workspace .portal-links:has(.account-section-links) {
+ display: grid;
+ gap: .45rem;
+ min-width: 0;
+}
+.account-workspace .account-section-links {
+ background: var(--workspace-ink);
+ border: 0;
+ padding: .3rem;
+}
+.account-workspace .account-section-links a {color: var(--paper); min-width: 0; overflow-wrap: anywhere}
+.account-workspace .account-section-links a[aria-current] {background: #23486f}
+.account-workspace .account-section-links a:focus-visible {outline: 2px solid #ffcb71; outline-offset: -2px}
+.account-extra-links {display: grid; gap: .15rem; width: 100%}
+.account-extra-links p {margin: .35rem .65rem}
+.account-workspace .account-card {box-shadow: 0 .4rem 1.4rem #122a470b}
+.account-card h2:focus-visible {outline: 2px solid var(--workspace-accent); outline-offset: .2rem}
+.account-card > :is(p,dl,form,section,.account-sensitive) {max-width: 38rem}
+.account-card form > :is(p[role=status], p:empty):empty,
+.account-card > p[role=status]:empty {display: none}
+.account-profile-state {width: fit-content; font-weight: 700; background: var(--workspace-tint); padding: .3rem .6rem; border-radius: .4rem}
+.account-sensitive {margin-top: 1.5rem; border-top: 1px solid var(--workspace-line); padding-top: 1rem}
+.account-sensitive a {display: inline-flex; align-items: center; min-height: 44px}
+@media (min-width: 850px) {
+ .account-workspace .portal-grid:not(.dashboard-grid) {grid-template-columns: minmax(12rem,15rem) minmax(0,1fr)}
+}
+@media (max-width: 849px) {
+ .account-workspace .portal-grid:has(.account-section-links) {grid-template-columns: minmax(0,1fr); gap: 0}
+ .account-workspace .account-section-links {display: grid; grid-template-columns: repeat(2,minmax(0,1fr))}
+ .account-workspace .account-extra-links {grid-template-columns: repeat(2,minmax(0,1fr))}
+}

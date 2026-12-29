@@ -25,9 +25,9 @@ const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
- sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',operator:'operaterji',findTransport:'najdi-prevoz',claimInquiry:'povezi-povprasevanje',load:'tovor'},
+ sl:{login:'prijava',account:'racun',logout:'odjava',customer:'portal-stranke',carrier:'portal-prevozniki',manager:'upravljanje',operator:'operaterji',findTransport:'najdi-prevoz',claimInquiry:'povezi-povprasevanje',load:'tovor',publicProfile:'profil',deletion:'izbris-racuna',forgot:'pozabljeno-geslo'},
  en:routes,
- de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',operator:'mitarbeiterportal',findTransport:'transporte-finden',claimInquiry:'anfrage-verknuepfen',load:'fracht'}
+ de:{login:'anmelden',account:'konto',logout:'abmelden',customer:'kundenportal',carrier:'partnerportal',manager:'transport-manager',operator:'mitarbeiterportal',findTransport:'transporte-finden',claimInquiry:'anfrage-verknuepfen',load:'fracht',publicProfile:'profil',deletion:'kontoloeschung',forgot:'passwort-vergessen'}
 };
 const loadId='77100000-0000-0000-0000-000000000001';
 const chatId='77100000-0000-0000-0000-000000000002';
@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -49,6 +49,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  const dictionary=localizedLabels(['sl','en','de'].indexOf(lang));
  const init=JSON.stringify({configuration:{url:project,key:'sb_publishable_mock',google,onboarding,quickDeal,partner,manager,operator:Boolean(operatorFixture),guestClaim:claimFixture,claimSiteKey:'fixture_turnstile_key'},labels:dictionary,links:paths});
  let profile=profileFixture;
+ let publicProfile={id:loadId,name:'DZ-ABCDEFGHIJKL',visible:false};
+ let rejectSettingsSave=settingsFixture;
  let operationTask=operatorFixture?.task ?? null;
  let requestedDeal=false;
  let published=['country-mismatch','expired-pickup'].includes(publication);
@@ -179,6 +181,16 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     && (data.p_state==='all' || row.state===data.p_state));
    return respond(items.slice(data.p_offset,data.p_offset+data.p_limit).map(row=>({payment:row,
     transport_reference:row.transport_reference,transport_state:row.transport_state})));
+  }
+  if(settingsFixture && url.pathname.endsWith('/rpc/my_marketplace_profile')) return respond(publicProfile);
+  if(settingsFixture && url.pathname.endsWith('/rpc/save_marketplace_profile')) {
+   publicProfile={...publicProfile,visible:data.p_visible,name:data.p_visible?data.p_name:publicProfile.name};
+   return respond(null);
+  }
+  if(settingsFixture && url.pathname.endsWith('/saved_transport_locations')) return respond([]);
+  if(settingsFixture && url.pathname.endsWith('/rpc/save_customer_contact') && rejectSettingsSave) {
+   rejectSettingsSave=false;
+   return respond({code:'temporary'},503);
   }
   if(profileFixture && url.pathname.endsWith('/rpc/save_customer_contact')) {
    profile={...profile,display_name:data.p_name,contact_phone:data.p_phone,business_name:data.p_business_name};
@@ -2456,15 +2468,67 @@ for(const width of [320,390,1366]) for(const before of [false,true]) test('works
  await page.screenshot({path:info.outputPath('portal-profile-'+(before?'before':'after')+'-'+width+'.png'),fullPage:true});
  if(!before) {
   await phone.fill('incorrect');
-  await details.getByRole('button',{name:dictionary.save,exact:true}).click();
+  await details.getByRole('button',{name:dictionary.accountSavePersonal,exact:true}).click();
   expect(await phone.evaluate(input=>input.validity.valid)).toBe(false);
   await phone.fill('+38640123457');
-  await details.getByRole('button',{name:dictionary.save,exact:true}).click();
+  await details.getByRole('button',{name:dictionary.accountSavePersonal,exact:true}).click();
   await expect(details.getByText(dictionary.accountContactSaved)).toBeVisible();
   await page.reload();
   await expect(phone).toHaveValue('+38640123457');
  }
 });
+
+for(const [lang,width] of [['sl',320],['en',390],['de',1366]]) {
+ test('workspace screenshot · account settings preserve the active panel and form draft · '+lang,async({page},info)=>{
+  const {open,dictionary}=await setup(page,{lang,v7:true,workspaceFixture:true,settingsFixture:true,
+   profileFixture:{display_name:'Fixture Customer',contact_phone:'+38640123456'}});
+  await page.setViewportSize({width,height:844});
+  await open('account','#my-security');
+  await expect(page.locator('#my-profile')).toHaveCount(0);
+  await page.locator('[data-portal-body]').getByRole('link',{name:dictionary.login,exact:true}).click();
+  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+  await expect(page).toHaveURL(/#my-security$/);
+  const nav=page.locator('.account-section-links');
+  const profile=page.locator('#my-profile');
+  await expect(nav.getByRole('link',{name:dictionary.profileSecurity})).toHaveAttribute('aria-current','location');
+  await expect(profile).toBeHidden();
+  await expect(page.locator('#my-security').getByRole('link',{name:dictionary.deletion})).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#my-security')).toBeVisible();
+  await nav.getByRole('link',{name:dictionary.accountPersonal}).press('Enter');
+  await expect(profile.getByRole('heading')).toBeFocused();
+  const phone=profile.getByLabel(dictionary.accountPhone);
+  await phone.fill('+38640123457');
+  await nav.getByRole('link',{name:dictionary.savedLocations}).press('Enter');
+  await expect(page.locator('#my-saved-locations')).toContainText(dictionary.accountSavedLocationsEmpty);
+  await expect(profile).toBeHidden();
+  await page.goBack();
+  await expect(phone).toHaveValue('+38640123457');
+  await page.goForward();
+  await expect(page.locator('#my-saved-locations')).toBeVisible();
+  await nav.getByRole('link',{name:dictionary.accountPersonal}).click();
+  const save=profile.getByRole('button',{name:dictionary.accountSavePersonal});
+  await save.click();
+  await expect(profile.getByText(dictionary.error,{exact:true})).toBeVisible();
+  await expect(phone).toHaveValue('+38640123457');
+  await save.click();
+  await expect(profile.getByText(dictionary.accountContactSaved)).toBeVisible();
+  await nav.getByRole('link',{name:dictionary.accountPublicIdentity}).click();
+  const visibility=page.locator('#my-public-profile');
+  await expect(visibility.getByText(dictionary.accountGeneratedName)).toBeVisible();
+  await expect(visibility.getByText(dictionary.accountProfilePrivate,{exact:true})).toBeVisible();
+  await expect(visibility.getByRole('link',{name:dictionary.accountViewPublic})).toHaveCount(0);
+  await visibility.getByLabel(dictionary.publicProfileName).fill('Fixture Public Profile');
+  await visibility.getByLabel(dictionary.publicProfileEnable).check();
+  await visibility.getByRole('button',{name:dictionary.accountSavePublic}).click();
+  await expect(visibility.getByRole('link',{name:dictionary.accountViewPublic})).toBeVisible();
+  await expect(visibility.getByText(dictionary.accountProfilePublished,{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath('portal-settings-public-'+lang+'.png'),fullPage:true});
+ });
+}
 
 test('carrier queries earlier transactions with date and state filters and retains a page after reload',async({page})=>{
  const payment=paymentCopy(1);

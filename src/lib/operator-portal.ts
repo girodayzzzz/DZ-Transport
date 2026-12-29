@@ -290,6 +290,7 @@ export async function mountAccountSupport(ctx:Context) {
   section.append(el('h2',labels.opSupport),el('p',labels.opSupportHelp));
   body.append(section);
   supportInbox(ctx,section,own,false);
+  return section;
  } catch {
   // Account settings remain available while the optional operator rollout is disabled.
  }
