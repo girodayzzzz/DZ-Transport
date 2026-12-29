@@ -632,7 +632,24 @@ export async function mountPortal(root:HTMLElement) {
    profileNavigation.className='account-section-links';
    const extraNavigation=el('div');
    extraNavigation.className='account-extra-links';
-   navigation?.prepend(profileNavigation,extraNavigation);
+   const menu=el('details');
+   menu.className='account-settings-menu';
+   const menuTitle=el('summary',labels.accountPersonal);
+   menu.append(menuTitle,profileNavigation,extraNavigation);
+   navigation?.prepend(menu);
+   const compact=window.matchMedia('(max-width:849px)');
+   const arrangeMenu=()=>{menu.open=!compact.matches;};
+   arrangeMenu();
+   compact.addEventListener('change',arrangeMenu);
+   menu.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && compact.matches && menu.open) {
+     menu.open=false;
+     menuTitle.focus();
+    }
+   });
+   menu.addEventListener('click',event=>{
+    if(compact.matches && event.target instanceof Element && event.target.closest('a')) menu.open=false;
+   });
    const primarySections=['my-profile','my-public-profile','my-saved-locations','my-preferences','my-security'];
    const panels=new Map<string,HTMLElement>();
    const sectionLink=(id:string,label:string)=>{
@@ -670,6 +687,7 @@ export async function mountPortal(root:HTMLElement) {
     const heading=panel.querySelector('h2');
     const context=document.querySelector('[data-workspace-title]');
     if(context) context.textContent=heading?.textContent ?? '';
+    if(heading?.textContent) menuTitle.textContent=heading.textContent;
     if(focus) heading?.focus();
     if(id==='my-business') panel.querySelector('#my-business')?.scrollIntoView({block:'nearest'});
    }
@@ -692,7 +710,7 @@ export async function mountPortal(root:HTMLElement) {
     const back=el('a',labels.loadReturn);
     back.className='button secondary';
     back.href=absolute(links.load)+'?id='+listing;
-    extraNavigation.prepend(back);
+    navigation?.prepend(back);
    }
    body.append(privateInfo);
    const fields:Field[]=[{name:'display_name',label:labels.name,max:120,optional:true,value:profile?.display_name,autocomplete:'name'}];

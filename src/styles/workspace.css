@@ -1358,13 +1358,25 @@
 .account-profile-state {width: fit-content; font-weight: 700; background: var(--workspace-tint); padding: .3rem .6rem; border-radius: .4rem}
 .account-sensitive {margin-top: 1.5rem; border-top: 1px solid var(--workspace-line); padding-top: 1rem}
 .account-sensitive a {display: inline-flex; align-items: center; min-height: 44px}
+.account-workspace .account-settings-menu {min-width:0; margin:0}
 @media (min-width: 850px) {
+ .account-workspace .account-settings-menu > summary {display:none}
  .account-workspace .portal-grid:not(.dashboard-grid) {grid-template-columns: minmax(12rem,15rem) minmax(0,1fr)}
 }
 @media (max-width: 849px) {
  .account-workspace .portal-grid:has(.account-section-links) {grid-template-columns: minmax(0,1fr); gap: 0}
- .account-workspace .account-section-links {display: grid; grid-template-columns: repeat(2,minmax(0,1fr))}
- .account-workspace .account-extra-links {grid-template-columns: repeat(2,minmax(0,1fr))}
+ .account-workspace .account-section-links {display: grid; grid-template-columns: minmax(0,1fr)}
+ .account-workspace .account-settings-menu > summary {
+  display: list-item;
+  padding: .6rem .75rem;
+  min-height: 44px;
+  color: var(--paper);
+  background: var(--workspace-ink);
+  border-radius: .5rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+ }
+ .account-workspace .account-settings-menu[open] > summary {margin-bottom: .35rem}
 }
 #main:has(.account-workspace) .dashboard-hero h1,
 .account-workspace :is(.portal-links a,.account-card label,.account-card button) {overflow-wrap: anywhere}

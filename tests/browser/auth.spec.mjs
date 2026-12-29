@@ -2493,31 +2493,43 @@ for(const [lang,width] of [['sl',320],['en',390],['de',1366]]) {
   await page.getByRole('button',{name:dictionary.login,exact:true}).click();
   await expect(page).toHaveURL(/#my-security$/);
   const nav=page.locator('.account-section-links');
+  const menu=page.locator('.account-settings-menu');
+  async function choose(label) {
+   if(width<850 && await menu.getAttribute('open')===null) await menu.locator('summary').press('Enter');
+   await nav.getByRole('link',{name:label,exact:true}).press('Enter');
+  }
   const profile=page.locator('#my-profile');
-  await expect(nav.getByRole('link',{name:dictionary.profileSecurity})).toHaveAttribute('aria-current','location');
+  await expect(nav.locator('a[href="#my-security"]')).toHaveAttribute('aria-current','location');
   await expect(profile).toBeHidden();
   await expect(page.locator('#my-security').getByRole('link',{name:dictionary.deletion})).toBeVisible();
   await page.reload();
   await expect(page.locator('#my-security')).toBeVisible();
-  await nav.getByRole('link',{name:dictionary.accountPersonal}).press('Enter');
+  if(width<850) {
+   const trigger=menu.locator('summary');
+   await trigger.press('Enter');
+   await trigger.press('Escape');
+   await expect(menu).not.toHaveAttribute('open','');
+   await expect(trigger).toBeFocused();
+  }
+  await choose(dictionary.accountPersonal);
   await expect(profile.getByRole('heading')).toBeFocused();
   const phone=profile.getByLabel(dictionary.accountPhone);
   await phone.fill('+38640123457');
-  await nav.getByRole('link',{name:dictionary.savedLocations}).press('Enter');
+  await choose(dictionary.savedLocations);
   await expect(page.locator('#my-saved-locations')).toContainText(dictionary.accountSavedLocationsEmpty);
   await expect(profile).toBeHidden();
   await page.goBack();
   await expect(phone).toHaveValue('+38640123457');
   await page.goForward();
   await expect(page.locator('#my-saved-locations')).toBeVisible();
-  await nav.getByRole('link',{name:dictionary.accountPersonal}).click();
+  await choose(dictionary.accountPersonal);
   const save=profile.getByRole('button',{name:dictionary.accountSavePersonal});
   await save.click();
   await expect(profile.getByText(dictionary.error,{exact:true})).toBeVisible();
   await expect(phone).toHaveValue('+38640123457');
   await save.click();
   await expect(profile.getByText(dictionary.accountContactSaved)).toBeVisible();
-  await nav.getByRole('link',{name:dictionary.accountPublicIdentity}).click();
+  await choose(dictionary.accountPublicIdentity);
   const visibility=page.locator('#my-public-profile');
   await expect(visibility.getByText(dictionary.accountGeneratedName)).toBeVisible();
   await expect(visibility.getByText(dictionary.accountProfilePrivate,{exact:true})).toBeVisible();
