@@ -5,6 +5,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {authCopy} from '../../src/lib/auth-copy.ts';
+import {revisionCopy} from '../../src/lib/inquiry-revision.ts';
 import {notificationCopy} from '../../src/lib/notification-copy.ts';
 import {portalCopy,portalTitles,statusLabels} from '../../src/lib/portal-copy.ts';
 import {paymentCopy} from '../../src/lib/v8-copy.ts';
@@ -21,7 +22,7 @@ const routes={
  carrier:'partner-portal',manager:'transport-manager',operator:'operator-portal',findTransport:'find-transport',claimInquiry:'link-request',load:'load',publicProfile:'profile'
 };
 const links=Object.fromEntries(Object.entries(routes).map(([key,path])=>[key,base+'/en/'+path+'/']));
-const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...managerOperationsCopy,...authCopy})
+const localizedLabels=position=>Object.fromEntries(Object.entries({...portalCopy,...portalTitles,...statusLabels,...notificationCopy,...revisionCopy,...managerOperationsCopy,...authCopy})
  .map(([key,values])=>[key,values[position]]));
 const labels=localizedLabels(1);
 const v7Routes={
