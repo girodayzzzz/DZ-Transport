@@ -74,33 +74,88 @@ begin
 end $$;
 
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000003","aal":"aal1"}',true);
-select public.apply_as_partner('Synthetic carrier','SI and DE','Vehicle transport');
 do $$
 begin
+ begin
+  perform public.apply_as_partner('Synthetic carrier','SI and DE','Vehicle transport');
+  raise exception 'Legacy application still callable';
+ exception when insufficient_privilege then null; end;
+ begin
+  perform public.save_carrier_business_application('Synthetic carrier','SI and DE','Vehicle transport','SI','','12345678');
+  raise exception 'Application without a registration number allowed';
+ exception when invalid_parameter_value then null; end;
+end $$;
+select public.save_carrier_business_application('Synthetic carrier','SI and DE','Vehicle transport','si','1234567000','12345678');
+select public.save_carrier_business_application('Synthetic carrier','SI and DE','Vehicle transport','SI','1234567000','12345678');
+do $$
+declare application_id uuid;
+begin
+ select id into application_id from public.partner_applications;
+ if (select count(*) from public.partner_applications)<>1 or
+  (select count(*) from public.companies where registration_country='SI' and tax_number='12345678')<>1
+ then raise exception 'Business application not stored or duplicated'; end if;
  if exists(select 1 from public.transport_opportunities) then raise exception 'Pending partner access'; end if;
  begin
   update public.partner_applications set state='approved';
   raise exception 'Self approval allowed';
  exception when insufficient_privilege then null; end;
+ begin
+  perform public.review_carrier_business_application(application_id,'approved',now());
+  raise exception 'Carrier can approve own application';
+ exception when insufficient_privilege then null; end;
+end $$;
+
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","aal":"aal1"}',true);
+do $$
+begin
+ if exists(select 1 from public.companies where registration_number='1234567000')
+ then raise exception 'Cross-account business data read'; end if;
 end $$;
 
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000004","aal":"aal1"}',true);
 do $$
 begin
- if exists(select 1 from public.transport_inquiries) then raise exception 'Admin MFA bypass'; end if;
+ if exists(select 1 from public.transport_inquiries) or exists(select 1 from public.companies)
+ then raise exception 'Admin MFA bypass'; end if;
  begin
   perform public.advance_transport('10000000-0000-0000-0000-000000000001','under_review');
   raise exception 'Admin RPC MFA bypass' using errcode='XX000';
  exception when raise_exception then null; end;
+ begin
+  perform public.review_carrier_business_application(gen_random_uuid(),'approved',now());
+  raise exception 'Carrier approval permitted without MFA';
+ exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000004","aal":"aal2"}',true);
-select public.review_partner(id,'approved') from public.partner_applications;
+do $$
+declare application_id uuid;
+begin
+ select id into application_id from public.partner_applications;
+ begin
+  perform public.review_carrier_business_application(application_id,'approved','2000-01-01');
+  raise exception 'Stale review approved';
+ exception when serialization_failure then null; end;
+end $$;
+select public.review_carrier_business_application(a.id,'approved',c.updated_at)
+ from public.partner_applications a join public.companies c on c.owner_id=a.applicant_id;
+do $$
+begin
+ if not exists(select 1 from public.partner_applications where state='approved' and business_reviewed_at is not null)
+ then raise exception 'Approval not recorded'; end if;
+end $$;
 select public.advance_transport('10000000-0000-0000-0000-000000000001','under_review');
 select public.advance_transport('10000000-0000-0000-0000-000000000001','awaiting_carrier_offer');
 select public.invite_partner('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000003','SI to DE, one car');
 select id as opportunity from public.transport_opportunities \gset
 
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000003","aal":"aal1"}',true);
+do $$
+begin
+ begin
+  perform public.save_carrier_business_application('Changed carrier','SI','Transport','SI','changed','12345678');
+  raise exception 'Approved carrier can change business identity';
+ exception when insufficient_privilege then null; end;
+end $$;
 select public.submit_carrier_quote(:'opportunity',60000,'EUR','Fixture VAT',current_date+7,'free');
 do $$
 begin
@@ -145,7 +200,7 @@ select public.advance_transport('10000000-0000-0000-0000-000000000001','delivere
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000004","aal":"aal2"}',true);
 select public.advance_transport('10000000-0000-0000-0000-000000000001','completed');
 select public.archive_inquiry('10000000-0000-0000-0000-000000000001');
-select public.review_partner(id,'suspended') from public.partner_applications;
+select public.review_carrier_business_application(id,'suspended') from public.partner_applications;
 do $$
 begin
  if not exists(select 1 from public.manager_financials()
@@ -202,5 +257,39 @@ begin
  if exists(select 1 from public.profiles where business_name='Synthetic Business') then
   raise exception 'Cross-customer business profile read allowed';
  end if;
+end $$;
+-- A legacy applicant can supplement their record. Approved legacy accounts retain their existing role.
+reset role;
+insert into public.partner_applications(id,applicant_id,state) values
+ ('20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','pending'),
+ ('20000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','approved');
+insert into public.companies(owner_id,name,coverage,services) values
+ ('00000000-0000-0000-0000-000000000001','Pending Firm','SI','Delivery'),
+ ('00000000-0000-0000-0000-000000000002','Approved Firm','SI','Delivery');
+insert into public.user_roles(user_id,role,approved) values('00000000-0000-0000-0000-000000000002','partner',true);
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000004","aal":"aal2"}',true);
+do $$
+begin
+ begin
+  perform public.review_carrier_business_application('20000000-0000-0000-0000-000000000001','approved',now());
+  raise exception 'Approval allowed without business details';
+ exception when invalid_parameter_value then null; end;
+end $$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","aal":"aal1"}',true);
+select public.save_carrier_business_application('Approved Firm','SI','Delivery','SI','2000000002','12345678');
+do $$
+begin
+ if not dz_private.has_role('partner') or not exists(
+  select 1 from public.partner_applications where state='approved' and business_reviewed_at is null
+ ) then raise exception 'Legacy approval lost or marked as reviewed by applicant'; end if;
+end $$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000005","aal":"aal1"}',true);
+do $$
+begin
+ begin
+  perform public.save_carrier_business_application('Unconfirmed Firm','SI','Delivery','SI','2000000005','12345678');
+  raise exception 'Unconfirmed application allowed';
+ exception when insufficient_privilege then null; end;
 end $$;
 rollback;

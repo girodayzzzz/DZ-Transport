@@ -1,3 +1,4 @@
+import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} from './carrier-business';
 import {mountManagerMessages} from './operator-portal';
 import {asset} from './routes';
 import {countryDirectoryLoader,inquiryDirectoryPoint} from './inquiry-directory.mjs';
@@ -1876,9 +1877,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  async function manager() {
-  const [applications,companies,financials,stats,deletions,quickDeals]=await Promise.all([
-   rows('partner_applications','id,applicant_id,state,created_at,updated_at'),
-   rows('companies','owner_id,name,services,coverage'),
+  const [applications,financials,stats,deletions,quickDeals]=await Promise.all([
+   rows('partner_applications','id,applicant_id,state,created_at,updated_at,business_reviewed_at'),
    rpc('manager_financials',{}),
    rpc('manager_counts',{}),
    rows('account_deletion_requests','user_id,created_at'),
@@ -1886,7 +1886,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   ]);
   const applicationTarget=/^application-([a-f0-9-]{36})$/i.exec(pendingQueueRecord?.id ?? window.location.hash.slice(1))?.[1];
   if(applicationTarget && !applications.some(row=>row.id===applicationTarget)) {
-   const {data}=await client.from('partner_applications').select('id,applicant_id,state,created_at,updated_at')
+   const {data}=await client.from('partner_applications').select('id,applicant_id,state,created_at,updated_at,business_reviewed_at')
     .eq('id',applicationTarget).maybeSingle();
    if(data) applications.unshift(data);
   }
@@ -1928,19 +1928,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     ['expenses_minor','expenses'],['profit_minor','profit'],['margin_percent','margin']]);
    overview.append(finance);
   }
+  const applicantIds=applications.map(row=>row.applicant_id).filter(recordUuid) as string[];
+  const companies=await relatedRows('companies','owner_id,name,services,coverage,updated_at,'+carrierBusinessColumns,'owner_id',applicantIds);
   const partnerOptions=applications.filter(row=>row.state==='approved' && row.applicant_id)
    .map(row=>[String(row.applicant_id),String(companies.find(company=>company.owner_id===row.applicant_id)?.name ?? row.applicant_id)] as [string,string]);
-  const applicantIds=applications.map(row=>row.applicant_id).filter(recordUuid);
   const profiles=applicantIds.length?await client.rpc('manager_carrier_offer_profiles',{p_users:applicantIds}):null;
   const readiness=new Map((Array.isArray(profiles?.data)?profiles.data:[]).map(row=>[row.partner_id,row.profile_complete]));
   table(section('application'),applications.map(row=>({
    ...row,...companies.find(company=>company.owner_id===row.applicant_id),
    offerProfile:readiness.has(row.applicant_id)?labels[readiness.get(row.applicant_id)?'offerProfileComplete':'offerProfileIncomplete']:null
   })),
-   [['name','company'],['services','services'],['coverage','coverage'],['state','status'],['offerProfile','offerProfileState'],['created_at','date']],(cell,row)=>{
+   [['name','company'],['services','services'],['coverage','coverage'],['state','status'],['offerProfile','offerProfileState'],['created_at','date']],(actionsCell,row)=>{
     const parent=el('div');
     parent.id='application-'+row.id;
-    cell.append(parent);
+    actionsCell.append(parent);
     if(!row.applicant_id) {
      const details=el('div');
      form(parent,[],labels.details,async()=>{
@@ -1966,14 +1967,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      await rpc('update_company_coverage',{p_owner:row.applicant_id,p_services:read(data,'services'),p_coverage:read(data,'coverage')});
     });
     if(row.applicant_id) {
-     const choices:[string,string][]=[['',labels.directoryReviewChoice],...options(['approved','rejected','suspended'])];
+     const company=companies.find(entry=>entry.owner_id===row.applicant_id);
+     const complete=carrierBusinessComplete(company);
      const review=el('details');
      review.dataset.carrierReview='';
      review.append(el('summary',labels.directoryReviewApplication));
-     form(review,[field('state','status',{options:choices}),field('confirm','directoryConfirmDecision',{type:'checkbox'})],labels.directorySaveDecision,async data=>{
-      await rpc('review_partner',{p_application:row.id,p_state:read(data,'state')});
+     const facts=el('dl');
+     if(company?.name) facts.append(el('dt',labels.carrierLegalName),el('dd',String(company.name)));
+     for(const [key,label] of carrierBusinessFields) {
+      facts.append(el('dt',labels[label]),el('dd',String(company?.[key] || labels.customerMissing)));
+     }
+     review.append(facts);
+     if(!complete) review.append(el('p',labels.carrierBusinessNeedsDetails));
+     if(row.business_reviewed_at) review.append(el('p',labels.carrierBusinessReviewed+' · '+cell('created_at',row.business_reviewed_at)));
+     const choices:[string,string][]=[['',labels.directoryReviewChoice],...options(complete?['approved','rejected','suspended']:['rejected','suspended'])];
+     const feedback=el('p');
+     feedback.setAttribute('role','status');
+     form(review,[field('state','status',{options:choices}),field('confirm','carrierBusinessConfirm',{type:'checkbox'})],labels.directorySaveDecision,async data=>{
+      feedback.textContent='';
+      const result=await client.rpc('review_carrier_business_application',{
+       p_application:row.id,p_state:read(data,'state'),p_company_updated_at:company?.updated_at ?? null
+      });
+      if(result.error?.code==='40001') {feedback.textContent=labels.carrierBusinessChanged;return;}
+      unwrap(result);
       await refresh();
      });
+     review.append(feedback);
      parent.append(review);
     }
    },true);

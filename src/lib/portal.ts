@@ -1,3 +1,5 @@
+import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} from './carrier-business';
+import {countries as carrierCountries} from './form-schema.mjs';
 import {recordUuid,requestPageHref,requestReference} from './request-reference.mjs';
 import {forgetOperatorReferral,rememberOperatorReferral} from './operator-referral.mjs';
 import {isWorkspaceRecord,requestWorkspaceTarget,workspaceLoginTarget} from './workspace-links.mjs';
@@ -759,33 +761,52 @@ export async function mountPortal(root:HTMLElement) {
      extraNavigation.append(el('p',labels.preferredPlan+' · '+(labels[preferred] ?? preferred)));
     }
     const application=unwrap(await client.from('partner_applications').select('state').eq('applicant_id',user.id).maybeSingle());
-    if(!application?.state) {
-     const section=profileSection('my-carrier-application',labels.apply);
-     form(section,[
-      {name:'name',label:labels.company,max:160},
-      {name:'coverage',label:labels.coverage,max:500},
-      {name:'services',label:labels.services,max:500}
-     ],labels.apply,async values=>{
-      ensure(await client.rpc('apply_as_partner',{p_name:value(values,'name'),p_coverage:value(values,'coverage'),p_services:value(values,'services')}));
-      location.reload();
-     });
-     body.append(section);
-    } else {
-     const applicationStatus=profileSection('my-carrier-application',labels.application);
-     applicationStatus.append(el('p',labels[application.state] ?? application.state));
-     if(application.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
-     if(application.state==='approved') {
-      hasApprovedCarrierProfile=true;
+    const applicationStatus=profileSection('my-carrier-application',labels[application?.state?'application':'apply']);
+    const company=application?.state
+     ? unwrap(await client.from('companies').select(`name,coverage,services,${carrierBusinessColumns}`).eq('owner_id',user.id).maybeSingle())
+     : null;
+    const complete=carrierBusinessComplete(company);
+    if(application?.state) applicationStatus.append(el('p',labels[application.state] ?? application.state));
+    if(application?.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));
+    if(application?.state==='approved') {
+     hasApprovedCarrierProfile=true;
+     hasCarrierWorkspace=Boolean((await approvedRole(client,user.id,'partner')).data?.id);
+     if(hasCarrierWorkspace) {
       const actions=el('div');
       actions.className='actions';
-      hasCarrierWorkspace=Boolean((await approvedRole(client,user.id,'partner')).data?.id);
-      if(hasCarrierWorkspace) {
-       actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
-      }
+      actions.append(authLink('carrier',labels.carrier),authLink('findTransport',labels.findTransport));
       applicationStatus.append(actions);
      }
-     body.append(applicationStatus);
     }
+    if(application?.state!=='suspended' && (application?.state!=='approved' || !complete)) {
+     const countryNames=new Intl.DisplayNames(document.documentElement.lang,{type:'region'});
+     const options:[string,string][]=[['','—'],...carrierCountries.map(code=>[code,countryNames.of(code) ?? code] as [string,string])];
+     applicationStatus.append(el('p',labels.carrierBusinessHelp));
+     form(applicationStatus,[
+      {name:'name',label:labels.carrierLegalName,max:160,value:company?.name ?? undefined},
+      {name:'registration_country',label:labels.carrierRegistrationCountry,options,value:company?.registration_country ?? undefined},
+      {name:'registration_number',label:labels.carrierRegistrationNumber,max:64,value:company?.registration_number ?? undefined},
+      {name:'tax_number',label:labels.carrierTaxNumber,max:64,value:company?.tax_number ?? undefined},
+      {name:'licence_number',label:labels.carrierLicenceNumber,max:100,optional:true,value:company?.licence_number ?? undefined},
+      {name:'coverage',label:labels.coverage,max:500,value:company?.coverage ?? undefined},
+      {name:'services',label:labels.services,max:500,value:company?.services ?? undefined}
+     ],labels[application?.state?'carrierBusinessSave':'apply'],async values=>{
+      ensure(await client.rpc('save_carrier_business_application',{
+       p_name:value(values,'name'),p_coverage:value(values,'coverage'),p_services:value(values,'services'),
+       p_country:value(values,'registration_country'),p_registration_number:value(values,'registration_number'),
+       p_tax_number:value(values,'tax_number'),p_licence_number:value(values,'licence_number') || null
+      }));
+      location.hash='my-carrier-application';
+      location.reload();
+     });
+    } else if(complete && company) {
+     const facts=el('dl');
+     for(const [key,label] of [['name','carrierLegalName'],...carrierBusinessFields] as const) {
+      if(company[key]) facts.append(el('dt',labels[label]),el('dd',company[key]));
+     }
+     applicationStatus.append(facts);
+    }
+    body.append(applicationStatus);
    }
    const publicProfile=await client.rpc('my_marketplace_profile');
    if(!publicProfile.error && links.publicProfile) {
