@@ -38,7 +38,7 @@ export function mountAuthNavigation(configuration:{url:string;key:string;manager
   const allowed=workspace ? await workspacePortals(client,user,configuration) : [await accountPortal(client,user,configuration)];
   if(current!==revision) return;
   for(const link of destinations) link.hidden=!allowed.includes(link.dataset.authDestination ?? '');
-  const destination=workspace==='carrier' && allowed.includes('carrier') ? 'carrier'
+  const destination=(workspace==='carrier' || workspace==='findTransport') && allowed.includes('carrier') ? 'carrier'
    : workspace ? 'customer' : allowed[0];
   const supportsBell=['customer','carrier','account'].includes(destination);
   if(bell && (bellUser!==user.id || bellPortal!==destination) && supportsBell) {

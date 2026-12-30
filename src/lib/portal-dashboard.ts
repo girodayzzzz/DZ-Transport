@@ -1352,7 +1352,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  async function marketplaceBoard(loads:Row[]) {
   const panel=section('marketplaceLoads');
-  if(!loads.length) {panel.append(el('p',labels.empty));return;}
+  panel.querySelector('h2')?.classList.add('sr-only');
+  if(carrierUrl) link(panel,carrierUrl,'marketplaceBackToCarrier').className='marketplace-back';
+  if(!loads.length) {
+   const empty=el('p',labels.marketplaceNoPublished);
+   empty.className='marketplace-empty';
+   panel.append(empty);
+   return;
+  }
   const countries=new Intl.DisplayNames([document.documentElement.lang],{type:'region'});
   const country=(code:Row[string])=>countries.of(String(code)) ?? String(code);
   const mapRoutes:MapRoute[]=loads.map(row=>({origin:String(row.origin_country),destination:String(row.destination_country),
@@ -1467,6 +1474,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   });
   loadButton.addEventListener('click',()=>{
    restoreFilters(savedFilters);
+   if(advancedControls.some(control=>control.value.trim())) setAdvanced(true);
    filter();
   });
   const filterPanel=el('details');
@@ -1476,8 +1484,25 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const clear=el('button',labels.marketplaceClearFilters);
   clear.type='button';
   clear.className='button secondary';
-  saved.prepend(clear);
-  filterPanel.append(filterToggle,filters,saved);
+  const advanced=el('div');
+  advanced.id='marketplace-advanced';
+  advanced.className='marketplace-filters marketplace-advanced';
+  const advancedControls=[pickup,delivery,pickupDate,pickupRadius,deliveryRadius];
+  for(const control of advancedControls) advanced.append(control.closest('label')!);
+  const more=el('button',labels.marketplaceMoreFilters);
+  more.type='button';
+  more.className='button secondary';
+  more.setAttribute('aria-controls',advanced.id);
+  const setAdvanced=(open:boolean)=>{
+   advanced.hidden=!open;
+   more.setAttribute('aria-expanded',String(open));
+  };
+  setAdvanced(false);
+  more.addEventListener('click',()=>setAdvanced(advanced.hidden));
+  const controls=el('div');
+  controls.className='marketplace-filter-actions';
+  controls.append(more,clear);
+  filterPanel.append(filterToggle,filters,controls,advanced,saved);
   const count=el('p');
   count.className='marketplace-results-count';
   count.setAttribute('role','status');
@@ -1517,18 +1542,22 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   let cardIndex=0;
   cards(results,loads,row=>routeName(mapRoutes[cardIndex],row),[],(parent,row)=>{
    const route=mapRoutes[cardIndex++];
-   const dates=[['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]
-    .filter(([key])=>row[key]).map(([key,label])=>labels[label]+' · '+cell(key,row[key]));
-   if(dates.length) {
-    const schedule=el('p',dates.join(' • '));
-    schedule.className='marketplace-card-schedule';
-    parent.append(schedule);
-   }
-   parent.append(el('p',text(String(row.category))));
+   const details=el('dl');
+   details.className='marketplace-card-details';
    const dimensions=[row.length_cm,row.width_cm,row.height_cm].filter(Boolean);
-   if(row.weight_kg || dimensions.length) parent.append(el('p',[
-    row.weight_kg ? row.weight_kg+' kg' : '',dimensions.length ? dimensions.join(' × ')+' cm' : ''
-   ].filter(Boolean).join(' · ')));
+   for(const [label,value] of [
+    ['cargo',text(String(row.category))],
+    ['requestPickupDate',row.pickup_date && cell('pickup_date',row.pickup_date)],
+    ['requestDeliveryDate',row.delivery_date && cell('delivery_date',row.delivery_date)],
+    ['requestWeight',row.weight_kg && row.weight_kg+' kg'],
+    ['marketplaceDimensions',dimensions.length ? dimensions.join(' × ')+' cm' : null]
+   ] as const) {
+    if(!value) continue;
+    const fact=el('div');
+    fact.append(el('dt',labels[label]),el('dd',String(value)));
+    details.append(fact);
+   }
+   parent.append(details);
    if(row.bid_status || row.test_data) {
     const status=el('p',[row.bid_status ? (row.bid_status==='sent'?labels.finderOfferExists:text(String(row.bid_status))) : '',
      row.test_data?labels.testListing:''].filter(Boolean).join(' · '));
@@ -1537,7 +1566,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     parent.append(status);
    }
    const age=elapsedLabel(row.published_at,document.documentElement.lang,true);
-   if(age) parent.append(el('p',labels.marketplacePublished+' · '+age));
+   if(age) {
+    const published=el('p',labels.marketplacePublished+' · '+age);
+    published.className='marketplace-card-age';
+    parent.append(published);
+   }
    const showRoute=el('button',labels.mapSelectRoute);
    showRoute.type='button';
    showRoute.className='button secondary';
@@ -1568,13 +1601,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const visibleCount=cardsList.filter(card=>!card.hidden).length;
    const activeCount=filterControls.filter(control=>!control.closest('label')?.hidden && control.value.trim()).length;
    filterToggle.textContent=activeCount ? labels.marketplaceFilters+' ('+activeCount+')' : labels.marketplaceFilters;
+   const advancedCount=advancedControls.filter(control=>!control.closest('label')?.hidden && control.value.trim()).length;
+   more.textContent=advancedCount ? labels.marketplaceMoreFilters+' ('+advancedCount+')' : labels.marketplaceMoreFilters;
    clear.disabled=activeCount===0;
    feedback.textContent='';
    count.textContent=labels.marketplaceResultCount+' · '+visibleCount;
    empty.hidden=visibleCount>0;
    renderMap();
   };
-  filters.addEventListener('input',filter);
+  filterPanel.addEventListener('input',filter);
   const resetFilters=()=>{
    for(const control of filterControls) control.value='';
    filter();
@@ -1610,7 +1645,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const rememberResults=()=>{
    history.replaceState({...history.state,marketplace:{
     user:userId,filters:filterControls.map(control=>control.value),scroll:scrollY,
-    view:board.dataset.view,open:filterPanel.open
+    view:board.dataset.view,open:filterPanel.open,advanced:!advanced.hidden
    }},'');
   };
   const previous=history.state?.marketplace;
@@ -1618,6 +1653,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    restoreFilters(previous.filters);
    setView(previous.view==='map'?'map':'list');
    filterPanel.open=previous.open===true;
+   setAdvanced(previous.advanced===true);
    if(Number.isFinite(previous.scroll)) requestAnimationFrame(()=>scrollTo(0,previous.scroll));
   }
   results.addEventListener('click',event=>{

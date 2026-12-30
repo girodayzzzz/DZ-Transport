@@ -1295,6 +1295,13 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(board.getByRole('img',{name:labels.marketplaceMap})).toBeVisible();
  await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeVisible();
  await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeVisible();
+ await expect(page.getByRole('heading',{level:1,name:labels.findTransport,exact:true})).toBeVisible();
+ await expect(page.locator('header .brand strong')).toHaveCount(0);
+ await expect(board.getByRole('link',{name:labels.marketplaceBackToCarrier})).toHaveAttribute('href',links.carrier);
+ await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeInViewport();
+ await expect(board.getByLabel(labels.pickupDateFilter)).toBeHidden();
+ await page.screenshot({path:info.outputPath('portal-transport-finder-desktop.png'),animations:'disabled'});
+ await board.getByRole('button',{name:labels.marketplaceMoreFilters,exact:true}).click();
  const pickupDate=board.getByLabel(labels.pickupDateFilter);
  await pickupDate.fill('2027-01-09');
  await expect(board.getByRole('heading',{name:'Austria → Slovenia'})).toBeHidden();
@@ -1451,7 +1458,7 @@ test('a first-offer email keeps its comparison anchor through sign-in',async({pa
  await expect(page.locator('#request-offers')).toBeVisible();
 });
 
-test('mobile finder starts with results and clears filters without removing a saved search',async({page})=>{
+test('workspace screenshot · mobile finder starts with results and restores saved search',async({page},info)=>{
  const {open}=await setup(page,{v7:true,marketplace:true,partner:true});
  await page.setViewportSize({width:390,height:844});
  await open('login','?next=findTransport');
@@ -1468,7 +1475,10 @@ test('mobile finder starts with results and clears filters without removing a sa
  await expect(disclosure).not.toHaveAttribute('open','');
  await expect(search).toBeHidden();
  await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeInViewport();
+ await page.screenshot({path:info.outputPath('portal-transport-finder-mobile.png'),animations:'disabled'});
  await toggle.click();
+ await expect(search).toBeHidden();
+ await board.getByRole('button',{name:labels.marketplaceMoreFilters,exact:true}).click();
  await search.fill('Ljubljana');
  await expect(toggle).toHaveText(labels.marketplaceFilters+' (1)');
  await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');

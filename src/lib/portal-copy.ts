@@ -23,7 +23,7 @@ export const portalTitles = {
  carrier: ['Center za prevoznike','Carrier Workspace','Transportpartner-Cockpit'],
  findTransport: ['Najdi prevoz','Find transport','Transporte finden'],
  operator: ['Portal za operaterje','Operator portal','Mitarbeiterportal'],
- manager: ['DZ Transport Manager','DZ Transport Manager','DZ Transport Manager']
+ manager: ['Upravljanje prevozov','Transport Manager','Transportverwaltung']
 };
 
 export const portalCopy = {
@@ -274,6 +274,10 @@ export const portalCopy = {
  routeSave: ['Shrani iskanje','Save search','Suche speichern'],
  routeRestore: ['Naloži shranjeno iskanje','Load saved search','Gespeicherte Suche laden'],
  marketplaceFilters: ['Filtri','Filters','Filter'],
+ marketplaceDimensions:['Mere','Dimensions','Maße'],
+ marketplaceMoreFilters:['Dodatni filtri','More filters','Weitere Filter'],
+ marketplaceNoPublished:['Trenutno ni objavljenih prevozov.','There are currently no published transports.','Derzeit sind keine Transporte veröffentlicht.'],
+ marketplaceBackToCarrier:['Nazaj v Center za prevoznike','Back to Carrier Workspace','Zurück zum Transportpartner-Cockpit'],
  marketplaceClearFilters: ['Počisti filtre','Clear filters','Filter zurücksetzen'],
  routeStored: ['Iskanje je shranjeno v tem brskalniku.','Search saved in this browser.','Suche wurde in diesem Browser gespeichert.'],
  pickupRadius: ['Radij od točno vpisanega kraja prevzema (km)','Radius around exact pickup city name (km)','Radius um den genauen Abholort (km)'],
