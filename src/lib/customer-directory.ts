@@ -1,3 +1,4 @@
+import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} from './carrier-business';
 import {recordUuid} from './request-reference.mjs';
 import {workspaceReference} from './workspace-reference';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -119,7 +120,6 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
    section.append(el('p',labels.directorySubmitApplication));
    if(accountUrl) copyLink(section,'directoryCopyApplication',accountUrl+'#my-carrier-application');
   } else if(recordUuid(entry.application_id)) {
-   if(entry.application_state==='pending') section.append(el('p',labels.directoryReadyForReview));
    const review=el('a',labels.openCarrierApplication);
    review.href='#application-'+entry.application_id;
    review.className='button primary';
@@ -130,7 +130,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   const details=el('dl');
   section.append(details);
   void Promise.all([
-   client.from('companies').select('name,services,coverage').eq('owner_id',entry.id).maybeSingle(),
+   client.from('companies').select(`name,services,coverage,${carrierBusinessColumns}`).eq('owner_id',entry.id).maybeSingle(),
    client.rpc('manager_carrier_offer_profiles',{p_users:[entry.id]})
   ]).then(([company,readiness])=>{
    if(!details.isConnected) return;
@@ -142,6 +142,13 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
     fact(details,'company',company.data.name);
     fact(details,'services',company.data.services);
     fact(details,'coverage',company.data.coverage);
+   }
+   if(carrierBusinessComplete(company.data)) {
+    if(entry.application_state==='pending' && entry.email_confirmed) section.append(el('p',labels.directoryReadyForReview));
+    for(const [key,label] of carrierBusinessFields) fact(details,label,company.data?.[key] ?? null);
+   } else if(entry.email_confirmed) {
+    section.append(el('p',labels.carrierBusinessNeedsDetails));
+    if(accountUrl) copyLink(section,'directoryCopyApplication',accountUrl+'#my-carrier-application');
    }
    const state=Array.isArray(readiness.data) ? readiness.data.find(row=>row.partner_id===entry.id)?.profile_complete : undefined;
    if(typeof state==='boolean') fact(details,'offerProfileState',labels[state?'offerProfileComplete':'offerProfileIncomplete']);

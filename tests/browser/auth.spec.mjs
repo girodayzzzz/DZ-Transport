@@ -42,7 +42,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,managerInquiryDirectory=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,managerInquiryDirectory=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -56,7 +56,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let requestedDeal=false;
  let published=['country-mismatch','expired-pickup'].includes(publication);
  let confirmed=false;
- let signupMetadata={};
+ let signupMetadata={...viewer.user_metadata};
  let cancellation=null;
  let requestCancelled=false;
  let acceptedOffer=null;
@@ -232,15 +232,21 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     {...shared,id:orderId,display_name:'Fixture Unconfirmed',email:'unconfirmed@example.invalid',email_confirmed:false}
    ]);
   }
-  if(carrierDirectory && url.pathname==='/rest/v1/companies' && url.searchParams.get('owner_id')==='eq.'+loadId)
-   return respond({name:'Fixture Transport Ltd',services:'Pallet delivery',coverage:'Slovenia and Austria'});
+  if(carrierBusiness && url.pathname==='/rest/v1/partner_applications') return respond(null);
+  if(carrierBusiness && url.pathname.endsWith('/rpc/save_carrier_business_application')) return respond(null);
+  if(carrierDirectory && url.pathname==='/rest/v1/companies') {
+   const company={owner_id:loadId,name:'Fixture Transport Ltd',services:'Pallet delivery',coverage:'Slovenia and Austria',
+    registration_country:'SI',registration_number:'1234567000',tax_number:'12345678',licence_number:'LIC-417',
+    updated_at:'2026-12-29T10:00:00Z'};
+   return respond(url.searchParams.get('owner_id')==='eq.'+loadId?company:[company]);
+  }
   if(carrierDirectory && url.pathname.endsWith('/rpc/manager_carrier_offer_profiles'))
    return respond([{partner_id:loadId,profile_complete:true}]);
   if(carrierDirectory && url.pathname==='/rest/v1/transport_assignments' && url.searchParams.get('partner_id')==='eq.'+loadId)
    return respond([{transport_orders:{transport_inquiries:{
     id:orderId,reference:loadReference,origin:'Fixture pickup',destination:'Fixture delivery',status:'scheduled'
    }}}]);
-  if(carrierDirectory && url.pathname.endsWith('/rpc/review_partner')) return respond(null);
+  if(carrierDirectory && url.pathname.endsWith('/rpc/review_carrier_business_application')) return respond(null);
   if(url.pathname.endsWith('/rpc/manager_user_directory') && workspaceFixture) {
    if(!manager || assurance!=='aal2') return respond({code:'42501'},403);
    return respond([{id:loadId,display_name:'Fixture multi-role user',email:'multi@example.invalid',
@@ -776,6 +782,33 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
  await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
+});
+
+test('workspace screenshot · carrier application requires a registered business',async({page},info)=>{
+ const candidate={...user,user_metadata:{dz_signup_intent:'carrier'}};
+ const {open,dictionary,calls}=await setup(page,{partner:true,actor:candidate,carrierBusiness:true});
+ await page.setViewportSize({width:390,height:850});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(candidate.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ const application=page.locator('#my-carrier-application');
+ await expect(application).toBeVisible();
+ await application.getByLabel(dictionary.carrierLegalName).fill('Fixture Freight');
+ await application.getByLabel(dictionary.carrierRegistrationCountry).selectOption('SI');
+ await application.getByLabel(dictionary.carrierTaxNumber).fill('12345678');
+ await application.getByLabel(dictionary.coverage).fill('Slovenia');
+ await application.getByLabel(dictionary.services).fill('Pallet transport');
+ const submit=application.getByRole('button',{name:dictionary.apply,exact:true});
+ await submit.click();
+ expect(calls.some(call=>call.path.endsWith('/save_carrier_business_application'))).toBe(false);
+ await application.getByLabel(dictionary.carrierRegistrationNumber).fill('1234567000');
+ await page.screenshot({path:info.outputPath('portal-carrier-business-application-390.png')});
+ await submit.click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/save_carrier_business_application'))?.data).toEqual({
+  p_name:'Fixture Freight',p_country:'SI',p_registration_number:'1234567000',p_tax_number:'12345678',
+  p_licence_number:null,p_coverage:'Slovenia',p_services:'Pallet transport'
+ });
 });
 
 test('carrier signup requires matching passwords and records a plan preference',async({page})=>{
@@ -2613,6 +2646,8 @@ for(const width of [320,1366]) test('workspace screenshot · Manager profiles ex
  profile=page.getByRole('dialog',{name:'Fixture Logistics'});
  await expect(profile.getByText('Slovenia and Austria')).toBeVisible();
  await expect(profile.getByText('Pallet delivery')).toBeVisible();
+ await expect(profile.getByText('1234567000',{exact:true})).toBeVisible();
+ await expect(profile.getByText('LIC-417',{exact:true})).toBeVisible();
  await expect(profile.getByText(dictionary.offerProfileComplete,{exact:true})).toBeVisible();
  expect(await profile.evaluate(dialog=>dialog.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-manager-carrier-profile-'+width+'.png')});
@@ -2628,8 +2663,8 @@ for(const width of [320,1366]) test('workspace screenshot · Manager profiles ex
  await decision.selectOption('approved');
  await review.getByRole('checkbox').check();
  await review.getByRole('button',{name:dictionary.directorySaveDecision}).click();
- await expect.poll(()=>calls.find(call=>call.path.endsWith('/review_partner'))?.data)
-  .toEqual({p_application:loadId,p_state:'approved'});
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/review_carrier_business_application'))?.data)
+  .toEqual({p_application:loadId,p_state:'approved',p_company_updated_at:'2026-12-29T10:00:00Z'});
 });
 
 for(const width of [320,390,1366]) for(const before of [false,true]) test('workspace screenshot · personal profile · '+(before?'before':'after')+' · '+width,async({page},info)=>{
