@@ -48,7 +48,10 @@ async function chooseQuickStop(page,side,query,known) {
 const btn=(page,name)=>page.getByRole('button',{name,exact:true});
 async function fillRequired(page) {
  const inputs=page.locator('form :is(input,textarea,select):required:visible');
- for(const input of await inputs.all()){
+ const ids=await inputs.evaluateAll(elements=>elements.map(element=>element.id));
+ for(const id of ids){
+  const input=inputs.and(page.locator('[id="'+id+'"]'));
+  if(!await input.isVisible()) continue;
   if(await input.inputValue()) {
    if(await input.getAttribute('type')==='checkbox') await input.check();
    continue;
@@ -492,6 +495,12 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
   await expect(page.locator('.home-carrier .button')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
   await expect(page.locator('.quote-steps > li')).toHaveCount(3);
+  const featured=page.locator('.home-services .service-card');
+  await expect(featured).toHaveCount(3);
+  if(width>=1280) await expect(page.locator('.home-services h2')).toBeInViewport();
+  for(const [index,category] of featuredCategories.entries()) {
+   await expect(featured.nth(index).locator('.primary')).toHaveAttribute('href',root+prefix+'/'+inquiry+'/?transportCategory='+category);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.locator('.home-carrier .button').click();
   await expect(page).toHaveURL(navigate(partner));
@@ -984,6 +993,7 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  await expect(review).toContainText('Used steel press with separate guard');
  await expect(review.getByRole('button',{name:/^Edit /})).toHaveCount(4);
  await review.getByRole('button',{name:'Edit Route',exact:true}).click();
+ await page.locator('[data-group=pickup] .stop-address summary').click();
  await byName(page,'pickupAddress').fill('Synthetic depot gate');
  await btn(page,'Review and submit').click();
  await expect(review).toContainText('Synthetic depot gate');

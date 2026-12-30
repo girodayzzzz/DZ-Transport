@@ -88,6 +88,7 @@ export const portalCopy = {
  carrierCreateAccount: ['Ustvari račun prevoznika','Create a carrier account','Transportpartnerkonto erstellen'],
  carrierSignIn: ['Prijava za prevoznike','Carrier sign-in','Anmeldung für Transportunternehmen'],
  finderSignInHelp: ['Objavljena povpraševanja lahko pregledujejo odobreni prevozniki. Za oddajo ponudbe se prijavite z odobrenim računom.','Approved carriers can browse published requests. Sign in with an approved account to submit an offer.','Freigegebene Transportunternehmen können veröffentlichte Anfragen einsehen. Melden Sie sich mit einem freigegebenen Konto an, um ein Angebot abzugeben.'],
+ finderApplicationAction: ['Oddajte prijavo ali preverite stanje','Apply or check your application status','Bewerbung einreichen oder Status prüfen'],
  finderApprovalHelp: ['Za ogled povpraševanj in oddajo ponudb mora skrbnik najprej odobriti vašo prijavo za prevoznika. Prijavo in njen status najdete v nastavitvah računa.','An administrator must approve your carrier application before you can browse requests and submit offers. Open your account settings to apply or check its status.','Die Bewerbung muss freigegeben sein, bevor Sie Anfragen einsehen und Angebote abgeben können. In den Kontoeinstellungen können Sie sich bewerben oder den Status prüfen.'],
  remember: ['Zapomni si me 7 dni','Remember me for 7 days','7 Tage angemeldet bleiben'],
  quickDeals: ['Prevozi s fiksno ceno','Quick Deals','Transporte zum Festpreis'],

@@ -66,19 +66,24 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {highlights && <ul class="service-highlights">{highlights.map(item=><li>{t(lang,item)}</li>)}</ul>}
      {selected && <a class="button primary" data-primary-quote href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
-     {page==='partners' && carrierEnabled && <div class="actions">
-      <a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
-      <a class="button secondary" href="#carrier-onboarding">{t(lang,['Možnosti za prevoznike','Carrier options','Optionen für Transportunternehmen'])}</a>
+     {page==='business' && <div class="actions">
+      <a class="button primary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=once'}>{t(lang,['Enkratni prevoz','One-time shipment','Einmaliger Transport'])}</a>
+      <a class="button secondary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=recurring'}>{t(lang,['Redni prevozi','Recurring shipments','Regelmäßige Transporte'])}</a>
      </div>}
     </div>
-    {selected && <img src={asset('images/'+page+'-800.webp')}
+    {selected && <div class="service-hero-visual"><img src={asset('images/'+page+'-800.webp')}
       srcset={asset('images/'+page+'-420.webp')+' 420w, '+asset('images/'+page+'-800.webp')+' 800w'}
-      sizes="(max-width: 520px) 90vw, 550px" alt="" width="800" height="500"/>}
+      sizes="(max-width: 520px) 90vw, 550px" alt="" width="800" height="500"/>
+     {selected==='vehicle' && <aside class="service-example">
+      <h2>{t(lang,['Primer relacije','Example route','Beispielstrecke'])} · {t(lang,['München → Ljubljana','Munich → Ljubljana','München → Ljubljana'])}</h2>
+      <p>{t(lang,serviceExamples.vehicle)}</p>
+     </aside>}
+    </div>}
    </div>
   </section>
   <div class:list={['section wrap', !['services','business'].includes(page)&&'content-width',page==='inquiry'&&'inquiry-page-body']}>
    {page==='services' && <><h2 class="sr-only">{t(lang,titles.services)}</h2><Cards {lang}/></>}
-   {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}<aside class="service-example"><h3>{t(lang,['Primer povpraševanja','Example inquiry','Beispielanfrage'])}</h3><p>{t(lang,serviceExamples[selected])}</p></aside><a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
+   {selected && <div class="prose"><h2>{t(lang,['Kaj vključiti v povpraševanje','What to include in your inquiry','Was Ihre Anfrage enthalten sollte'])}</h2>{serviceDetails[selected].map(detail=><p>{t(lang,detail)}</p>)}{selected!=='vehicle' && <aside class="service-example"><h3>{t(lang,['Primer povpraševanja','Example inquiry','Beispielanfrage'])}</h3><p>{t(lang,serviceExamples[selected])}</p></aside>}<a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a></div>}
    {selected && <TransportCases {lang} {quote} service={selected}/>}
    {page==='inquiry' && <>
     <Forms {lang} kind="inquiry"/>
@@ -94,17 +99,18 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    </>}
    {page==='partners' && <>
     {carrierEnabled && <section class="carrier-onboarding" id="carrier-onboarding">
-     <h2>{t(lang,['Kako do portala za prevoznike','How to access the carrier portal','Zugang zum Partnerportal'])}</h2>
-     <ol class="process">
-      <li><span>1</span><div><h3>{t(lang,['Ustvari račun','Create an account','Konto erstellen'])}</h3><p>{t(lang,['Ob registraciji izberi vlogo prevoznika in potrdi e-pošto.','Select the carrier role at registration and verify your email.','Wähle bei der Registrierung die Rolle als Transportunternehmen und bestätige deine E-Mail-Adresse.'])}</p></div></li>
-      <li><span>2</span><div><h3>{t(lang,['Oddaj prijavo','Apply','Bewerbung einreichen'])}</h3><p>{t(lang,['Po prijavi v nastavitvah računa oddaj podatke o podjetju, območju in storitvah.','After signing in, apply in account settings with your company, coverage and services.','Reiche nach der Anmeldung deine Firmenangaben, Einsatzgebiete und Leistungen in den Kontoeinstellungen ein.'])}</p></div></li>
-      <li><span>3</span><div><h3>{t(lang,['Počakaj na odobritev','Wait for approval','Auf Freigabe warten'])}</h3><p>{t(lang,['Status prijave preveri v nastavitvah računa. Po odobritvi lahko iščeš prevoze.','Check your application status in account settings. Once approved, you can find transports.','Prüfe den Bewerbungsstatus in den Kontoeinstellungen. Nach der Freigabe kannst du Transporte finden.'])}</p></div></li>
-     </ol>
+     <h2>{t(lang,['Izberite naslednji korak','Choose your next step','Nächsten Schritt wählen'])}</h2>
      <div class="carrier-paths">
       <article><h3>{t(lang,['Novi prevozniki','New carriers','Neue Transportunternehmen'])}</h3><p>{t(lang,['Ustvarite račun, da lahko oddate prijavo za dostop do tržnice.','Create an account to apply for marketplace access.','Erstellen Sie ein Konto, um den Zugang zum Marktplatz zu beantragen.'])}</p><a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a></article>
       <article><h3>{t(lang,['Oddana prijava','Application submitted','Bewerbung eingereicht'])}</h3><p>{t(lang,['Prijavite se z računom, s katerim ste oddali prijavo, in preverite njeno stanje.','Sign in with the account you used to apply and check your application status.','Melden Sie sich mit dem Konto Ihrer Bewerbung an und prüfen Sie deren Status.'])}</p><a class="button secondary" href={url(lang,'account')+'#my-carrier-application'}>{t(lang,['Preverite stanje prijave','Check application status','Bewerbungsstatus prüfen'])}</a></article>
       <article><h3>{t(lang,['Odobreni prevozniki','Approved carriers','Freigegebene Transportunternehmen'])}</h3><p>{t(lang,['Preglejte odprte objave in oddajte ponudbe za prevoze, ki jih lahko izvedete.','Browse open listings and quote on work you can carry out.','Sehen Sie offene Aufträge und geben Sie Angebote für passende Transporte ab.'])}</p><a class="button secondary" href={url(lang,'findTransport')}>{t(lang,portalTitles.findTransport)}</a></article>
      </div>
+     <h3>{t(lang,['Kako do dostopa','How to get access','So erhalten Sie Zugang'])}</h3>
+     <ol class="process">
+      <li><span>1</span><div><strong>{t(lang,['Ustvarite račun','Create an account','Konto erstellen'])}</strong><p>{t(lang,['Ob registraciji izberite vlogo prevoznika in potrdite e-pošto.','Select the carrier role at registration and verify your email.','Wähle bei der Registrierung die Rolle als Transportunternehmen und bestätige deine E-Mail-Adresse.'])}</p></div></li>
+      <li><span>2</span><div><strong>{t(lang,['Oddajte prijavo','Apply','Bewerbung einreichen'])}</strong><p>{t(lang,['Po prijavi v nastavitvah računa oddajte podatke o podjetju, območju in storitvah.','After signing in, apply in account settings with your company, coverage and services.','Reiche nach der Anmeldung deine Firmenangaben, Einsatzgebiete und Leistungen in den Kontoeinstellungen ein.'])}</p></div></li>
+      <li><span>3</span><div><strong>{t(lang,['Počakajte na odobritev','Wait for approval','Auf Freigabe warten'])}</strong><p>{t(lang,['Status prijave preverite v nastavitvah računa. Po odobritvi lahko iščeš prevoze.','Check your application status in account settings. Once approved, you can find transports.','Prüfe den Bewerbungsstatus in den Kontoeinstellungen. Nach der Freigabe kannst du Transporte finden.'])}</p></div></li>
+     </ol>
     </section>}
 
     <div class="prose">
@@ -114,7 +120,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
      <p>{t(lang,['Pripravite podatke o podjetju in kontaktni osebi, vozilih in zmogljivostih, vrstah prevozov in območju dela, zavarovanju ter ustreznih dovoljenjih.','Have your company and contact details, vehicle and capacity information, services and coverage, insurance, and any relevant licences ready.','Halten Sie Ihre Firmen- und Kontaktdaten sowie Angaben zu Fahrzeugen, Kapazitäten, Leistungen, Einsatzgebieten, Versicherung und erforderlichen Genehmigungen bereit.'])}</p>
      <h2>{t(lang,['Kaj sledi po oddaji','What happens after you apply','So geht es nach der Bewerbung weiter'])}</h2>
      <p>{t(lang,['Skrbnik pregleda prijavo in pred sodelovanjem preveri zmogljivosti, zavarovanje ter ustrezna dovoljenja. Dostop do portala za prevoznike zahteva račun in ločeno odobritev.','An administrator reviews your application and checks your capacity, insurance and relevant licences before cooperation begins. Carrier portal access requires an account and separate approval.','Ein Administrator prüft Ihre Bewerbung sowie Kapazitäten, Versicherung und erforderliche Genehmigungen vor Beginn der Zusammenarbeit. Der Zugang zum Transportpartnerportal setzt ein Konto und eine gesonderte Freigabe voraus.'])}</p>
-     <a class="button primary" href="#partner-application">{t(lang,['Oddajte prijavo','Apply to become a partner','Bewerbung einreichen'])}</a>
+     <a class="more" href="#partner-application">{t(lang,['Odprite obrazec za sodelovanje','Open the partnership form','Formular für die Zusammenarbeit öffnen'])}</a>
     </div>
     {carrierEnabled && <section id="carrier-plans" class="carrier-plans">
      <h2>{t(lang,['Paketi za prevoznike','Carrier plans','Tarife für Transportunternehmen'])}</h2>
@@ -129,7 +135,13 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     </section>}
     <Forms {lang} kind="partner"/>
    </>}
-   {page==='business' && <div class="business-grid"><div><h2>{t(lang,['Komu je namenjeno','Who we work with','Für wen wir Transporte koordinieren'])}</h2><ul class="reasons">{business.map(([heading,body])=><li><h3>{t(lang,heading)}</h3><p>{t(lang,body)}</p></li>)}</ul></div><article><h2>{t(lang,['Poslovno povpraševanje','Business inquiry','Geschäftliche Anfrage'])}</h2><p>{t(lang,['Za redne prevoze opišite pogostost, običajne relacije, količine in posebne zahteve.','For recurring shipments, describe frequency, typical routes, volumes and special requirements.','Nennen Sie bei regelmäßigen Sendungen Häufigkeit, typische Strecken, Mengen und besondere Anforderungen.'])}</p><div class="actions"><a class="button primary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=once'}>{t(lang,['Enkratni prevoz','One-time shipment','Einmaliger Transport'])}</a><a class="button secondary" href={url(lang,'inquiry')+'?customerType=business&businessPattern=recurring'}>{t(lang,['Redni prevozi','Recurring shipments','Regelmäßige Transporte'])}</a></div></article></div>}
+   {page==='business' && <div class="business-grid">
+    <article>
+     <h2>{t(lang,['Primer rednega prevoza','Example of a recurring shipment','Beispiel für einen regelmäßigen Transport'])}</h2>
+     <p>{t(lang,['Dobavitelj vsak torek pošlje dve paleti iz Maribora v Gradec. V povpraševanju navede pogostost, mere in maso palet ter ure, ko je skladišče odprto za prevzem.','A supplier ships two pallets from Maribor to Graz every Tuesday. Their inquiry includes the frequency, pallet dimensions and weight, and the warehouse pickup hours.','Ein Lieferant versendet jeden Dienstag zwei Paletten von Maribor nach Graz. In der Anfrage nennt er den Rhythmus, die Maße und das Gewicht der Paletten sowie die Abholzeiten des Lagers.'])}</p>
+    </article>
+    <div><h2>{t(lang,['Komu je namenjeno','Who we work with','Für wen wir Transporte koordinieren'])}</h2><ul class="reasons">{business.map(([heading,body])=><li><h3>{t(lang,heading)}</h3><p>{t(lang,body)}</p></li>)}</ul></div>
+   </div>}
    {corridor && <div class="prose corridor-start">
     <h2>{t(lang,['Izberite smer prevoza','Choose your direction','Transportrichtung wählen'])}</h2>
     <div class="actions">
@@ -143,19 +155,21 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
     </ul>
     <p>{t(lang,corridor.detail)}</p>
    </div>}
-   {page==='process' && <>
-    <ol class="process vertical">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol>
-    <p class="notice">{t(lang,booking)}</p>
-    <a class="button primary" data-primary-quote href={url(lang,'inquiry')}>{quote}</a>
+   {page==='process' && <div class="process-overview">
+    <div>
+     <ol class="process vertical">{process.map((step,index)=><li><span>{index+1}</span>{t(lang,step)}</li>)}</ol>
+     <p class="notice">{t(lang,booking)}</p>
+     <a class="button primary" data-primary-quote href={url(lang,'inquiry')}>{quote}</a>
+    </div>
     <aside class="sample-offer">
      <h2>{t(lang,['Primer ponudbe','Example quote','Beispielangebot'])}</h2>
-     <p class="offer-price">{t(lang,['Skupna cena','Total price','Gesamtpreis'])} <strong>{new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'}).format(180)}</strong></p>
+     <p class="offer-price">{t(lang,['Cena v primeru','Example price','Beispielpreis'])} <strong>{new Intl.NumberFormat(lang,{style:'currency',currency:'EUR'}).format(180)}</strong></p>
      <dl class="offer-facts">
       <div><dt>{t(lang,['Termin','Schedule','Termin'])}</dt><dd>{t(lang,['Prevzem v torek med 9. in 11. uro','Pickup on Tuesday between 9 and 11 a.m.','Abholung am Dienstag zwischen 9 und 11 Uhr'])}</dd></div>
       <div><dt>{t(lang,['Pogoj','Condition','Bedingung'])}</dt><dd>{t(lang,['Paleta pripravljena pri vhodu','Pallet ready at the entrance','Palette steht am Eingang bereit'])}</dd></div>
      </dl>
     </aside>
-   </>}
+   </div>}
    {page==='faq' && <div class="faq">{faq.map(([question,answer,id])=><details><summary>{t(lang,question)}</summary><p {id}>{t(lang,answer)}</p></details>)}</div>}
    {legal && (!isProduction || !settings.legal.approvalReference) && <p class="notice">{t(lang,['Osnutek za pregled upravljavca pred javno objavo.','Draft for operator review before public launch.','Entwurf zur Prüfung durch den Betreiber vor der Veröffentlichung.'])}</p>}
    {sections.length>0 && <div class="prose">{sections.map(([heading,body])=><section><h2>{t(lang,heading)}</h2><p>{t(lang,body)}</p></section>)}</div>}
