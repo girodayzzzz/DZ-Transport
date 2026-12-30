@@ -1,3 +1,4 @@
+import {recordUuid} from './request-reference.mjs';
 import {workspaceReference} from './workspace-reference';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Field} from './portal';
@@ -9,11 +10,11 @@ type Customer={
 };
 type Entry={id:string;reference:string;origin:string;destination:string;status:string;created_at:string};
 type Directory={
- client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string; privateMessage?:(id:string,name:string)=>void;
+ client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string; accountUrl?:string; verifyUrl?:string; privateMessage?:(id:string,name:string)=>void;
  form:(parent:HTMLElement,fields:Field[],label:string,submit:(data:FormData)=>Promise<void>)=>HTMLFormElement;
 };
 
-export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl,privateMessage}:Directory) {
+export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl,accountUrl,verifyUrl,privateMessage}:Directory) {
  const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
   const node=document.createElement(tag);
   if(text!==undefined) node.textContent=text;
@@ -23,7 +24,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
  const status=el('p');
  status.setAttribute('role','status');
  const results=el('ul');
- results.className='transport-cards';
+ results.className='directory-results';
  const drawer=workspacePanel(panel,labels.workClose,'workspace-drawer '+(users?'user-directory-drawer':'customer-directory-drawer'));
  const controls=el('div');
  controls.className='dashboard-pager';
@@ -34,13 +35,26 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
  controls.append(previous,next);
  const roleLabels:Record<string,string>={customer:'directoryCustomer',partner:'partner',admin:'manager',operator:'operator'};
  const roles=(entry:Customer)=>entry.roles?.map(role=>labels[roleLabels[role]]).filter(Boolean).join(' · ') || labels.customerMissing;
- const application=(entry:Customer)=>entry.application_state ? labels[entry.application_state] ?? labels.customerMissing : labels.customerMissing;
+ const isCarrier=(entry:Customer)=>Boolean(entry.roles?.includes('partner') || entry.application_id || entry.application_state);
+ const application=(entry:Customer)=>labels[entry.application_state ?? 'directoryNoApplication'] ?? labels.directoryNoApplication;
+ const emailState=(entry:Customer)=>labels[entry.email_confirmed?'customerConfirmed':'customerUnconfirmed'];
+ const dateFormat=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'});
+ const date=(value:string|null)=>value ? dateFormat.format(new Date(value)) : null;
+ const name=(entry:Customer)=>entry.display_name?.trim() || entry.business_name || entry.email || labels.customerMissing;
+ const badge=(caption:string,tone:string)=>{
+  const pill=el('span',caption);
+  pill.className='directory-badge';
+  pill.dataset.tone=tone;
+  return pill;
+ };
+ const applicationBadge=(entry:Customer)=>badge(labels.directoryCarrierState+' · '+application(entry),
+  entry.application_state==='approved'?'positive':entry.application_state==='rejected' || entry.application_state==='suspended'?'negative':'waiting');
  const filters=form(panel,[
   {name:'search',label:labels.customerSearch,type:'search',max:120,optional:true},
   {name:'state',label:labels.accountState,options:[['all',labels.all],['confirmed',labels.customerConfirmed],['unconfirmed',labels.customerUnconfirmed]]},
   ...(users ? [
    {name:'role',label:labels.directoryRole,options:[['all',labels.all],...Object.entries(roleLabels).map(([role,key])=>[role,labels[key]] as [string,string])] as [string,string][]},
-   {name:'application',label:labels.directoryCarrierState,options:[['all',labels.all],...['pending','approved','rejected','suspended'].map(state=>[state,labels[state]] as [string,string]),['none',labels.customerMissing]] as [string,string][]}
+   {name:'application',label:labels.directoryCarrierState,options:[['all',labels.all],...['pending','approved','rejected','suspended'].map(state=>[state,labels[state]] as [string,string]),['none',labels.directoryNoApplication]] as [string,string][]}
   ] : [{name:'activity',label:labels.customerActivity,options:[['all',labels.all],['active',labels.customerActive],['past',labels.customerPast],['no_inquiries',labels.customerNoInquiries]] as [string,string][] }])
  ],labels.search,async data=>{
   selection={
@@ -52,6 +66,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   guests.setAttribute('aria-pressed','false');
   await render(0);
  });
+ filters.classList.add('directory-filters');
  if(!users) panel.append(guests);
  panel.append(status,results,controls);
  let selection:Record<string,string>={p_search:'',p_state:'all'};
@@ -59,9 +74,79 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
  let started=false;
  let revision=0;
  const pageSize=20;
- const fact=(list:HTMLElement,key:string,value:string|null)=>list.append(
-  el('dt',labels[key]),el('dd',value || labels.customerMissing)
- );
+ const fact=(list:HTMLElement,key:string,value:string|null)=>{
+  const pair=el('div');
+  pair.append(el('dt',labels[key]),el('dd',value || labels.customerMissing));
+  list.append(pair);
+ };
+ const profileSection=(parent:HTMLElement,key:string)=>{
+  const section=el('section');
+  section.className='directory-profile-section';
+  section.append(el('h3',labels[key]));
+  parent.append(section);
+  return section;
+ };
+ function copyLink(parent:HTMLElement,label:string,path:string) {
+  const copy=button(labels[label]);
+  const feedback=el('p');
+  feedback.setAttribute('role','status');
+  feedback.className='directory-copy-status';
+  const fallback=el('input');
+  fallback.type='url';
+  fallback.readOnly=true;
+  fallback.hidden=true;
+  fallback.value=new URL(path,location.origin).href;
+  fallback.setAttribute('aria-label',labels[label]);
+  copy.addEventListener('click',async()=>{
+   try {
+    await navigator.clipboard.writeText(fallback.value);
+    fallback.hidden=true;
+    feedback.textContent=labels.opCopied;
+   } catch {
+    fallback.hidden=false;
+    fallback.select();
+   }
+  });
+  parent.append(copy,feedback,fallback);
+ }
+ function carrierSection(parent:HTMLElement,entry:Customer) {
+  const section=profileSection(parent,'directoryCarrierState');
+  section.append(applicationBadge(entry));
+  if(!entry.email_confirmed) {
+   section.append(el('p',labels.directoryConfirmEmailFirst));
+   if(verifyUrl) copyLink(section,'directoryCopyVerification',verifyUrl);
+  } else if(!entry.application_state && !entry.application_id) {
+   section.append(el('p',labels.directorySubmitApplication));
+   if(accountUrl) copyLink(section,'directoryCopyApplication',accountUrl+'#my-carrier-application');
+  } else if(recordUuid(entry.application_id)) {
+   if(entry.application_state==='pending') section.append(el('p',labels.directoryReadyForReview));
+   const review=el('a',labels.openCarrierApplication);
+   review.href='#application-'+entry.application_id;
+   review.className='button primary';
+   review.addEventListener('click',()=>drawer.content.closest('dialog')?.close());
+   section.append(review);
+  }
+  if(!recordUuid(entry.application_id)) return;
+  const details=el('dl');
+  section.append(details);
+  void Promise.all([
+   client.from('companies').select('name,services,coverage').eq('owner_id',entry.id).maybeSingle(),
+   client.rpc('manager_carrier_offer_profiles',{p_users:[entry.id]})
+  ]).then(([company,readiness])=>{
+   if(!details.isConnected) return;
+   if(company.error || readiness.error) {
+    details.replaceWith(el('p',labels.error));
+    return;
+   }
+   if(company.data) {
+    fact(details,'company',company.data.name);
+    fact(details,'services',company.data.services);
+    fact(details,'coverage',company.data.coverage);
+   }
+   const state=Array.isArray(readiness.data) ? readiness.data.find(row=>row.partner_id===entry.id)?.profile_complete : undefined;
+   if(typeof state==='boolean') fact(details,'offerProfileState',labels[state?'offerProfileComplete':'offerProfileIncomplete']);
+  });
+ }
  const recordLink=(id:string)=>{
   const a=el('a',labels.openShipmentRecord);
   a.href='#manager-inquiry-'+id;
@@ -69,60 +154,65 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   return a;
  };
  function open(customer:Customer,trigger:HTMLElement) {
-  drawer.open(customer.display_name || customer.email || labels[users?'userDirectory':'customerDirectory'],undefined,trigger);
+  drawer.open(name(customer),undefined,trigger);
+  const overview=el('div');
+  overview.className='directory-profile-overview';
+  const identity=profileSection(overview,'contact');
+  const contact=el('dl');
+  identity.append(contact);
+  fact(contact,'accountEmail',customer.email);
+  fact(contact,'accountPhone',customer.contact_phone);
+  fact(contact,'registeredBusinessName',customer.business_name);
+  const account=profileSection(overview,'accountState');
+  account.append(badge(emailState(customer),customer.email_confirmed?'positive':'waiting'));
   const info=el('dl');
-  fact(info,'accountEmail',customer.email);
-  fact(info,'accountState',labels[customer.email_confirmed?'customerConfirmed':'customerUnconfirmed']);
-  fact(info,'accountPhone',customer.contact_phone);
-  fact(info,'registeredBusinessName',customer.business_name);
-  if(users) {
-   fact(info,'directoryRole',roles(customer));
-   fact(info,'directoryCarrierState',application(customer));
-  }
-  fact(info,'customerRegistered',customer.registered_at ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'}).format(new Date(customer.registered_at)) : null);
-  const sections=el('div');
-  const requests=button(labels.myInquiries);
-  const transports=button(labels.workspaceManagerTransports);
-  sections.className='dashboard-pager';
-  sections.append(requests,transports);
-  const related=el('div');
-  related.setAttribute('aria-live','polite');
-  drawer.content.append(workspaceReference(labels.workspaceAccountId,customer.id),info);
+  if(users) fact(info,'directoryRole',roles(customer));
+  fact(info,'customerRegistered',date(customer.registered_at));
+  account.append(info,workspaceReference(labels.workspaceAccountId,customer.id));
+  const actions=el('div');
+  actions.className='directory-profile-actions';
   if(privateMessage && customer.email_confirmed) {
    const message=button(labels.managerPrivateMessage);
    message.className='button primary';
    message.addEventListener('click',()=>{
     drawer.content.closest('dialog')?.close();
-    privateMessage(customer.id,customer.display_name || customer.email || labels.directoryCustomer);
+    privateMessage(customer.id,name(customer));
    });
-   drawer.content.append(message);
-  }
-  if(users && customer.application_id) {
-   const carrierApplication=el('a',labels.openCarrierApplication);
-   carrierApplication.href='#application-'+customer.application_id;
-   carrierApplication.addEventListener('click',()=>drawer.content.closest('dialog')?.close());
-   drawer.content.append(carrierApplication);
+   actions.append(message);
   }
   if(users && customer.has_support && supportUrl) {
    const support=el('a',labels.opSupport);
    support.href=supportUrl+'#opSupport';
-   drawer.content.append(support);
+   support.className='button secondary';
+   actions.append(support);
   }
-  drawer.content.append(sections,related);
+  const tabs=el('div');
+  tabs.className='directory-profile-tabs';
+  const sections=[['overview',null],['myInquiries','inquiries'],['workspaceManagerTransports','orders'],
+   ...(users && isCarrier(customer) ? [['directoryAssignments','assignments']] : [])] as [string,'inquiries'|'orders'|'assignments'|null][];
+  const buttons=sections.map(([key])=>button(labels[key]));
+  tabs.append(...buttons);
+  const related=el('div');
+  related.setAttribute('aria-live','polite');
+  if(actions.childElementCount) drawer.content.append(actions);
+  drawer.content.append(tabs,overview,related);
+  if(users && isCarrier(customer)) carrierSection(overview,customer);
   let recordRevision=0;
-  async function showRecords(orders:boolean,offset=0) {
+  async function showRecords(kind:'inquiries'|'orders'|'assignments',offset=0) {
    const request=++recordRevision;
-   requests.setAttribute('aria-pressed',String(!orders));
-   transports.setAttribute('aria-pressed',String(orders));
    related.replaceChildren(el('p',labels.working));
    const columns='id,reference,origin,destination,status,created_at';
-   const base=client.from('transport_inquiries').select(orders?columns+',transport_orders!inner(id)':columns)
-    .eq('customer_id',customer.id).order('created_at',{ascending:false}).order('id',{ascending:false});
-   const {data,error}=await base.range(offset,offset+pageSize);
+   const response=kind==='assignments'
+    ? await client.from('transport_assignments').select('transport_orders!inner(transport_inquiries!inner('+columns+'))')
+     .eq('partner_id',customer.id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+pageSize)
+    : await client.from('transport_inquiries').select(kind==='orders'?columns+',transport_orders!inner(id)':columns)
+     .eq('customer_id',customer.id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+pageSize);
    if(request!==recordRevision || !related.isConnected) return;
    related.replaceChildren();
-   if(error) {related.append(el('p',labels.error));return;}
-   const records=(data ?? []) as unknown as Entry[];
+   if(response.error) {related.append(el('p',labels.error));return;}
+   const records=kind==='assignments'
+    ? (response.data as unknown as {transport_orders:{transport_inquiries:Entry}}[]).map(row=>row.transport_orders.transport_inquiries)
+    : response.data as unknown as Entry[];
    if(!records.length) {related.append(el('p',labels.empty));return;}
    const list=el('ul');
    list.className='transport-cards';
@@ -137,13 +227,22 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
    const more=button(labels.dashboardNextPage);
    back.disabled=offset===0;
    more.disabled=records.length<=pageSize;
-   back.addEventListener('click',()=>void showRecords(orders,offset-pageSize));
-   more.addEventListener('click',()=>void showRecords(orders,offset+pageSize));
+   back.addEventListener('click',()=>void showRecords(kind,offset-pageSize));
+   more.addEventListener('click',()=>void showRecords(kind,offset+pageSize));
    related.append(back,more);
   }
-  requests.addEventListener('click',()=>void showRecords(false));
-  transports.addEventListener('click',()=>void showRecords(true));
-  void showRecords(false);
+  function select(index:number) {
+   buttons.forEach((tab,position)=>tab.setAttribute('aria-pressed',String(position===index)));
+   const kind=sections[index][1];
+   overview.hidden=kind!==null;
+   if(kind) void showRecords(kind);
+   else {
+    recordRevision++;
+    related.replaceChildren();
+   }
+  }
+  buttons.forEach((tab,index)=>tab.addEventListener('click',()=>select(index)));
+  select(0);
  }
  async function render(position:number) {
   const version=++revision;
@@ -176,13 +275,28 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
     const customer=record as Customer;
     const view=button(labels.customerOpen);
     view.addEventListener('click',()=>open(customer,view));
-    row.append(el('h3',customer.display_name || customer.email || labels.customerMissing),el('p',customer.email ?? labels.customerMissing),
-     el('p',labels[customer.email_confirmed?'customerConfirmed':'customerUnconfirmed']));
-    if(users) row.append(el('p',roles(customer)),el('p',labels.directoryCarrierState+' · '+application(customer)));
-    if(users && customer.contact_phone) row.append(el('p',customer.contact_phone));
-    if(users && customer.registered_at)
-     row.append(el('p',new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'}).format(new Date(customer.registered_at))));
-    row.append(view);
+    row.className='directory-row';
+    const identity=el('div');
+    identity.className='directory-identity';
+    identity.append(el('h3',name(customer)));
+    if(customer.business_name && customer.business_name!==name(customer)) identity.append(el('p',customer.business_name));
+    const contact=el('div');
+    contact.className='directory-row-contact';
+    if(customer.email && customer.email!==name(customer)) contact.append(el('p',customer.email));
+    if(customer.contact_phone) contact.append(el('p',customer.contact_phone));
+    const states=el('div');
+    states.className='directory-row-states';
+    states.append(badge(emailState(customer),customer.email_confirmed?'positive':'waiting'));
+    if(users) {
+     states.append(badge(roles(customer),'neutral'));
+     if(isCarrier(customer)) states.append(applicationBadge(customer));
+    }
+    const actions=el('div');
+    actions.className='directory-row-action';
+    const registered=date(customer.registered_at);
+    if(registered) actions.append(el('p',registered));
+    actions.append(view);
+    row.append(identity,contact,states,actions);
    }
    results.append(row);
   }

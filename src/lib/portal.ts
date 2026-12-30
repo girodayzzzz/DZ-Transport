@@ -212,6 +212,7 @@ export async function mountPortal(root:HTMLElement) {
      return target.portal;
     }
    } catch {}
+   if(home==='account' && user.user_metadata.dz_signup_intent==='carrier') workspaceRecord='my-carrier-application';
    return home;
   }
   return accountPortal(client,user,configuration);
@@ -954,7 +955,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
-   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,accountUrl:links.account,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
+   await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,accountUrl:links.account,verifyUrl:links.verify,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(configuration.operator && ['customer','carrier'].includes(page)) {
     const supported=await client.rpc('operator_support_threads',{p_self:true});
     const thread=Array.isArray(supported.data) ? supported.data[0] : null;
