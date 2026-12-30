@@ -145,6 +145,19 @@ test('localized desktop, tablet and mobile menus and quick quote transfer',async
  await expect(byName(page,'deliveryPostal')).toHaveValue('10115');
 });
 
+test('the homepage header quote action focuses pickup, with a direct inquiry link elsewhere',async({page})=>{
+ await useFiles(page);
+ await page.setViewportSize({width:1366,height:850});
+ await page.goto(path('/en/'));
+ const quote=page.locator('.header-quote');
+ await quote.press('Enter');
+ await expect(quickStop(page,'pickup')).toBeFocused();
+ await expect(page).toHaveURL(path('/en/'));
+ await page.goto(path('/en/faq/'));
+ await expect(page.locator('.header-quote')).toHaveAttribute('href',root+'/en/inquiry/');
+ await expect(page.locator('.header-quote')).not.toHaveAttribute('data-home-quote');
+});
+
 for(const [prefix,inquiry,faq] of [
  ['', 'povprasevanje', 'pogosta-vprasanja'],
  ['/en', 'inquiry', 'faq'],

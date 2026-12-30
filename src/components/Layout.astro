@@ -66,12 +66,12 @@ const accountLabel=t(lang,['Moj račun','My account','Mein Konto']);
 const enabledPortal={customer:Boolean(authConfiguration),carrier:carrierEnabled,
  manager:authConfiguration?.manager,operator:authConfiguration?.operator};
 const portalLinks=(['customer','carrier','manager','operator'] as const).filter(key=>!authConfiguration || enabledPortal[key]).map(key=>({
- key,href:url(lang,key),label:t(lang,key==='manager'?['Upravljanje','Management','Verwaltung']:portalTitles[key])
+ key,href:url(lang,key),label:t(lang,key==='manager'?['Upravljanje','Management','Verwaltung']:key==='customer'?portalCopy.dashboardCustomerTrips:portalTitles[key])
 }));
 const accountMenu={
  label:accountLabel,
  links:portalLinks.map(link=>({...link,current:page===link.key})),
- account:{href:url(lang,'account'),label:t(lang,portalCopy.myContactProfile),current:page==='account'},
+ account:{href:url(lang,'account'),label:t(lang,portalCopy.accountSettingsTitle),current:page==='account'},
  logout:{href:url(lang,'login'),label:t(lang,portalTitles.logout)}
 };
 const analyticsToken=!preview && company.analytics.enabled && company.analytics.consentReviewed && /^[a-f0-9]{32}$/i.test(company.analytics.cloudflareToken)
@@ -126,8 +126,6 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
    <a class="brand" href={url(lang,'home')} aria-label={company.name}><img src={asset('brand/dz-transport-mark.svg')} alt="" width="39" height="39"/><strong>TRANSPORT</strong></a>
    {workspace && <div class="workspace-context"><span>{t(lang,portalTitles[page as keyof typeof portalTitles])}</span><strong data-workspace-title></strong></div>}
    <nav id="mobile-nav" hidden={workspace} class="navigation" data-navigation aria-label={t(lang,['Glavna navigacija','Main navigation','Hauptnavigation'])}>
-    {portalLinks.map(link=><a class="mobile-portal-link" hidden data-auth-destination={link.key} href={link.href} aria-current={page===link.key?'page':undefined}>{link.label}</a>)}
-    {!workspace && <PortalAccountMenu {...accountMenu}/>}
     <a href={url(lang,'home')} aria-current={page==='home'?'page':undefined}>{home}</a>
     {navGroups.map(group=><details><summary>{group.label}</summary><div class="dropdown">{group.links.map(link=><a href={link.href} aria-current={link.current?'page':undefined}>{link.label}</a>)}</div></details>)}
     <a href={url(lang,'business')} aria-current={page==='business'?'page':undefined}>{t(lang,titles.business)}</a>
@@ -149,8 +147,8 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
     <details class="languages"><summary aria-label={t(lang,['Jezik','Language','Sprache'])}>{lang.toUpperCase()}</summary><div class="dropdown">
      {enabledLanguages.map(language=><a data-language={language} lang={language} hreflang={language} href={url(language,page)} aria-current={lang===language?'page':undefined}>{({sl:'Slovenščina',en:'English',de:'Deutsch'})[language]}</a>)}
     </div></details>
-    {workspace && <PortalAccountMenu {...accountMenu}/>}
-    {!workspace && <a class="button primary header-quote" href={url(lang,'inquiry')}>{quote}</a>}
+    <PortalAccountMenu {...accountMenu}/>
+    {!workspace && <a class="button primary header-quote" data-home-quote={page==='home' || undefined} href={url(lang,'inquiry')}>{quote}</a>}
     <button hidden={workspace} class="menu-toggle" data-menu aria-controls="mobile-nav" aria-expanded="false" aria-label={t(lang,['Meni','Menu','Menü'])}><span></span><span></span><span></span></button>
    </div>
   </div>
@@ -185,6 +183,13 @@ const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPag
   const dock=document.querySelector<HTMLElement>('.mobile-quote-dock');
   const scroller=document.querySelector<HTMLElement>('[data-site-flow]')!;
   const primaryQuote=document.querySelector<HTMLAnchorElement | HTMLButtonElement>('[data-primary-quote]');
+  const start=document.getElementById('quick-pickup');
+  document.querySelector('[data-home-quote]')?.addEventListener('click',event=>{
+   if(!start || !(event instanceof MouseEvent) || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button!==0) return;
+   event.preventDefault();
+   start.focus();
+   start.scrollIntoView({block:'nearest'});
+  });
   const mobile=matchMedia('(max-width:1000px)');
   const footer=document.querySelector('footer')!;
   const updateQuote=()=>{

@@ -666,7 +666,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   if(offerCurrent(row)) offerAcceptance(parent,details,'payBid',async()=>checkout('quote',String(row.id)),row);
  }
 
- async function renderPrivateRequestOffers(request:Row,publishedOffers:Row[]) {
+ async function renderPrivateRequestOffers(request:Row,publishedOffers:Row[],readOnly:boolean) {
   const [manualRows,bids]=await Promise.all([
    relatedRows('transport_quotes','id,inquiry_id,opportunity_id,status,amount_minor,currency,vat_treatment,valid_until','inquiry_id',[String(request.id)]),
    paymentsEnabled ? rpc('v8_customer_bids',{}) as Promise<Row[]> : []
@@ -674,28 +674,36 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const publishedIds=new Set(publishedOffers.map(row=>row.id));
   const payable=bids.filter(row=>row.inquiry_id===request.reference && !publishedIds.has(row.id));
   const payableIds=new Set(payable.map(row=>row.id));
-  const manual=manualRows.filter(row=>row.opportunity_id===null && ['sent','accepted'].includes(String(row.status)) && !payableIds.has(row.id) && !publishedIds.has(row.id));
+  const manual=manualRows.filter(row=>row.opportunity_id===null
+   && (readOnly?row.status!=='draft':['sent','accepted'].includes(String(row.status)))
+   && !payableIds.has(row.id) && !publishedIds.has(row.id));
   const prepare=(rows:Row[]):Promise<Row[]>=>Promise.all(rows.map(async row=>{
    const terms=await rpc('booking_offer_details',{p_quote:row.id}) as Row|null;
    return {...terms,...row,vat:row.vat_treatment,inquiry_id:request.id,reference:request.reference};
   }));
   const [manualOffers,payableOffers]=await Promise.all([prepare(manual),prepare(payable)]);
   const allOffers:Row[]=[...publishedOffers,...manualOffers,...payableOffers].map(row=>({...row,inquiry_id:request.id}));
-  const validCount=new Set(allOffers.filter(offerCurrent).map(row=>row.id)).size;
+  const validCount=readOnly ? 0 : new Set(allOffers.filter(offerCurrent).map(row=>row.id)).size;
   const panel=section('marketplaceOffers');
+  panel.classList.add('request-record-section');
   const heading=panel.querySelector('h2')!;
   heading.id='request-offers';
   heading.tabIndex=-1;
-  panel.append(el('p',labels.workOfferCount+' · '+validCount));
+  if(readOnly) heading.textContent=labels.requestQuoteHistory;
+  else if(validCount) panel.append(el('p',labels.workOfferCount+' · '+validCount));
   if(!allOffers.length) {
-   panel.append(el('p',requestOpen(request.state)?labels.inquiryWaiting:labels.noMoreOffers));
+   if(readOnly) {
+    panel.classList.add('request-offers-empty');
+    heading.classList.add('sr-only');
+   }
+   panel.append(el('p',readOnly?labels.requestClosedNoOffers:requestOpen(request.state)?labels.inquiryWaiting:labels.noMoreOffers));
    return validCount;
   }
   const orderUrl=customerUrl && request.order_id ? customerUrl+'#booking-'+request.order_id : undefined;
   offerGroups(panel,allOffers,row=>String(row.carrier || labels.offerCarrierMissing),(parent,row)=>{
-   if(publishedIds.has(row.id)) renderMarketplaceOffer(parent,row,[],true,orderUrl);
-   else if(payableIds.has(row.id)) renderPayableOffer(parent,row,Boolean(request.payment_id));
-   else renderManualOffer(parent,row,Boolean(request.payment_id));
+   if(publishedIds.has(row.id)) renderMarketplaceOffer(parent,readOnly?{...row,actionable:false}:row,[],true,orderUrl);
+   else if(payableIds.has(row.id)) renderPayableOffer(parent,row,readOnly || Boolean(request.payment_id));
+   else renderManualOffer(parent,row,readOnly || Boolean(request.payment_id));
   },undefined,true,false);
   return validCount;
  }
@@ -4461,11 +4469,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
  }
 
- function repeatInquiryLink(parent:HTMLElement,inquiryId:string) {
+ function repeatInquiryLink(parent:HTMLElement,inquiryId:string,primary=false) {
   if(!inquiryUrl || !recordUuid(inquiryId)) return;
   const destination=new URL(inquiryUrl,window.location.origin);
   destination.searchParams.set('repeat',inquiryId);
-  link(parent,destination.href,'repeatInquiry').className='button secondary';
+  link(parent,destination.href,'repeatInquiry').className=primary?'button primary':'button secondary';
  }
 
  async function ownerRevision(parent:HTMLElement,inquiryId:string) {
@@ -4536,27 +4544,48 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   if(!request.role && request.load_id) {await requestDetails(String(request.load_id));return;}
   const panel=section('requestDetails');
-  panel.classList.add('transport-workspace');
+  panel.classList.add('transport-workspace','request-record');
+  const state=String(request.state);
+  const closed=['cancelled','completed','offerExpired','offerClosed'].includes(state);
+  const canRepeat=request.role==='customer' && ['cancelled','completed'].includes(state) && Boolean(inquiryUrl) && recordUuid(request.id);
   const summary=el('header');
   summary.className='transport-workspace-header';
-  const heading=panel.querySelector('h2')!;
+  const heading=el('h1');
+  panel.querySelector('h2')?.remove();
   const route=routeDistanceEnabled && !request.load_id
    ? (await client.from('transport_inquiries').select('origin,destination').eq('id',request.id).maybeSingle()).data : null;
   const stops=route ? [readManagerStop(route.origin),readManagerStop(route.destination)] : [];
   heading.textContent=(stops.length===2 && stops.every(stop=>stop.country)
    ? stops.map(stop=>stop.town) : [request.origin,request.destination]).join(' → ');
   panel.prepend(summary);
-  summary.append(heading,workspaceReference(labels.reference,String(request.receipt_reference ?? request.reference)));
-  appendRequestStatus(summary,request.state);
+  const title=el('div');
+  title.className='request-record-title';
+  title.append(heading);
+  appendRequestStatus(title,request.state);
+  summary.append(title,workspaceReference(labels.reference,String(request.receipt_reference ?? request.reference)));
   const headerDistance=routeDistanceEnabled ? routeDistanceBadge() : undefined;
   if(headerDistance) {
    summary.append(headerDistance);
    if(!request.load_id && stops.length===2) mountWorkspaceDistance([headerDistance],stops);
   }
-  for(const [value,key] of [[request.agreed_schedule,'schedule'],[request.pickup_date,'requestPickupDate'],[request.delivery_date,'requestDeliveryDate']]) {
-   if(value) panel.append(el('p',labels[String(key)]+' · '+String(value)));
+  const dates=el('dl');
+  dates.className='request-record-dates';
+  for(const [field,key] of [[request.agreed_schedule,'schedule'],[request.pickup_date,'requestPickupDate'],[request.delivery_date,'requestDeliveryDate']]) {
+   if(!field) continue;
+   const entry=el('div');
+   const date=String(field);
+   const displayed=key!=='schedule' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(date)) : date;
+   entry.append(el('dt',labels[String(key)]),el('dd',displayed));
+   dates.append(entry);
   }
-  if(request.description) panel.append(el('p',String(request.description)));
+  if(dates.childElementCount) summary.append(dates);
+  if(request.description) {
+   const cargo=el('section');
+   cargo.className='request-record-cargo';
+   cargo.append(el('h3',labels.requestCargoDescription),el('p',String(request.description)));
+   panel.append(cargo);
+  }
   const revisionState=request.role==='customer' ? await ownerRevision(panel,String(request.id)) : null;
   const revisionPaused=revisionState==='submitted';
   let journeyStatus:HTMLElement|undefined;
@@ -4596,7 +4625,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    } else {
     const history=await relatedRows('transport_status_history','inquiry_id,status,created_at','inquiry_id',[String(request.id)]);
-    if(history.length) table(section('bookingTimeline'),history,[['status','status'],['created_at','date']]);
+    if(history.length) {
+     const progress=section('bookingTimeline');
+     progress.classList.add('request-record-section');
+     progress.querySelector('h2')!.textContent=labels.requestRecordedHistory;
+     const timeline=el('ol');
+     timeline.className='request-record-history';
+     for(const event of [...history].reverse()) {
+      const row=el('li');
+      const when=el('time',cell('created_at',event.created_at));
+      when.dateTime=String(event.created_at);
+      row.append(el('strong',text(String(event.status))),when);
+      timeline.append(row);
+     }
+     progress.append(timeline);
+    }
    }
    if(request.role==='customer' || request.role==='carrier') {
     const payer=request.role==='customer';
@@ -4629,12 +4672,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     } else if(payer && request.payment_id) primary(home+'#payment-'+request.payment_id,'inquiryPayment');
     else if(payer && revisionState==='requested') primary('#inquiry-revision','inquiryRevision');
     else if(payer && !order && !revisionPaused && requestOpen(request.state)) compare=primary('#request-offers','workOfferCompare');
+    else if(canRepeat) repeatInquiryLink(actions,String(request.id),true);
     else if(bookingTarget) primary('#booking-'+order,'workViewProgress');
-    else primary(home+(payer?record:'#assignment-'+order),payer?'workOwnRecord':'workManageAssignment');
     if(bookingTarget && !actions.querySelector('[href="#booking-'+order+'"]'))
      link(actions,'#booking-'+order,'tripAgreementAndDocuments').className='button secondary';
    }
-   else primary(home+(request.role==='manager'?'#manager-inquiry-'+request.id:''),'workOwnRecord');
+   if(request.role==='manager') linkBackToDashboard(summary,home,'#manager-inquiry-'+request.id,'requestBackToManager');
    if(typeof request.chat_id==='string' && request.role!=='manager') {
     const chatId=request.chat_id;
     const {data}=await client.from('transport_conversations').select('id,order_id,reference').eq('id',chatId).maybeSingle();
@@ -4649,15 +4692,20 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    }
    if(request.role==='customer') {
-    linkBackToDashboard(actions,home,record,'customer');
-    if(['completed','cancelled'].includes(String(request.state))) repeatInquiryLink(actions,String(request.id));
+    linkBackToDashboard(summary,home,record,'requestBackToTrips');
+    if(canRepeat && !actions.querySelector('.button.primary[href*="repeat="]')) repeatInquiryLink(actions,String(request.id));
    } else if(request.role==='carrier' && request.order_id) {
-    linkBackToDashboard(actions,home,'#assignment-'+request.order_id,'carrier');
+    linkBackToDashboard(summary,home,'#assignment-'+request.order_id,'requestBackToAssignments');
+   }
+   const back=summary.querySelector(':scope > a');
+   if(back) {
+    back.className='request-record-back';
+    summary.prepend(back);
    }
   }
   const publishedOffers=request.load_id ? await requestDetails(String(request.load_id),{heading,distance:headerDistance}) : [];
   if(request.role==='customer') {
-   const count=await renderPrivateRequestOffers(request,publishedOffers);
+   const count=await renderPrivateRequestOffers(request,publishedOffers,closed);
    if(count && journeyStatus && request.state==='awaiting_carrier_offer' && request.load_id && !revisionPaused && revisionState!=='requested')
     journeyStatus.textContent=labels.requestPublishedWithOffers;
    if(compare && count) compare.textContent=labels.workOfferCompare+' ('+count+')';

@@ -273,6 +273,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     origin:'Fixture pickup',destination:'Fixture delivery',description:'Private cargo details',
     ...(noticeState.feed?{load_id:loadId,state:'awaiting_carrier_offer'}:{}),
     ...(canonicalRequest==='chat'?{id:loadId,order_id:orderId,chat_id:chatId,state:'scheduled'}:{}),
+    ...(String(canonicalRequest).startsWith('closed')?{state:'cancelled',pickup_date:'2032-01-03'}:{}),
     ...(routeDistanceFixture?{load_id:loadId,origin:'Lyons House',destination:'Private Street'}:{})
    } : null);
   }
@@ -415,6 +416,15 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      fee_minor:7000,currency:'EUR',created_at:'2026-11-26T12:00:00Z',voided_at:'2026-11-26T13:00:00Z'}]
    };
    const key=url.pathname.split('/').at(-1);
+   if(String(canonicalRequest).startsWith('closed')) {
+    if(key==='transport_status_history') return respond([
+     {inquiry_id:orderId,status:'cancelled',created_at:'2026-12-10T07:13:00Z'},
+     {inquiry_id:orderId,status:'new_inquiry',created_at:'2026-11-29T20:46:00Z'}
+    ]);
+    if(key==='transport_quotes') return respond(canonicalRequest==='closed-offer'?[{
+     id:chatId,inquiry_id:orderId,opportunity_id:null,status:'sent',amount_minor:27500,currency:'EUR',valid_until:'2099-12-31'
+    }]:[]);
+   }
    if(key==='transport_conversations' && canonicalRequest==='chat' && url.searchParams.has('id'))
     return respond(fixtures.transport_conversations);
    if(workflowLists) {
@@ -1041,7 +1051,7 @@ for(const assurance of ['aal1','aal2']) {
    const account=page.locator('header .header-account');
    await expect(account).toBeVisible();
    await account.locator('summary').click();
-   await expect(account.getByRole('link',{name:labels.customer,exact:true})).toBeVisible();
+   await expect(account.getByRole('link',{name:labels.dashboardCustomerTrips,exact:true})).toBeVisible();
    await expect(account.getByRole('button',{name:labels.logout,exact:true})).toBeVisible();
    await page.goto(origin+base+'/en/partners/');
    await expect(page.getByRole('link',{name:labels.findTransport,exact:true}).first()).toHaveAttribute('href',links.findTransport);
@@ -1133,7 +1143,7 @@ for(const width of [390,1366]) test('workspace screenshot · estimated road dist
  await expect(page).toHaveURL(origin+links.load+'?ref='+loadId);
  const estimate=page.locator('.transport-workspace-header .route-distance');
  await expect(estimate).toContainText('Estimated road distance · 998 km');
- await expect(page.locator('.transport-workspace-header h2')).toHaveText('Ljubljana → Berlin');
+ await expect(page.locator('.transport-workspace-header h1')).toHaveText('Ljubljana → Berlin');
  const routing=calls.filter(call=>call.path==='/api/route-distance');
  expect(routing).toHaveLength(1);
  expect(Object.keys(routing[0].data).sort()).toEqual(['delivery','pickup']);
@@ -1565,9 +1575,10 @@ for(const lang of ['sl','en','de']) {
   const header=page.locator('header');
   await expect(header.getByRole('link',{name:dictionary.login,exact:true})).toBeHidden();
   await expect(header.getByRole('link',{name:authLabels[lang].management,exact:true})).toBeHidden();
-  await expect(header.getByRole('link',{name:dictionary.customer,exact:true})).toBeVisible();
-  await header.locator('.header-account > summary').click();
-  await header.getByRole('link',{name:dictionary.myContactProfile,exact:true}).click();
+  const account=header.locator('.header-actions .header-account');
+  await account.locator('summary').click();
+  await expect(account.getByRole('link',{name:dictionary.dashboardCustomerTrips,exact:true})).toBeVisible();
+  await account.getByRole('link',{name:dictionary.accountSettingsTitle,exact:true}).click();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText(user.email,{exact:true})).toBeVisible();
@@ -2129,7 +2140,7 @@ test('unpublished request reference survives sign-in and keeps the private detai
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
  await expect(page).toHaveURL(new RegExp('/de/fracht/\\?ref='+loadId+'$'));
  await expect(page.getByText('Private cargo details')).toBeVisible();
- await expect(page.getByRole('link',{name:dictionary.customer,exact:true}).last()).toHaveAttribute('href',new RegExp('#request-'+orderId+'$'));
+ await expect(page.getByRole('link',{name:dictionary.requestBackToTrips,exact:true})).toHaveAttribute('href',new RegExp('#request-'+orderId+'$'));
  expect(calls.filter(call=>call.path.endsWith('/transport_request_page')).map(call=>call.data.p_reference)).toEqual([loadId,loadId]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
@@ -2176,6 +2187,45 @@ for(const mode of ['failed','review']) test('trip payment only offers Checkout w
  }
 });
 
+for(const width of [320,1366]) test('workspace screenshot · cancelled request shows only available actions · '+width,async({page},info)=>{
+ const hasOffers=width>320;
+ const {open}=await setup(page,{v7:true,workspaceFixture:true,canonicalRequest:hasOffers?'closed-offer':'closed'});
+ await page.setViewportSize({width,height:820});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.customer);
+ await open('load','?ref='+loadId+(hasOffers?'#offer-'+chatId:''));
+ const detail=page.locator('#requestDetails');
+ await expect(detail.getByRole('heading',{name:'Fixture pickup → Fixture delivery',level:1})).toBeVisible();
+ await expect(detail.getByText(labels.cancelled,{exact:true})).toBeVisible();
+ await expect(detail.getByRole('heading',{name:labels.requestCargoDescription})).toBeVisible();
+ await expect(detail.getByRole('link',{name:labels.requestBackToTrips})).toBeVisible();
+ await expect(page.locator('.portal-links')).toBeHidden();
+ await expect(detail.getByRole('link',{name:labels.workOwnRecord})).toHaveCount(0);
+ const timeline=page.locator('.request-record-history li');
+ await expect(timeline).toHaveCount(2);
+ await expect(timeline.first()).toContainText(labels.new_inquiry);
+ await expect(timeline.last()).toContainText(labels.cancelled);
+ const offers=page.locator('#marketplaceOffers');
+ await expect(offers.getByText(labels.workOfferCount+' · 0')).toHaveCount(0);
+ if(hasOffers) {
+  const historical=offers.locator('#offer-'+chatId);
+  await expect(historical).toBeFocused();
+  await expect(historical.locator('.offer-price strong')).toHaveText('€275.00');
+  await expect(historical.getByText(labels.accept,{exact:true})).toHaveCount(0);
+ } else await expect(offers.getByText(labels.requestClosedNoOffers)).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-closed-request-'+width+'.png'),fullPage:true});
+ if(pilotBuild) {
+  const repeat=detail.getByRole('link',{name:labels.repeatInquiry});
+  await expect(repeat).toHaveClass('button primary');
+  await expect(detail.locator('.actions .button.primary')).toHaveCount(1);
+  await expect(repeat).toHaveAttribute('href',new RegExp('/en/inquiry/\\?repeat='+orderId+'$'));
+ }
+});
+
 for(const width of [320,1366]) test('a transport request opens and sends messages in its own conversation · '+width,async({page},info)=>{
  const {open,calls}=await setup(page,{v7:true,workspaceFixture:true,booking:true,canonicalRequest:'chat'});
  await page.setViewportSize({width,height:780});
@@ -2219,7 +2269,7 @@ test('workspace account menu switches between approved roles with the keyboard',
  await expect(summary).toBeFocused();
  await summary.press('Enter');
  await expect(account.getByRole('link',{name:dictionary.carrier,exact:true})).toBeVisible();
- await expect(account.getByRole('link',{name:dictionary.customer,exact:true})).toBeVisible();
+ await expect(account.getByRole('link',{name:dictionary.dashboardCustomerTrips,exact:true})).toBeVisible();
  if(!pilotBuild) await expect(account.locator('[data-auth-destination="operator"]')).toBeHidden();
  await page.keyboard.press('Escape');
  await expect(summary).toBeFocused();
