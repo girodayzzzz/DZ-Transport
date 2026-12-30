@@ -1967,10 +1967,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     });
     if(row.applicant_id) {
      const choices:[string,string][]=[['',labels.directoryReviewChoice],...options(['approved','rejected','suspended'])];
-     const review=action(parent,'review',[field('state','status',{options:choices}),field('confirm','review',{type:'checkbox'})],async data=>{
+     const review=el('details');
+     review.dataset.carrierReview='';
+     review.append(el('summary',labels.directoryReviewApplication));
+     form(review,[field('state','status',{options:choices}),field('confirm','directoryConfirmDecision',{type:'checkbox'})],labels.directorySaveDecision,async data=>{
       await rpc('review_partner',{p_application:row.id,p_state:read(data,'state')});
+      await refresh();
      });
-     review.closest('details')?.setAttribute('data-carrier-review','');
+     parent.append(review);
     }
    },true);
   const panel=section('inquiries');

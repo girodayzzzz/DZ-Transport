@@ -2569,7 +2569,7 @@ for(const width of [320,1366]) test('workspace screenshot · Manager profiles ex
  await expect(decision).toHaveValue('');
  await decision.selectOption('approved');
  await review.getByRole('checkbox').check();
- await review.getByRole('button',{name:dictionary.review}).click();
+ await review.getByRole('button',{name:dictionary.directorySaveDecision}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/review_partner'))?.data)
   .toEqual({p_application:loadId,p_state:'approved'});
 });
