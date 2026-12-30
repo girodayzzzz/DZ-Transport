@@ -744,6 +744,7 @@ test('direct links open archived Manager inquiries with the matching filter',asy
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page.locator('#overview')).toBeVisible();
  await open('manager','#manager-inquiry-'+loadId);
  const directory=page.locator('#inquiries');
  await expect(directory.getByRole('combobox',{name:dictionary.status,exact:true}).first()).toHaveValue('archived');
