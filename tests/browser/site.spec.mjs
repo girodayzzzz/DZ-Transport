@@ -109,12 +109,12 @@ for(const [locale,route,width] of [['sl','/povprasevanje/',320],['en','/en/inqui
 
 test('localized desktop, tablet and mobile menus and quick quote transfer',async({page})=>{
  await useFiles(page);
- for(const width of [1440,1024,768,430,390,375,320]){
+ for(const width of [1440,1200,1024,768,430,390,375,320]){
   await page.setViewportSize({width,height:900});
   await page.goto(path('/'));
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  if(width<1200){
+  if(width<1280){
    const menu=page.getByRole('button',{name:'Meni',exact:true});
    await menu.click();
    await expect(page.getByRole('navigation',{name:'Glavna navigacija'})).toBeVisible();
@@ -167,9 +167,10 @@ for(const [prefix,inquiry,faq] of [
  await page.setViewportSize({width,height:900});
  await page.goto(path(prefix+'/'));
  await expect(page.locator('.hero form[data-quick]')).toBeVisible();
- await expect(page.locator('.home-carrier .primary')).toBeVisible();
+ await expect(page.locator('.home-carrier .button')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
- if(prefix==='/en') await page.screenshot({path:info.outputPath('homepage.png'),fullPage:true});
+ await expect(quickStop(page,'pickup')).toBeInViewport();
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('portal-homepage-'+width+'.png'),fullPage:true});
 
  await page.goto(path(prefix+'/'+inquiry+'/'));
  await fillRequired(page);
@@ -188,7 +189,7 @@ for(const [prefix,inquiry,faq] of [
  await category.selectOption('machinery');
  await expect(page.locator('.transport-choice[aria-pressed="true"]')).toHaveCount(0);
  await choices.first().click();
- if(prefix==='/en') await page.screenshot({path:info.outputPath('inquiry-category.png'),fullPage:true});
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('portal-inquiry-category-'+width+'.png'),fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.locator('.quote-help a[href$="#quote-price"]').click();
  await expect(page).toHaveURL(path(prefix+'/'+faq+'/#quote-price'));
@@ -489,10 +490,10 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   await page.setViewportSize({width,height:780});
   await page.goto(path(prefix+'/'));
   await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
-  await expect(page.locator('.home-carrier .primary')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
-  await expect(page.locator('.quick-note')).toBeVisible();
+  await expect(page.locator('.home-carrier .button')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
+  await expect(page.locator('.quote-steps > li')).toHaveCount(3);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await page.locator('.home-carrier .primary').click();
+  await page.locator('.home-carrier .button').click();
   await expect(page).toHaveURL(navigate(partner));
   await page.locator('a[href="#partner-application"]').click();
   await expect(page.locator('#partner-application')).toBeVisible();
@@ -580,7 +581,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await expect(page.locator('.page-hero')).toContainText(['oddaja obrazcev izključena','Form submission is disabled','Formularversand deaktiviert'][locale]);
 });
 
-test('pilot build exposes the localized carrier entry, plan links, and support footer',async({page})=>{
+test('workspace screenshot · pilot carrier navigation and entry in three languages',async({page},info)=>{
  test.skip(!pilotBuild,'Requires a local pilot build');
  await useFiles(page);
  const routes=[
@@ -594,8 +595,10 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
   for(const width of [1440,1200,1024,320]) {
    await page.setViewportSize({width,height:820});
    await page.goto(path(prefix+'/'));
-   await expect(page.locator('.home-carrier .light')).toHaveAttribute('href',finderPath);
-   if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
+   await expect(page.locator('.home-carrier a[href="'+finderPath+'"]')).toBeVisible();
+   if(prefix==='/en' && (width===320 || width===1440))
+    await page.screenshot({path:info.outputPath('portal-carrier-entry-'+width+'.png')});
+   if(width<1280) await page.getByRole('button',{name:menu,exact:true}).click();
    await header.locator('summary').filter({hasText:group}).click();
    await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

@@ -1324,7 +1324,13 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(board.getByRole('button',{name:labels.mapOverview,exact:true})).toBeVisible();
  await board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'}).click();
  await expect(page).toHaveURL(origin+links.load+'?id='+loadId);
+ await expect(page.locator('.load-listing-summary')).toBeVisible();
+ await page.screenshot({path:info.outputPath('portal-public-listing-desktop.png'),animations:'disabled'});
  await page.setViewportSize({width:360,height:800});
+ const listing=page.locator('.load-listing-summary');
+ await expect(listing.locator('.load-detail-route')).toContainText('Ljubljana');
+ await expect(listing.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true})).toBeInViewport();
+ await page.screenshot({path:info.outputPath('portal-public-listing-mobile.png'),animations:'disabled'});
  const offer=page.locator('#submitMarketplaceOffer');
  await page.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
  const amount=offer.locator('[name="p_amount"]');
