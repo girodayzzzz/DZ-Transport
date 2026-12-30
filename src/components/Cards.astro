@@ -1,7 +1,9 @@
 ---
 import { intro,t,titles } from '../lib/content';
-import {asset,services,serviceQuoteUrl,url} from '../lib/routes';
-const {lang} = Astro.props;
+import {asset,services,serviceQuoteUrl,url,type TransportService} from '../lib/routes';
+const {lang,featured=false} = Astro.props;
+const commonServices:readonly TransportService[]=['vehicle','pallet','moving'];
+const items=featured ? commonServices : [...commonServices,...services.filter(service=>!commonServices.includes(service))];
 const icons=[
  'M3 13l2-5h14l2 5v5H3zm2 5v2m14-2v2M3 13h18m-14 2h2m6 0h2',
  'M3 18h18v3H3zm2 0V8h6v10m2 0V4h6v14M5 12h6m2-3h6',
@@ -12,17 +14,17 @@ const icons=[
 ];
 ---
 <div class="service-grid">
- {services.map((item,index)=><article class="service-card">
+ {items.map((item)=><article class="service-card">
   <div class="service-photo"><img src={asset('images/'+item+'-800.webp')}
    srcset={asset('images/'+item+'-420.webp')+' 420w, '+asset('images/'+item+'-800.webp')+' 800w'}
    sizes="(max-width: 520px) 90vw, (max-width: 1000px) 46vw, 380px" loading="lazy" decoding="async" width="800" height="500" alt=""/></div>
   <div class="service-copy">
-   <span class="service-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d={icons[index]}/></svg></span>
+   <span class="service-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d={icons[services.indexOf(item)]}/></svg></span>
    <h3>{t(lang,titles[item])}</h3>
    <p>{t(lang,intro[item])}</p>
    <div class="actions">
-    <a class="button secondary" href={serviceQuoteUrl(lang,item)}>{t(lang,['Začni povpraševanje','Start inquiry','Anfrage starten'])}<span class="sr-only"> · {t(lang,titles[item])}</span></a>
-    <a class="more" href={url(lang,item)}>{t(lang,['Več o storitvi','Explore service','Leistung ansehen'])}<span class="sr-only"> · {t(lang,titles[item])}</span></a>
+    <a class="button primary" href={serviceQuoteUrl(lang,item)}>{t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden'])}<span class="sr-only"> · {t(lang,titles[item])}</span></a>
+    <a class="more" href={url(lang,item)}>{t(lang,['Podrobnosti','Details','Details'])}<span class="sr-only"> · {t(lang,titles[item])}</span></a>
    </div>
   </div>
  </article>)}

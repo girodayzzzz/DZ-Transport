@@ -1,6 +1,6 @@
 ---
 import {corridors} from '../lib/corridors';
-import {intro, titles,t,coverage} from '../lib/content';
+import {intro,titles,t,coverage} from '../lib/content';
 import {asset,url} from '../lib/routes';
 import {interactive} from '../lib/site-config.mjs';
 import Cards from './Cards.astro';
@@ -19,11 +19,13 @@ const quoteSteps=[
 ];
 ---
 <section class="hero" data-home>
+ <picture class="hero-visual" aria-hidden="true"><source media="(max-width:760px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt="" fetchpriority="high" width="1900" height="1267"/></picture>
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>
    <p class="hero-desc">{t(lang,['Vozila, palete in selitve po Evropi.','Vehicles, pallets and removals across Europe.','Fahrzeugtransporte, Palettentransporte und Umzüge in ganz Europa.'])}</p>
-   <section class="quick" aria-labelledby="quick-title">
+  </div>
+  <section class="quick" aria-labelledby="quick-title">
     <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
     <form action={url(lang,'inquiry')} method="get" data-quick novalidate
      data-transfer-error={t(lang,['Relacije ni mogoče prenesti v tem brskalniku. Odprite polni obrazec in jo vnesite tam.','This browser cannot transfer the route. Open the full form and enter it there.','Dieser Browser kann die Strecke nicht übertragen. Öffnen Sie das vollständige Formular und geben Sie die Strecke dort ein.'])}>
@@ -33,14 +35,19 @@ const quoteSteps=[
        placeholder={t(lang,['Kraj ali poštna številka','Town or postcode','Ort oder Postleitzahl'])} maxlength="120"/>
       <datalist id={'quick-'+key+'-suggestions'}></datalist>
      </div>)}
-     <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj','Continue','Weiter'])}</button>
+     <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj na povpraševanje','Continue to inquiry','Weiter zur Anfrage'])}</button>
      <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Vnesite kraj ali poštno številko za obe točki.','Enter a town or postcode for both stops.','Geben Sie für beide Orte einen Ort oder eine Postleitzahl ein.'])}</p>
      <a class="quick-form-link more" href={url(lang,'inquiry')}>{t(lang,['Odpri polni obrazec','Open the full form','Vollständiges Formular öffnen'])}</a>
     </form>
-   </section>
-  </div>
-  <picture class="hero-visual"><source media="(max-width:640px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt={t(lang,['Tovornjak na cesti','Freight truck on the road','Lastwagen auf der Straße'])} fetchpriority="high" width="1900" height="1267"/></picture>
+  </section>
  </div>
+</section>
+<section class="section wrap home-services">
+ <div class="section-title">
+  <h2>{t(lang,['Kaj želite prepeljati?','What are you shipping?','Was möchten Sie transportieren?'])}</h2>
+  <a class="more" href={url(lang,'services')}>{t(lang,['Vse storitve','All services','Alle Leistungen'])}</a>
+ </div>
+ <Cards {lang} featured/>
 </section>
 <section class="section wrap quote-journey">
  <div class="section-title"><h2>{t(lang,['Od povpraševanja do prevzema','From inquiry to pickup','Von der Anfrage zur Abholung'])}</h2></div>
@@ -55,10 +62,6 @@ const quoteSteps=[
    {finder && <a class="more" href={url(lang,'findTransport')}>{t(lang,['Najdi tovor','Find loads','Fracht finden'])}</a>}
   </div>
  </div>
-</section>
-<section class="section wrap">
- <div class="section-title"><h2>{t(lang,titles.services)}</h2><p>{t(lang,intro.services)}</p></div>
- <Cards {lang}/>
 </section>
 <TransportCases {lang} {quote}/>
 <section class="coverage">

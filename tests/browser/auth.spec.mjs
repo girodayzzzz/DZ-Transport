@@ -1229,6 +1229,7 @@ test('finder return requires an approved role and only accepts a named local des
  }
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderApprovalHelp);
+ await expect(page.getByRole('link',{name:labels.finderApplicationAction})).toHaveAttribute('href',links.account+'#my-carrier-application');
  expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
 });
 
@@ -1244,6 +1245,7 @@ test('customer and carrier see the same estimated road distance',async({page})=>
   await page.locator('[name='+side+'City]').fill(town);
   await page.locator('[name='+side+'Postal]').fill(postal);
  }
+ await page.locator('[data-group=pickup] .stop-address summary').click();
  await page.locator('[name=pickupAddress]').fill('Private Lane 12');
  const estimate='Estimated road distance · 998 km';
  await expect(page.locator('[data-step=route] [data-route-distance]')).toContainText(estimate);

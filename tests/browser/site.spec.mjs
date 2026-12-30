@@ -492,6 +492,12 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
   await expect(page.locator('.home-carrier .button')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
   await expect(page.locator('.quote-steps > li')).toHaveCount(3);
+  const featured=page.locator('.home-services .service-card');
+  await expect(featured).toHaveCount(3);
+  if(width>=1280) await expect(page.locator('.home-services h2')).toBeInViewport();
+  for(const [index,category] of featuredCategories.entries()) {
+   await expect(featured.nth(index).locator('.primary')).toHaveAttribute('href',root+prefix+'/'+inquiry+'/?transportCategory='+category);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.locator('.home-carrier .button').click();
   await expect(page).toHaveURL(navigate(partner));
@@ -984,6 +990,7 @@ for(const width of [390,1366]) test('workspace screenshot · four-step map and s
  await expect(review).toContainText('Used steel press with separate guard');
  await expect(review.getByRole('button',{name:/^Edit /})).toHaveCount(4);
  await review.getByRole('button',{name:'Edit Route',exact:true}).click();
+ await page.locator('[data-group=pickup] .stop-address summary').click();
  await byName(page,'pickupAddress').fill('Synthetic depot gate');
  await btn(page,'Review and submit').click();
  await expect(review).toContainText('Synthetic depot gate');

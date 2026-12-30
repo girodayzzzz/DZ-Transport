@@ -972,8 +972,9 @@ export async function mountPortal(root:HTMLElement) {
       body.append(authLink(application.data?.state?'support':'partnerApplication',
        application.data?.state?labels.support:labels.carrierJoin));
      } else {
-      const account=authLink('account',labels.application);
+      const account=authLink('account',labels.finderApplicationAction);
       account.hash='my-carrier-application';
+      account.className='button primary';
       body.append(account);
      }
      return;
