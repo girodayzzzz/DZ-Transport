@@ -1,3 +1,4 @@
+import {describeCarrierDataRequest} from './carrier-follow-up';
 import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} from './carrier-business';
 import {countries as carrierCountries} from './form-schema.mjs';
 import {recordUuid,requestPageHref,requestReference} from './request-reference.mjs';
@@ -765,6 +766,14 @@ export async function mountPortal(root:HTMLElement) {
     const company=application?.state
      ? unwrap(await client.from('companies').select(`name,coverage,services,${carrierBusinessColumns}`).eq('owner_id',user.id).maybeSingle())
      : null;
+    const requested=await client.rpc('my_carrier_data_request');
+    if(!requested.error && Array.isArray(requested.data?.fields)) {
+     const notice=el('section');
+     notice.className='directory-profile-section';
+     notice.append(el('h3',labels.carrierRequestData),el('p',labels.carrierRequestBody));
+     describeCarrierDataRequest(notice,requested.data,labels);
+     applicationStatus.append(notice);
+    }
     const complete=carrierBusinessComplete(company);
     if(application?.state) applicationStatus.append(el('p',labels[application.state] ?? application.state));
     if(application?.state==='pending') applicationStatus.append(el('p',labels.carrierApplicationPending));

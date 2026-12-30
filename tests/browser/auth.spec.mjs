@@ -42,7 +42,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,managerInquiryDirectory=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,carrierFollowUp=null,managerInquiryDirectory=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -111,6 +111,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   if(routeDistanceFixture && /^inquiry-directory\/[A-Z]{2}\.json\.gz$/.test(relative)) {
    return route.fulfill({body:await readFile((buildOverride || pilotBuild || process.env.DZ_ROUTE_TEST_DIR || 'dist')+'/'+relative),
     contentType:'application/gzip'});
+  }
+  if(carrierFollowUp && url.pathname==='/api/manager-confirmation-resend') {
+   const data=route.request().postDataJSON();
+   calls.push({path:url.pathname,data});
+   carrierFollowUp.resend={requested_at:'2026-12-30T10:00:00Z',state:'accepted'};
+   return route.fulfill({status:204});
   }
   if(routeDistanceFixture && url.pathname==='/api/route-distance') {
    calls.push({path:url.pathname,data:route.request().postDataJSON()});
@@ -224,6 +230,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(url.searchParams.get('or')?.includes('No matches')) return respond([]);
    return respond((url.searchParams.get('archived_at')==='not.is.null')===Boolean(row.archived_at)?[row]:[]);
   }
+  if(carrierFollowUp && url.pathname.endsWith('/rpc/manager_carrier_follow_up_status')) {
+   return respond({resend:data.p_account===orderId?carrierFollowUp.resend:null,request:data.p_account===loadId?carrierFollowUp.request:null});
+  }
+  if(carrierFollowUp && url.pathname.endsWith('/rpc/manager_request_carrier_data')) {
+   carrierFollowUp.request={requested_at:'2026-12-30T10:01:00Z',note:data.p_note,fields:data.p_fields};
+   return respond(true);
+  }
+  if(carrierFollowUp && url.pathname.endsWith('/rpc/my_carrier_data_request')) return respond(carrierFollowUp.request ?? null);
   if(carrierDirectory && url.pathname.endsWith('/rpc/manager_user_directory')) {
    const shared={registered_at:'2026-12-12T10:00:00Z',roles:['partner'],email_confirmed:true};
    return respond([
@@ -786,7 +800,9 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
 
 test('workspace screenshot · carrier application requires a registered business',async({page},info)=>{
  const candidate={...user,user_metadata:{dz_signup_intent:'carrier'}};
- const {open,dictionary,calls}=await setup(page,{partner:true,actor:candidate,carrierBusiness:true});
+ const {open,dictionary,calls}=await setup(page,{partner:true,actor:candidate,carrierBusiness:true,carrierFollowUp:{
+  request:{fields:['registration_number'],note:'Please add the registry number.',requested_at:'2026-12-30T10:01:00Z'}
+ }});
  await page.setViewportSize({width:390,height:850});
  await open('login');
  await page.getByLabel(dictionary.email,{exact:true}).fill(candidate.email);
@@ -794,6 +810,7 @@ test('workspace screenshot · carrier application requires a registered business
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
  const application=page.locator('#my-carrier-application');
  await expect(application).toBeVisible();
+ await expect(application.getByText('Please add the registry number.',{exact:true})).toBeVisible();
  await application.getByLabel(dictionary.carrierLegalName).fill('Fixture Freight');
  await application.getByLabel(dictionary.carrierRegistrationCountry).selectOption('SI');
  await application.getByLabel(dictionary.carrierTaxNumber).fill('12345678');
@@ -2665,6 +2682,48 @@ for(const width of [320,1366]) test('workspace screenshot · Manager profiles ex
  await review.getByRole('button',{name:dictionary.directorySaveDecision}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/review_carrier_business_application'))?.data)
   .toEqual({p_application:loadId,p_state:'approved',p_company_updated_at:'2026-12-29T10:00:00Z'});
+});
+
+test('workspace screenshot · Manager follows up and approves from a carrier profile',async({page},info)=>{
+ const followUp={};
+ const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,manager:true,carrierDirectory:true,carrierFollowUp:followUp});
+ await page.setViewportSize({width:390,height:850});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await page.getByRole('link',{name:dictionary.userDirectory,exact:true}).click();
+ const list=page.locator('#userDirectory');
+ const profileButton=(title)=>list.getByRole('listitem').filter({has:page.getByRole('heading',{name:title,exact:true})})
+  .getByRole('button',{name:dictionary.customerOpen});
+ await profileButton('Fixture Unconfirmed').click();
+ let profile=page.getByRole('dialog',{name:'Fixture Unconfirmed'});
+ let next=profile.locator('.directory-follow-up');
+ await next.locator('summary').filter({hasText:dictionary.carrierResendConfirmation}).click();
+ await next.getByRole('checkbox',{name:dictionary.carrierConfirmResend}).check();
+ await next.getByRole('button',{name:dictionary.carrierResendConfirmation,exact:true}).click();
+ await expect(next.getByText(dictionary.carrierResendLast,{exact:false})).toBeVisible();
+ expect(calls.find(item=>item.path==='/api/manager-confirmation-resend')?.data).toEqual({account:orderId,lang:'en'});
+ await page.keyboard.press('Escape');
+
+ await profileButton('Fixture Logistics').click();
+ profile=page.getByRole('dialog',{name:'Fixture Logistics'});
+ next=profile.locator('.directory-follow-up');
+ await next.locator('summary').filter({hasText:dictionary.carrierRequestData}).click();
+ await next.getByRole('checkbox',{name:dictionary.carrierRegistrationNumber}).check();
+ await next.getByLabel(dictionary.carrierRequestNote).fill('Confirm the updated registry number.');
+ await next.getByRole('button',{name:dictionary.carrierRequestData,exact:true}).click();
+ await expect(next.getByText(dictionary.carrierRequestWaiting,{exact:true})).toBeVisible();
+ expect(calls.find(item=>item.path.endsWith('/manager_request_carrier_data'))?.data).toMatchObject({
+  p_account:loadId,p_fields:['registration_number'],p_note:'Confirm the updated registry number.'
+ });
+ await page.screenshot({path:info.outputPath('portal-manager-carrier-follow-up-390.png')});
+ await next.locator('summary').filter({hasText:dictionary.carrierApproveProfile}).click();
+ await next.getByRole('checkbox',{name:dictionary.carrierBusinessConfirm}).check();
+ await next.getByRole('button',{name:dictionary.carrierApproveProfile,exact:true}).click();
+ await expect.poll(()=>calls.find(item=>item.path.endsWith('/review_carrier_business_application'))?.data)
+  .toEqual({p_application:loadId,p_state:'approved',p_company_updated_at:'2026-12-29T10:00:00Z'});
+ await expect(page.locator('[data-portal-status]')).toHaveText(dictionary.carrierApprovedProfile);
 });
 
 for(const width of [320,390,1366]) for(const before of [false,true]) test('workspace screenshot · personal profile · '+(before?'before':'after')+' · '+width,async({page},info)=>{

@@ -131,7 +131,14 @@ function supportInbox(ctx:Context,parent:HTMLElement,initial:Thread[],editable:b
    card.className=message.mine?'message-bubble message-own':'message-bubble';
    const info=el('p',[message.mine?labels.you:label(perspective[message.sender_role]),date(message.created_at)].join(' · '));
    info.className='message-meta';
-   card.append(info,el('p',message.body));
+   const link=managerChannel && !editable && message.sender_role==='admin'
+    ? message.body.match(/\n\n(https:\/\/dz-transport\.eu\/(?:racun|en\/account|de\/konto)\/#my-carrier-application)$/) : null;
+   card.append(info,el('p',link ? message.body.slice(0,link.index) : message.body));
+   if(link) {
+    const action=el('a',labels.carrierRequestOpen);
+    action.href=link[1];
+    card.append(action);
+   }
    log.append(card);
   }
   log.scrollTop=follow ? log.scrollHeight : top+Math.max(0,log.scrollHeight-priorHeight);

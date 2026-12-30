@@ -1,3 +1,4 @@
+import {mountCarrierFollowUp} from './carrier-follow-up';
 import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} from './carrier-business';
 import {recordUuid} from './request-reference.mjs';
 import {workspaceReference} from './workspace-reference';
@@ -11,11 +12,11 @@ type Customer={
 };
 type Entry={id:string;reference:string;origin:string;destination:string;status:string;created_at:string};
 type Directory={
- client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string; accountUrl?:string; verifyUrl?:string; privateMessage?:(id:string,name:string)=>void;
+ client:SupabaseClient; panel:HTMLElement; labels:Record<string,string>; users?:boolean; supportUrl?:string; accountUrl?:string; verifyUrl?:string; privateMessage?:(id:string,name:string)=>void; onCarrierApproved?:()=>void|Promise<void>;
  form:(parent:HTMLElement,fields:Field[],label:string,submit:(data:FormData)=>Promise<void>)=>HTMLFormElement;
 };
 
-export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl,accountUrl,verifyUrl,privateMessage}:Directory) {
+export function mountCustomerDirectory({client,panel,labels,form,users=false,supportUrl,accountUrl,verifyUrl,privateMessage,onCarrierApproved}:Directory) {
  const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
   const node=document.createElement(tag);
   if(text!==undefined) node.textContent=text;
@@ -110,7 +111,7 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   });
   parent.append(copy,feedback,fallback);
  }
- function carrierSection(parent:HTMLElement,entry:Customer) {
+ function carrierSection(parent:HTMLElement,entry:Customer,followUp:HTMLElement) {
   const section=profileSection(parent,'directoryCarrierState');
   section.append(applicationBadge(entry));
   if(!entry.email_confirmed) {
@@ -126,11 +127,19 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
    review.addEventListener('click',()=>drawer.content.closest('dialog')?.close());
    section.append(review);
   }
-  if(!recordUuid(entry.application_id)) return;
+  const showActions=(requestable:boolean,approval?:{id:string;updatedAt:string})=>{
+   if(!entry.email_confirmed) return;
+   followUp.hidden=!requestable && !approval;
+   mountCarrierFollowUp({parent:followUp,client,labels,form,account:entry.id,confirmed:true,requestable,approval,onApproved:onCarrierApproved});
+  };
+  if(!recordUuid(entry.application_id)) {
+   showActions(!entry.application_state);
+   return;
+  }
   const details=el('dl');
   section.append(details);
   void Promise.all([
-   client.from('companies').select(`name,services,coverage,${carrierBusinessColumns}`).eq('owner_id',entry.id).maybeSingle(),
+   client.from('companies').select(`name,services,coverage,updated_at,${carrierBusinessColumns}`).eq('owner_id',entry.id).maybeSingle(),
    client.rpc('manager_carrier_offer_profiles',{p_users:[entry.id]})
   ]).then(([company,readiness])=>{
    if(!details.isConnected) return;
@@ -143,7 +152,13 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
     fact(details,'services',company.data.services);
     fact(details,'coverage',company.data.coverage);
    }
-   if(carrierBusinessComplete(company.data)) {
+   const complete=carrierBusinessComplete(company.data);
+   const requestable=entry.application_state==='pending' || entry.application_state==='rejected'
+    || entry.application_state==='approved' && !complete;
+   const approval=complete && company.data?.updated_at && entry.application_id && entry.application_state==='pending'
+    ? {id:entry.application_id,updatedAt:company.data.updated_at} : undefined;
+   showActions(requestable,approval);
+   if(complete) {
     if(entry.application_state==='pending' && entry.email_confirmed) section.append(el('p',labels.directoryReadyForReview));
     for(const [key,label] of carrierBusinessFields) fact(details,label,company.data?.[key] ?? null);
    } else if(entry.email_confirmed) {
@@ -201,9 +216,16 @@ export function mountCustomerDirectory({client,panel,labels,form,users=false,sup
   tabs.append(...buttons);
   const related=el('div');
   related.setAttribute('aria-live','polite');
+  const next=profileSection(drawer.content,'carrierFollowUpHeading');
+  next.classList.add('directory-follow-up');
+  next.hidden=true;
+  if(users && !customer.email_confirmed && customer.email) {
+   next.hidden=false;
+   mountCarrierFollowUp({parent:next,client,labels,form,account:customer.id,confirmed:false,requestable:false});
+  }
   if(actions.childElementCount) drawer.content.append(actions);
   drawer.content.append(tabs,overview,related);
-  if(users && isCarrier(customer)) carrierSection(overview,customer);
+  if(users && isCarrier(customer)) carrierSection(overview,customer,next);
   let recordRevision=0;
   async function showRecords(kind:'inquiries'|'orders'|'assignments',offset=0) {
    const request=++recordRevision;
