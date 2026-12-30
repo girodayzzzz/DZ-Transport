@@ -247,6 +247,9 @@ legend{padding-inline:.3rem;font-weight:760}
  .quick input{font-size:16px}
  .quote-steps{grid-template-columns:1fr;gap:.55rem}
 }
+@media(max-width:360px){
+ .quick form{grid-template-columns:1fr}
+}
 @media(max-width:520px){
  .process li,.reasons li,.footer-main p{overflow-wrap:anywhere}
  .reasons{grid-template-columns:repeat(2,minmax(0,1fr))}

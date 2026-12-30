@@ -32,7 +32,7 @@ const quoteSteps=[
      {routeFields.map(({key,title})=><div class="field quick-route">
       <label for={'quick-'+key}>{t(lang,title)}</label>
       <input id={'quick-'+key} data-quick-place={key+'Place'} list={'quick-'+key+'-suggestions'} autocomplete="off" required
-       placeholder={t(lang,['Kraj ali poštna številka','Town or postcode','Ort oder Postleitzahl'])} maxlength="120"/>
+       placeholder={t(lang,['Kraj ali poštna št.','Town or postcode','Ort oder PLZ'])} maxlength="120"/>
       <datalist id={'quick-'+key+'-suggestions'}></datalist>
      </div>)}
      <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj na povpraševanje','Continue to inquiry','Weiter zur Anfrage'])}</button>

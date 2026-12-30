@@ -48,7 +48,10 @@ async function chooseQuickStop(page,side,query,known) {
 const btn=(page,name)=>page.getByRole('button',{name,exact:true});
 async function fillRequired(page) {
  const inputs=page.locator('form :is(input,textarea,select):required:visible');
- for(const input of await inputs.all()){
+ const ids=await inputs.evaluateAll(elements=>elements.map(element=>element.id));
+ for(const id of ids){
+  const input=inputs.and(page.locator('[id="'+id+'"]'));
+  if(!await input.isVisible()) continue;
   if(await input.inputValue()) {
    if(await input.getAttribute('type')==='checkbox') await input.check();
    continue;
