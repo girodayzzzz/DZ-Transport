@@ -41,7 +41,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -215,6 +215,23 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    });
    return respond(null);
   }
+  if(carrierDirectory && url.pathname.endsWith('/rpc/manager_user_directory')) {
+   const shared={registered_at:'2026-12-12T10:00:00Z',roles:['partner'],email_confirmed:true};
+   return respond([
+    {...shared,id:loadId,display_name:'Fixture Logistics',email:'multi@example.invalid',application_state:'pending',application_id:loadId},
+    {...shared,id:chatId,display_name:'Fixture Missing Application',email:'missing@example.invalid'},
+    {...shared,id:orderId,display_name:'Fixture Unconfirmed',email:'unconfirmed@example.invalid',email_confirmed:false}
+   ]);
+  }
+  if(carrierDirectory && url.pathname==='/rest/v1/companies' && url.searchParams.get('owner_id')==='eq.'+loadId)
+   return respond({name:'Fixture Transport Ltd',services:'Pallet delivery',coverage:'Slovenia and Austria'});
+  if(carrierDirectory && url.pathname.endsWith('/rpc/manager_carrier_offer_profiles'))
+   return respond([{partner_id:loadId,profile_complete:true}]);
+  if(carrierDirectory && url.pathname==='/rest/v1/transport_assignments' && url.searchParams.get('partner_id')==='eq.'+loadId)
+   return respond([{transport_orders:{transport_inquiries:{
+    id:orderId,reference:loadReference,origin:'Fixture pickup',destination:'Fixture delivery',status:'scheduled'
+   }}}]);
+  if(carrierDirectory && url.pathname.endsWith('/rpc/review_partner')) return respond(null);
   if(url.pathname.endsWith('/rpc/manager_user_directory') && workspaceFixture) {
    if(!manager || assurance!=='aal2') return respond({code:'42501'},403);
    return respond([{id:loadId,display_name:'Fixture multi-role user',email:'multi@example.invalid',
@@ -397,7 +414,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     manager_financials:[],
     portal_admin_work:workspaceFixture?[{kind:'incoming',id:loadId,reference:loadReference,updated_at:new Date().toISOString(),submitted_at:new Date(Date.now()-2.5*86400000).toISOString(),status:'under_review'}]:[],
     portal_assignment_dates:workspaceFixture?[{order_id:orderId,pickup_date:'2032-01-03',delivery_date:'2032-01-04'}]:[],
-    partner_applications:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
+    partner_applications:carrierDirectory?[{id:loadId,applicant_id:loadId,state:'pending'}]:[{id:'application',state:'approved'}],my_carrier_plan:'basic',
     transport_inquiries:[{id:loadId,reference:loadReference,origin:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · HR':publication==='postcode-mismatch'?'Golnik · 8311 · SI':'SI',
      destination:publication==='country-mismatch'?'Poljane nad Škofjo Loko · 4223 · SI':publication==='postcode-mismatch'?'Golnik · 4204 · SI':'DE',status:publication?(published?'awaiting_carrier_offer':'new_inquiry'):'scheduled',
      ...(publication?{description:'car',customer_id:null}:{})}],
@@ -627,7 +644,10 @@ test('approved carrier lands on their overview with a direct route to the market
  await expect(navigation.getByRole('link',{name:labels.overview})).toHaveAttribute('aria-current','location');
  await expect(page.locator('#assignments')).toBeHidden();
  await expect(navigation.getByRole('link',{name:labels.findTransport,exact:true})).toHaveAttribute('href',links.findTransport);
- await navigation.getByRole('link',{name:labels.dashboardCarrierTrips}).click();
+ const more=navigation.locator('details > summary');
+ await more.press('Enter');
+ await navigation.getByRole('link',{name:labels.dashboardCarrierTrips,exact:true}).press('Enter');
+ await expect(navigation.locator('details')).not.toHaveAttribute('open','');
  await expect(page.locator('#assignments')).toBeVisible();
  await expect(page.locator('#overview')).toBeHidden();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -688,7 +708,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Private Customer');
  await expect(page.getByLabel(labels.registeredBusinessName,{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  await open('logout');
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
  await expect(page).toHaveURL(origin+links.login);
@@ -696,7 +716,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel('Password',{exact:true}).fill(secret);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
 });
 
 test('carrier signup requires matching passwords and records a plan preference',async({page})=>{
@@ -722,7 +742,7 @@ test('carrier signup requires matching passwords and records a plan preference',
  });
  expect(calls.find(call=>call.path.endsWith('/signup')).data).not.toHaveProperty('password_confirm');
  await open('verify','#token_hash=fixture-email&type=email');
- await expect(page).toHaveURL(origin+links.account);
+ await expect(page).toHaveURL(origin+links.account+'#my-carrier-application');
 });
 
 test('password recovery and a refused expired session',async({page})=>{
@@ -768,7 +788,7 @@ test('Google registration shares resumable business customer onboarding',async({
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Customer');
  await page.getByLabel(labels.registeredBusinessName,{exact:true}).fill('Synthetic Transport Buyer');
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  expect(calls.find(call=>call.path.endsWith('/complete_free_customer_onboarding')).data)
   .toEqual({p_name:'Synthetic Customer',p_business_name:'Synthetic Transport Buyer'});
 });
@@ -895,7 +915,7 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Live billing portal 
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
- await expect(page.getByRole('heading',{name:dictionary.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:dictionary.overview,exact:true})).toBeVisible();
  await open('carrier','?billing=processing#billingPlans');
  const panel=page.locator('#billingPlans');
  await expect(panel.getByText(copy.billingProcessing)).toBeVisible();
@@ -1831,14 +1851,22 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
    await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
   }
   if(role==='customer') await expect(page.locator('[data-notice-badge]')).toHaveText('1');
-  if(role==='carrier') await expect(page.locator('#overview .workspace-attention')
-   .getByRole('link',{name:dictionary.workConfirmPickup})).toBeVisible();
+  if(role==='carrier') {
+   const tasks=page.locator('#overview .workspace-attention');
+   await expect(tasks.getByRole('link',{name:dictionary.inquiryOpenChat})).toBeVisible();
+   await expect(tasks.getByRole('link',{name:dictionary.workConfirmPickup})).toHaveAttribute('href','#action-'+orderId);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport==='desktop'?1366:390);
   if(pilotBuild) {
    const audit=await new AxeBuilder({page}).include('#overview').withRules(['color-contrast']).analyze();
    expect(audit.violations).toEqual([]);
   }
   await page.screenshot({path:testInfo.outputPath('portal-'+role+'-'+viewport+'.png'),fullPage:true,animations:'disabled'});
+  if(role==='carrier') {
+   await page.locator('#overview .workspace-attention').getByRole('link',{name:dictionary.workConfirmPickup}).click();
+   await expect(page.locator('#action-'+orderId)).toHaveAttribute('open','');
+   await expect(page.locator('#action-'+orderId).getByRole('checkbox')).toBeVisible();
+  }
   if(role==='manager') {
    const more=page.locator('.dashboard-sections .dashboard-more > summary');
    await more.press('Enter');
@@ -2495,6 +2523,54 @@ for(const width of [320,1366]) test('workspace screenshot · all users directory
  await expect(directory.getByText(dictionary.directoryCarrierState+' · '+dictionary.pending,{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-users-'+width+'.png'),fullPage:true});
+});
+
+for(const width of [320,1366]) test('workspace screenshot · Manager profiles explain missing carrier approval · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,workspaceFixture:true,manager:true,carrierDirectory:true});
+ await page.setViewportSize({width,height:850});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await page.getByRole('link',{name:dictionary.userDirectory,exact:true}).press('Enter');
+ const directory=page.locator('#userDirectory');
+ const accountButton=(title)=>directory.getByRole('listitem').filter({has:page.getByRole('heading',{name:title,exact:true})})
+  .getByRole('button',{name:dictionary.customerOpen});
+ const missing=accountButton('Fixture Missing Application');
+ await missing.click();
+ let profile=page.getByRole('dialog',{name:'Fixture Missing Application'});
+ await expect(profile.getByText(dictionary.directorySubmitApplication)).toBeVisible();
+ await expect(profile.getByRole('button',{name:dictionary.directoryCopyApplication})).toBeVisible();
+ await expect(profile.getByRole('link',{name:dictionary.openCarrierApplication})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(missing).toBeFocused();
+ await accountButton('Fixture Unconfirmed').click();
+ profile=page.getByRole('dialog',{name:'Fixture Unconfirmed'});
+ await expect(profile.getByText(dictionary.directoryConfirmEmailFirst)).toBeVisible();
+ await expect(profile.getByRole('button',{name:dictionary.directoryCopyVerification})).toBeVisible();
+ await expect(profile.getByRole('link',{name:dictionary.openCarrierApplication})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await accountButton('Fixture Logistics').click();
+ profile=page.getByRole('dialog',{name:'Fixture Logistics'});
+ await expect(profile.getByText('Slovenia and Austria')).toBeVisible();
+ await expect(profile.getByText('Pallet delivery')).toBeVisible();
+ await expect(profile.getByText(dictionary.offerProfileComplete,{exact:true})).toBeVisible();
+ expect(await profile.evaluate(dialog=>dialog.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-manager-carrier-profile-'+width+'.png')});
+ await profile.getByRole('button',{name:dictionary.directoryAssignments}).click();
+ await expect(profile.getByText('Fixture pickup → Fixture delivery')).toBeVisible();
+ await profile.getByRole('button',{name:dictionary.overview,exact:true}).click();
+ await profile.getByRole('link',{name:dictionary.openCarrierApplication}).click();
+ await expect(profile).toBeHidden();
+ const review=page.locator('#application-'+loadId+' details[data-carrier-review]');
+ await expect(review).toHaveAttribute('open','');
+ const decision=review.getByRole('combobox',{name:dictionary.status});
+ await expect(decision).toHaveValue('');
+ await decision.selectOption('approved');
+ await review.getByRole('checkbox').check();
+ await review.getByRole('button',{name:dictionary.review}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/review_partner'))?.data)
+  .toEqual({p_application:loadId,p_state:'approved'});
 });
 
 for(const width of [320,390,1366]) for(const before of [false,true]) test('workspace screenshot · personal profile · '+(before?'before':'after')+' · '+width,async({page},info)=>{

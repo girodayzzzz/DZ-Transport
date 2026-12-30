@@ -53,6 +53,7 @@ type Context = {
  operatorUrl?:string;
  inquiryUrl?:string;
  accountUrl?:string;
+ verifyUrl?:string;
  bidIdentity?:{emailConfirmed:boolean;phone?:string};
 };
 type Row = Record<string,string|number|boolean|null>;
@@ -75,7 +76,7 @@ type BookingCase = {
  claim:{id:string;state:string;amount_minor:number;currency:string;request_reason:string;decision_reason:string|null;adjustment:string|null}|null;
 };
 
-export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,transportTermsUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl,bidIdentity}:Context) {
+export async function mountDashboard({client,page,body,labels,form,show,el,unwrap,userId,quickDeal,claimedInquiry,loadUrl,transportTermsUrl,profileUrl,preferredPlan,requestId:loadId,requestReference:loadReference,customerUrl,carrierUrl,managerUrl,loginUrl,claimUrl,findTransportUrl,inquiryUrl,operatorUrl,accountUrl,verifyUrl,bidIdentity}:Context) {
  const text=(key:string)=>labels[key] || key;
  let updateNavigation: (()=>void) | undefined;
  let stopChat: (()=>void) | undefined;
@@ -1899,7 +1900,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    privateInbox.start(id,name);
   } : undefined;
   loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form,privateMessage});
-  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl,privateMessage});
+  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl,accountUrl,verifyUrl,privateMessage});
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
    results.setAttribute('aria-live','polite');
@@ -1964,9 +1965,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     ],async data=>{
      await rpc('update_company_coverage',{p_owner:row.applicant_id,p_services:read(data,'services'),p_coverage:read(data,'coverage')});
     });
-    if(row.applicant_id) action(parent,'review',[field('state','status',{options:options(['approved','rejected','suspended'])}),field('confirm','review',{type:'checkbox'})],async data=>{
-     await rpc('review_partner',{p_application:row.id,p_state:read(data,'state')});
-    });
+    if(row.applicant_id) {
+     const choices:[string,string][]=[['',labels.directoryReviewChoice],...options(['approved','rejected','suspended'])];
+     const review=action(parent,'review',[field('state','status',{options:choices}),field('confirm','review',{type:'checkbox'})],async data=>{
+      await rpc('review_partner',{p_application:row.id,p_state:read(data,'state')});
+     });
+     review.closest('details')?.setAttribute('data-carrier-review','');
+    }
    },true);
   const panel=section('inquiries');
   const queue=section('managerWork');
@@ -3594,7 +3599,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const rank=(key:string)=>key==='workWaitingForOffer' ? priority.length+1 : priority.includes(key)?priority.indexOf(key):priority.length;
    const shown=new Set<Row[string]>();
    for(const item of work.sort((a,b)=>rank(a.label)-rank(b.label))) {
-    if(isRoleDashboard && item.inquiryId) {
+    if(page==='customer' && item.inquiryId) {
      if(shown.has(item.inquiryId)) continue;
      shown.add(item.inquiryId);
     }
