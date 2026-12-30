@@ -217,6 +217,7 @@ export const portalCopy = {
  dashboardMore: ['Več','More','Mehr'],
  dashboardCustomerTrips: ['Moji prevozi','My transports','Meine Transporte'],
  dashboardCarrierTrips: ['Moji prevozi','My transports','Meine Transporte'],
+ managerInquiryEmpty:['Za izbrane filtre ni povpraševanj.','No inquiries match the selected filters.','Zu den ausgewählten Filtern wurden keine Anfragen gefunden.'],
  dashboardManagerRequests: ['Povpraševanja','Inquiries','Anfragen'],
  dashboardManagerCarriers: ['Prevozniki','Carriers','Transportunternehmen'],
  dashboardManagerOrders: ['Naročila','Bookings','Aufträge'],
