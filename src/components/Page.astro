@@ -62,13 +62,13 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
   <section class:list={['page-hero',selected&&'with-photo',page==='inquiry'&&'inquiry-page-heading',page==='partners'&&'partner-page-heading']}>
    <div class="wrap">
     <div>
-     {page!=='inquiry' && <p class="eyebrow"><span></span>{page==='missing'?'404':selected?t(lang,titles.services):'DZ TRANSPORT'}</p>}
+     {page==='missing' && <p class="page-code">404</p>}
      <h1>{t(lang,titles[page])}</h1><p>{page==='confirmation' && !interactive ? t(lang,['Na tem predogledu je oddaja obrazcev izključena.','Form submission is disabled on this preview.','In dieser Vorschau ist der Formularversand deaktiviert.']) : t(lang,intro[page])}</p>
      {highlights && <ul class="service-highlights">{highlights.map(item=><li>{t(lang,item)}</li>)}</ul>}
      {selected && <a class="button primary" data-primary-quote href={serviceQuoteUrl(lang,selected)}>{quote}</a>}
      {page==='partners' && carrierEnabled && <div class="actions">
       <a class="button primary" href={url(lang,'register')+'?role=carrier'}>{t(lang,portalCopy.carrierCreateAccount)}</a>
-      <a class="button light" href="#carrier-onboarding">{t(lang,['Možnosti za prevoznike','Carrier options','Optionen für Transportunternehmen'])}</a>
+      <a class="button secondary" href="#carrier-onboarding">{t(lang,['Možnosti za prevoznike','Carrier options','Optionen für Transportunternehmen'])}</a>
      </div>}
     </div>
     {selected && <img src={asset('images/'+page+'-800.webp')}

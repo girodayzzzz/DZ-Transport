@@ -4896,13 +4896,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ? countries.of(country) ?? country : String(country ?? '');
   const detail=el('article');
   detail.className='transport-card request-detail';
+  const summary=el('header');
+  summary.className='load-listing-summary';
+  detail.append(summary);
   const heading=el('h2',text(String(load.category)));
   const header=el('div');
   header.className='load-detail-heading';
   header.append(heading);
   appendRequestStatus(header,load.state);
   if(load.test_data) header.append(el('p',labels.testListing));
-  detail.append(header);
+  summary.append(header);
   const route=el('dl');
   route.className='load-detail-route';
   for(const [label,id,city,postal,country] of [
@@ -4918,16 +4921,34 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    stop.append(el('dt',labels[String(label)]),location);
    route.append(stop);
   }
-  detail.append(route);
+  summary.append(route);
   const distanceNodes=workspace?.distance ? [workspace.distance] : [];
   if(routeDistanceEnabled && !workspace?.distance) {
    const badge=routeDistanceBadge();
    distanceNodes.push(badge);
-   detail.append(badge);
+   summary.append(badge);
   }
   const stops=listingStops(load);
   if(workspace && stops.every(stop=>stop.town)) workspace.heading.textContent=stops.map(stop=>stop.town).join(' → ');
   if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,stops);
+  const schedule=el('dl');
+  schedule.className='load-listing-schedule';
+  const dateFormat=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'});
+  for(const [key,label] of [['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]) {
+   if(!load[key]) continue;
+   const date=String(load[key]);
+   const pair=el('div');
+   const timestamp=new Date(date+'T00:00:00Z');
+   const valid=Number.isFinite(timestamp.getTime());
+   const value=valid?el('time',dateFormat.format(timestamp)):el('span',date);
+   if(value instanceof HTMLTimeElement) value.dateTime=date;
+   pair.append(el('dt',labels[label]));
+   const term=el('dd');
+   term.append(value);
+   pair.append(term);
+   schedule.append(pair);
+  }
+  if(schedule.childElementCount) summary.append(schedule);
   const actions=el('div');
   actions.className='load-detail-actions';
   const renewal=load.my_bid?.status==='withdrawn' && userId
@@ -4966,26 +4987,30 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(window.location.hash==='#request-offers') destination.searchParams.set('section','offers');
    link(actions,destination.href,requestOpen(load.state)?'loadSignInOrRegister':'login').className='button primary';
   }
-  if(actions.childElementCount) detail.append(actions);
+  if(actions.childElementCount) summary.append(actions);
   const facts=el('dl');
   facts.className='load-detail-facts';
   const factNumber=new Intl.NumberFormat(document.documentElement.lang);
   for(const [key,label] of [['length_cm','requestLength'],['width_cm','requestWidth'],['height_cm','requestHeight'],
-   ['weight_kg','requestWeight'],['pickup_date','requestPickupDate'],['delivery_date','requestDeliveryDate']]) {
+   ['weight_kg','requestWeight']]) {
    if(load[key]===null || load[key]===undefined) continue;
    const pair=el('div');
    const value=load[key];
    pair.append(el('dt',labels[label]),el('dd',typeof value==='number'?factNumber.format(value):String(value)));
    facts.append(pair);
   }
-  if(facts.childElementCount) detail.append(facts);
-  if(load.description) {
+  if(facts.childElementCount || load.description) {
    const cargo=el('section');
    cargo.className='load-cargo';
-   cargo.append(el('h3',labels.loadCargoDetails),el('p',String(load.description)));
+   cargo.append(el('h3',labels.loadCargoDetails));
+   if(load.description) cargo.append(el('p',String(load.description)));
+   if(facts.childElementCount) cargo.append(facts);
    detail.append(cargo);
   }
   if(load.photos?.length) {
+   const photos=el('section');
+   photos.className='load-listing-photos';
+   photos.append(el('h3',labels.listingPhotos));
    const gallery=el('div');
    gallery.className='request-photos';
    for(const [index,photo] of load.photos.entries()) {
@@ -4995,7 +5020,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     image.loading='lazy';
     gallery.append(image);
    }
-   detail.append(gallery);
+   photos.append(gallery);
+   detail.append(photos);
   }
   const map=el('canvas');
   map.width=800;

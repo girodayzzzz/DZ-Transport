@@ -19,34 +19,42 @@ const quoteSteps=[
 ];
 ---
 <section class="hero" data-home>
- <picture><source media="(max-width:640px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt={t(lang,['Tovornjak na cesti','Freight truck on the road','Lastwagen auf der Straße'])} fetchpriority="high" width="1900" height="1267"/></picture>
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>
    <p class="hero-desc">{t(lang,['Vozila, palete in selitve po Evropi.','Vehicles, pallets and removals across Europe.','Fahrzeugtransporte, Palettentransporte und Umzüge in ganz Europa.'])}</p>
-   <a class="hero-guide" href={url(lang,'process')}>{t(lang,['Kako poteka prevoz','How transport works','So läuft der Transport ab'])}</a>
+   <section class="quick" aria-labelledby="quick-title">
+    <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
+    <form action={url(lang,'inquiry')} method="get" data-quick novalidate
+     data-transfer-error={t(lang,['Relacije ni mogoče prenesti v tem brskalniku. Odprite polni obrazec in jo vnesite tam.','This browser cannot transfer the route. Open the full form and enter it there.','Dieser Browser kann die Strecke nicht übertragen. Öffnen Sie das vollständige Formular und geben Sie die Strecke dort ein.'])}>
+     {routeFields.map(({key,title})=><div class="field quick-route">
+      <label for={'quick-'+key}>{t(lang,title)}</label>
+      <input id={'quick-'+key} data-quick-place={key+'Place'} list={'quick-'+key+'-suggestions'} autocomplete="off" required
+       placeholder={t(lang,['Kraj ali poštna številka','Town or postcode','Ort oder Postleitzahl'])} maxlength="120"/>
+      <datalist id={'quick-'+key+'-suggestions'}></datalist>
+     </div>)}
+     <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj','Continue','Weiter'])}</button>
+     <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Vnesite kraj ali poštno številko za obe točki.','Enter a town or postcode for both stops.','Geben Sie für beide Orte einen Ort oder eine Postleitzahl ein.'])}</p>
+     <a class="quick-form-link more" href={url(lang,'inquiry')}>{t(lang,['Odpri polni obrazec','Open the full form','Vollständiges Formular öffnen'])}</a>
+    </form>
+   </section>
   </div>
-  <section class="quick" aria-labelledby="quick-title">
-   <h2 id="quick-title">{t(lang,['Začnite povpraševanje','Start your inquiry','Anfrage starten'])}</h2>
-   <form action={url(lang,'inquiry')} method="get" data-quick novalidate
-    data-transfer-error={t(lang,['Relacije ni mogoče prenesti v tem brskalniku. Odprite polni obrazec in jo vnesite tam.','This browser cannot transfer the route. Open the full form and enter it there.','Dieser Browser kann die Strecke nicht übertragen. Öffnen Sie das vollständige Formular und geben Sie die Strecke dort ein.'])}>
-    {routeFields.map(({key,title})=><div class="field quick-route">
-     <label for={'quick-'+key}>{t(lang,title)}</label>
-     <input id={'quick-'+key} data-quick-place={key+'Place'} list={'quick-'+key+'-suggestions'} autocomplete="off" required
-      placeholder={t(lang,['Kraj ali poštna številka','Town or postcode','Ort oder Postleitzahl'])} maxlength="120"/>
-     <datalist id={'quick-'+key+'-suggestions'}></datalist>
-    </div>)}
-    <button type="submit" class="button primary" data-quick-submit data-primary-quote disabled>{t(lang,['Nadaljuj','Continue','Weiter'])}</button>
-    <p class="quick-error" data-quick-error role="alert" hidden>{t(lang,['Vnesite kraj ali poštno številko za obe točki.','Enter a town or postcode for both stops.','Geben Sie für beide Orte einen Ort oder eine Postleitzahl ein.'])}</p>
-    <p class="quick-note">{t(lang,['Opišite prevoz, preglejte prejete ponudbe in sami izberite prevoznika.','Describe your shipment, review the quotes you receive and choose your carrier.','Beschreiben Sie Ihren Transport, prüfen Sie die eingegangenen Angebote und wählen Sie Ihr Transportunternehmen.'])}</p>
-    <a class="quick-form-link more" href={url(lang,'inquiry')}>{t(lang,['Odpri polni obrazec','Open the full form','Vollständiges Formular öffnen'])}</a>
-   </form>
-  </section>
+  <picture class="hero-visual"><source media="(max-width:640px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt={t(lang,['Tovornjak na cesti','Freight truck on the road','Lastwagen auf der Straße'])} fetchpriority="high" width="1900" height="1267"/></picture>
  </div>
 </section>
 <section class="section wrap quote-journey">
  <div class="section-title"><h2>{t(lang,['Od povpraševanja do prevzema','From inquiry to pickup','Von der Anfrage zur Abholung'])}</h2></div>
  <ol class="quote-steps">{quoteSteps.map(([title,description],index)=><li><span aria-hidden="true">{index+1}</span><div><h3>{t(lang,title)}</h3><p>{t(lang,description)}</p></div></li>)}</ol>
+</section>
+<section class="wrap home-carrier-section">
+ <div class="home-carrier">
+  <div><h2>{t(lang,['Prevažate za stranke?','Do you carry freight?','Sie bieten Transporte an?'])}</h2><p>{t(lang,['Pridružite se kot prevoznik. Po odobritvi računa lahko pregledate odprta povpraševanja in oddate ponudbo.','Join as a carrier. Once approved, you can browse open inquiries and submit quotes.','Werden Sie Transportpartner. Nach der Freigabe können Sie offene Anfragen ansehen und Angebote abgeben.'])}</p></div>
+  <div class="actions">
+   <a class="button secondary" href={url(lang,'partners')}>{t(lang,['Postanite prevozni partner','Become a transport partner','Transportpartner werden'])}</a>
+   {finder && <a class="more" href={url(lang,'register')+'?role=carrier'}>{t(lang,['Ustvari račun prevoznika','Create a carrier account','Transportpartner-Konto erstellen'])}</a>}
+   {finder && <a class="more" href={url(lang,'findTransport')}>{t(lang,['Najdi tovor','Find loads','Fracht finden'])}</a>}
+  </div>
+ </div>
 </section>
 <section class="section wrap">
  <div class="section-title"><h2>{t(lang,titles.services)}</h2><p>{t(lang,intro.services)}</p></div>
@@ -55,7 +63,7 @@ const quoteSteps=[
 <TransportCases {lang} {quote}/>
 <section class="coverage">
  <div class="wrap split">
-  <div><p class="eyebrow"><span></span>{t(lang,['OBMOČJE PREVOZOV','TRANSPORT COVERAGE','TRANSPORTGEBIET'])}</p><h2>{t(lang,['Prevozi po Evropi','Transport across Europe','Europaweite Transporte'])}</h2><p>{t(lang,coverage)}</p><ul class="corridor-links">{Object.entries(corridors).map(([key,route])=><li><a href={url(lang,key as keyof typeof corridors)}>{t(lang,route.title)}</a></li>)}</ul><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div>
+  <div><h2>{t(lang,['Prevozi po Evropi','Transport across Europe','Europaweite Transporte'])}</h2><p>{t(lang,coverage)}</p><ul class="corridor-links">{Object.entries(corridors).map(([key,route])=><li><a href={url(lang,key as keyof typeof corridors)}>{t(lang,route.title)}</a></li>)}</ul><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div>
   <figure class="coverage-art">
    <picture>
    <source media="(max-width:760px)" srcset={asset('images/europe-mobile.webp')} width="730" height="508"/>
@@ -69,15 +77,6 @@ const quoteSteps=[
 </section>
 <section class="section muted">
  <div class="wrap audiences"><article><h2>{t(lang,['Za zasebne stranke','Private customers','Privatkunden'])}</h2><p>{t(lang,['Uskladimo prevoz kupljenega vozila, dostavo pohištva ali selitev.','Arrange transport for a vehicle purchase, furniture delivery or household move.','Organisieren Sie den Transport eines gekauften Fahrzeugs, eine Möbellieferung oder einen Umzug.'])}</p><a class="more" href={url(lang,'inquiry')+'?customerType=private'}>{quote}</a></article><article><h2>{t(lang,titles.business)}</h2><p>{t(lang,intro.business)}</p><a class="more" href={url(lang,'business')}>{t(lang,['Rešitve za podjetja','Business transport solutions','Transportlösungen für Unternehmen'])}</a></article></div>
-</section>
-<section class="section wrap">
- <div class="home-carrier">
-  <div><h2>{t(lang,['Prevažate za stranke?','Do you carry freight?','Sie bieten Transporte an?'])}</h2><p>{t(lang,['Pridružite se kot prevoznik. Po odobritvi računa lahko pregledate odprta povpraševanja in oddate ponudbo.','Join as a carrier. Once approved, you can browse open inquiries and submit quotes.','Werden Sie Transportpartner. Nach der Freigabe können Sie offene Anfragen ansehen und Angebote abgeben.'])}</p></div>
-  <div class="actions">
-   <a class="button primary" href={url(lang,'partners')}>{t(lang,['Postanite prevozni partner','Become a transport partner','Transportpartner werden'])}</a>
-   {finder && <a class="button light" href={url(lang,'findTransport')}>{t(lang,['Najdi tovor','Find loads','Fracht finden'])}</a>}
-  </div>
- </div>
 </section>
 <section class="final-cta"><div class="wrap"><h2>{t(lang,['Potrebujete prevoz?','Need to arrange transport?','Sie benötigen einen Transport?'])}</h2><a class="button primary" href={url(lang,'inquiry')}>{quote}</a></div></section>
 <script>

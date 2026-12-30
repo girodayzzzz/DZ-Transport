@@ -167,9 +167,10 @@ for(const [prefix,inquiry,faq] of [
  await page.setViewportSize({width,height:900});
  await page.goto(path(prefix+'/'));
  await expect(page.locator('.hero form[data-quick]')).toBeVisible();
- await expect(page.locator('.home-carrier .primary')).toBeVisible();
+ await expect(page.locator('.home-carrier .button')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
- if(prefix==='/en') await page.screenshot({path:info.outputPath('homepage.png'),fullPage:true});
+ await expect(quickStop(page,'pickup')).toBeInViewport();
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('portal-homepage-'+width+'.png'),fullPage:true});
 
  await page.goto(path(prefix+'/'+inquiry+'/'));
  await fillRequired(page);
@@ -188,7 +189,7 @@ for(const [prefix,inquiry,faq] of [
  await category.selectOption('machinery');
  await expect(page.locator('.transport-choice[aria-pressed="true"]')).toHaveCount(0);
  await choices.first().click();
- if(prefix==='/en') await page.screenshot({path:info.outputPath('inquiry-category.png'),fullPage:true});
+ if(prefix==='/en') await page.screenshot({path:info.outputPath('portal-inquiry-category-'+width+'.png'),fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.locator('.quote-help a[href$="#quote-price"]').click();
  await expect(page).toHaveURL(path(prefix+'/'+faq+'/#quote-price'));
@@ -489,10 +490,10 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
   await page.setViewportSize({width,height:780});
   await page.goto(path(prefix+'/'));
   await expect(page.locator('.hero form[data-quick]')).toHaveAttribute('action',root+prefix+'/'+inquiry+'/');
-  await expect(page.locator('.home-carrier .primary')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
-  await expect(page.locator('.quick-note')).toBeVisible();
+  await expect(page.locator('.home-carrier .button')).toHaveAttribute('href',root+prefix+'/'+partner+'/');
+  await expect(page.locator('.quote-steps > li')).toHaveCount(3);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await page.locator('.home-carrier .primary').click();
+  await page.locator('.home-carrier .button').click();
   await expect(page).toHaveURL(navigate(partner));
   await page.locator('a[href="#partner-application"]').click();
   await expect(page.locator('#partner-application')).toBeVisible();

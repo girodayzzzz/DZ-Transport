@@ -127,17 +127,17 @@ const navigation=page==='account' ? ['customer'] : ['account'];
  .dashboard-sections a[hidden],.dashboard-more[hidden] {display:none}
  .portal .dashboard-sections-ready > article {
   border:1px solid var(--line);
-  border-radius:1rem;
+  border-radius:var(--card-radius);
   background:var(--paper);
   padding:clamp(1rem, 3vw, 1.6rem);
-  box-shadow:0 4px 20px #1026410c;
+  box-shadow:var(--card-shadow);
   min-width:0;
   scroll-margin-top:1rem;
  }
  .portal .dashboard-sections-ready > article[hidden] {display:none}
  .dashboard-sections-ready > #overview {
-  background:linear-gradient(140deg,#f1f5fa,var(--paper) 60%);
-  border-color:#cdd8e4;
+  background:var(--paper);
+  border-color:var(--line);
  }
  .dashboard-sections-ready > article > h2 {font-size:clamp(1.35rem, 3vw, 2.1rem)}
  .dashboard-sections-ready > article > .portal-table thead {background:var(--muted)}
