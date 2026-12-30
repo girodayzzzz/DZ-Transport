@@ -3586,7 +3586,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const rank=(key:string)=>key==='workWaitingForOffer' ? priority.length+1 : priority.includes(key)?priority.indexOf(key):priority.length;
    const shown=new Set<Row[string]>();
    for(const item of work.sort((a,b)=>rank(a.label)-rank(b.label))) {
-    if(isRoleDashboard && item.inquiryId) {
+    if(page==='customer' && item.inquiryId) {
      if(shown.has(item.inquiryId)) continue;
      shown.add(item.inquiryId);
     }

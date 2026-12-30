@@ -617,7 +617,10 @@ test('approved carrier lands on their overview with a direct route to the market
  await expect(navigation.getByRole('link',{name:labels.overview})).toHaveAttribute('aria-current','location');
  await expect(page.locator('#assignments')).toBeHidden();
  await expect(navigation.getByRole('link',{name:labels.findTransport,exact:true})).toHaveAttribute('href',links.findTransport);
- await navigation.getByRole('link',{name:labels.dashboardCarrierTrips}).click();
+ const more=navigation.locator('details > summary');
+ await more.press('Enter');
+ await navigation.getByRole('link',{name:labels.dashboardCarrierTrips,exact:true}).press('Enter');
+ await expect(navigation.locator('details')).not.toHaveAttribute('open','');
  await expect(page.locator('#assignments')).toBeVisible();
  await expect(page.locator('#overview')).toBeHidden();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -678,7 +681,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Private Customer');
  await expect(page.getByLabel(labels.registeredBusinessName,{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  await open('logout');
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
  await expect(page).toHaveURL(origin+links.login);
@@ -686,7 +689,7 @@ test('registration, email confirmation, sign-out and ordinary login',async({page
  await page.getByLabel('Password',{exact:true}).fill(secret);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(origin+links.customer);
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
 });
 
 test('carrier signup requires matching passwords and records a plan preference',async({page})=>{
@@ -758,7 +761,7 @@ test('Google registration shares resumable business customer onboarding',async({
  await page.getByLabel(labels.name,{exact:true}).fill('Synthetic Customer');
  await page.getByLabel(labels.registeredBusinessName,{exact:true}).fill('Synthetic Transport Buyer');
  await page.getByRole('button',{name:labels.activateFree,exact:true}).click();
- await expect(page.getByRole('heading',{name:labels.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:labels.overview,exact:true})).toBeVisible();
  expect(calls.find(call=>call.path.endsWith('/complete_free_customer_onboarding')).data)
   .toEqual({p_name:'Synthetic Customer',p_business_name:'Synthetic Transport Buyer'});
 });
@@ -885,7 +888,7 @@ for(const [index,lang] of ['sl','en','de'].entries()) test('Live billing portal 
  await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
  await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:dictionary.login,exact:true}).click();
- await expect(page.getByRole('heading',{name:dictionary.workCustomer,exact:true})).toBeVisible();
+ await expect(page.locator('#overview').getByRole('heading',{name:dictionary.overview,exact:true})).toBeVisible();
  await open('carrier','?billing=processing#billingPlans');
  const panel=page.locator('#billingPlans');
  await expect(panel.getByText(copy.billingProcessing)).toBeVisible();
@@ -1820,14 +1823,22 @@ for(const role of ['customer','carrier','manager']) for(const viewport of ['desk
    await expect(page.locator('#managerWork h2')).toHaveText(dictionary.workQueue);
   }
   if(role==='customer') await expect(page.locator('[data-notice-badge]')).toHaveText('1');
-  if(role==='carrier') await expect(page.locator('#overview .workspace-attention')
-   .getByRole('link',{name:dictionary.workConfirmPickup})).toBeVisible();
+  if(role==='carrier') {
+   const tasks=page.locator('#overview .workspace-attention');
+   await expect(tasks.getByRole('link',{name:dictionary.inquiryOpenChat})).toBeVisible();
+   await expect(tasks.getByRole('link',{name:dictionary.workConfirmPickup})).toHaveAttribute('href','#action-'+orderId);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport==='desktop'?1366:390);
   if(pilotBuild) {
    const audit=await new AxeBuilder({page}).include('#overview').withRules(['color-contrast']).analyze();
    expect(audit.violations).toEqual([]);
   }
   await page.screenshot({path:testInfo.outputPath('portal-'+role+'-'+viewport+'.png'),fullPage:true,animations:'disabled'});
+  if(role==='carrier') {
+   await page.locator('#overview .workspace-attention').getByRole('link',{name:dictionary.workConfirmPickup}).click();
+   await expect(page.locator('#action-'+orderId)).toHaveAttribute('open','');
+   await expect(page.locator('#action-'+orderId).getByRole('checkbox')).toBeVisible();
+  }
   if(role==='manager') {
    const more=page.locator('.dashboard-sections .dashboard-more > summary');
    await more.press('Enter');

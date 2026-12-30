@@ -120,14 +120,18 @@ export function mountDashboardNavigation(body: HTMLElement, labels: Record<strin
   arrange();
   syncUnread();
  },{signal:listener.signal});
- const syncUnread=()=>{
-  const ownUnread=Number(body.dataset.managerUnread || 0);
-  const count=page==='manager' ? ownUnread : Number(body.dataset.portalUnread || 0)+ownUnread;
-  const anchor=links.get(page==='manager'?'managerPrivateMessages':'workMessages');
+ const setUnread=(key:string,count:number)=>{
+  const anchor=links.get(key);
   if(!anchor) return;
   anchor.dataset.unread=count ? String(count) : '';
-  const title=labels[page==='manager'?'managerPrivateMessages':titles.workMessages ?? 'workMessages'];
+  const title=labels[titles[key] ?? key];
   anchor.setAttribute('aria-label',[title,count && labels.workUnread+' '+count].filter(Boolean).join(' · '));
+ };
+ const syncUnread=()=>{
+  const privateUnread=Number(body.dataset.managerUnread || 0);
+  const portalUnread=Number(body.dataset.portalUnread || 0);
+  setUnread('workMessages',page==='manager' ? portalUnread : portalUnread+privateUnread);
+  if(page==='manager') setUnread('managerPrivateMessages',privateUnread);
  };
  syncUnread();
  body.addEventListener('portal-unread',syncUnread,{signal:listener.signal});
