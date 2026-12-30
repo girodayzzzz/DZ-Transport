@@ -29,6 +29,8 @@ button:disabled{cursor:default;opacity:.65}
 .header-row{display:flex;align-items:center;justify-content:space-between;gap:clamp(.65rem,1.1vw,1.15rem);min-height:75px}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-size:1.19rem;line-height:1;text-decoration:none;font-weight:850;letter-spacing:-.04em;white-space:nowrap}
 .brand strong{font-weight:750;letter-spacing:.02em;font-size:.88em}
+.subpage-header .brand img{width:32px;height:32px}
+.subpage-header .brand strong{font-size:.78em}
 .navigation,.header-actions{display:flex;align-items:center;gap:clamp(.65rem,1.1vw,1.15rem);font-size:.9rem;font-weight:650}
 .navigation>a{text-decoration:none}
 .navigation>a,.navigation>details>summary{line-height:1.28}

@@ -5,11 +5,6 @@
  --workspace-ink: #132d4b;
  container-type: inline-size;
 }
-.page-hero.dashboard-hero {
- background: linear-gradient(110deg, #102641, #193c65);
- padding-block: clamp(.85rem, 3vw, 1.65rem);
-}
-.page-hero.dashboard-hero h1 {font-size: clamp(1.55rem, 3vw, 2.45rem); line-height: 1.14; margin: 0}
 .section.dashboard-portal {padding-block: 1rem 2.5rem}
 .dashboard-portal .dashboard-sections-ready {align-items: start; gap: .85rem; grid-template-columns: minmax(0, 1fr)}
 .dashboard-portal .dashboard-sections-ready > article {
@@ -241,7 +236,7 @@
 /* Portal navigation and tools share the same layout across all roles. */
 .workspace-header .navigation[hidden],
 .workspace-header .menu-toggle[hidden] {display: none}
-.workspace-header .header-row {justify-content: start; min-height: 4.4rem}
+.workspace-header .header-row {justify-content: start; min-height: 3.65rem}
 .workspace-header .header-actions {margin-inline-start: auto; gap: clamp(.65rem, 2vw, 1.35rem)}
 .workspace-context {
  display: grid;
@@ -258,13 +253,19 @@
 .workspace-header .dropdown a[hidden] {display: none}
 .workspace-header :is(a,summary,button):focus-visible {outline: 2px solid var(--orange); outline-offset: 3px}
 
-.page-hero.dashboard-hero {
- background: #edf2f7;
- color: var(--navy);
- border-bottom: 1px solid #d3dee9;
- padding-block: clamp(1.15rem, 3vw, 1.8rem);
+.page-hero.portal-page-hero {
+ background:#f4f7fa;
+ color:var(--navy);
+ border-bottom:1px solid #d3dee9;
+ padding-block:clamp(.65rem, 2vw, 1.15rem);
 }
-.page-hero.dashboard-hero h1 {color: inherit}
+.page-hero.portal-page-hero h1 {
+ color:inherit;
+ font-size:clamp(1.65rem, 3vw, 2.45rem);
+ line-height:1.16;
+ margin:0;
+ overflow-wrap:anywhere;
+}
 #main:has(.dashboard-portal) {background: #f4f7fa}
 .dashboard-portal .workspace-navigation {
  display: flex;
@@ -324,18 +325,87 @@
 #managerWork .transport-card h3 {margin: 0}
 .portal [data-portal-status]:empty {display: none}
 
-.marketplace-results .transport-card {
- background: var(--paper);
- border-inline-start: 1px solid var(--line);
- padding: .85rem 1rem;
+#main:has(.transport-finder) {background:#f4f7fa}
+.section.transport-finder {padding-block:clamp(.7rem, 2vw, 1.25rem) 2.5rem}
+.transport-finder [data-portal-status] {margin-block:0 .7rem}
+.marketplace-back {
+ display:inline-flex;
+ align-items:center;
+ min-height:44px;
+ color:#21466e;
+ font-size:.9rem;
+ font-weight:650;
+ text-underline-offset:.2rem;
 }
-.marketplace-results .transport-card:hover {border-color: #788da8}
-.marketplace-results .transport-card h3 {margin: 0 0 .6rem; font-size: 1.14rem}
-.marketplace-results .transport-card h3 a {text-underline-offset: .2em}
-.marketplace-results .transport-card p {margin: .3rem 0}
-.marketplace-card-schedule {font-weight: 650}
-.marketplace-results .transport-card button {margin-top: .4rem}
-.marketplace-empty {border: 1px dashed var(--line); padding: 1rem; border-radius: .65rem}
+.marketplace-back::before {content:"←";margin-inline-end:.45rem}
+.marketplace-toolbar {
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ justify-content:space-between;
+ gap:.45rem 1rem;
+ margin-block:.3rem .6rem;
+}
+.marketplace-results-count {margin:0;color:var(--navy);font-weight:750}
+.portal .marketplace-filter-panel {
+ padding:.25rem .8rem;
+ margin:0 0 .8rem;
+ border:1px solid var(--line);
+ border-radius:.75rem;
+ background:var(--paper);
+}
+.marketplace-filter-panel > summary {min-height:44px;padding:.5rem 0;font-weight:700}
+.marketplace-filters {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%, 12rem),1fr));
+ gap:.6rem;
+ margin:.15rem 0 .65rem;
+}
+.marketplace-filters[hidden],.marketplace-filters label[hidden] {display:none}
+.marketplace-filters label {min-width:0;font-size:.9rem;font-weight:650}
+.marketplace-filters :is(select,input) {min-width:0;font-weight:400;background:var(--paper);color:var(--ink)}
+.marketplace-advanced {border-top:1px solid var(--line);padding-top:.65rem}
+.marketplace-filter-actions,.marketplace-view {display:flex;flex-wrap:wrap;gap:.45rem}
+.marketplace-filter-actions {margin:.3rem 0 .65rem}
+.marketplace-view button[aria-pressed=true] {background:var(--navy);color:var(--paper)}
+.marketplace-board {display:grid;gap:.8rem;align-items:start}
+.marketplace-results {min-width:0;grid-row:1}
+.marketplace-board .transport-cards {margin-top:0}
+.marketplace-results .transport-card {
+ background:var(--paper);
+ padding:.85rem 1rem;
+ border:1px solid #cbd9e7;
+ box-shadow:0 2px 6px #1026410a;
+}
+.marketplace-results .transport-card:hover,.marketplace-results .transport-card:focus-within {border-color:#788da8}
+.marketplace-results .transport-card h3 {margin:0 0 .55rem;font-size:clamp(1.12rem,2.1vw,1.35rem)}
+.marketplace-results .transport-card h3 a {color:#15385f;text-decoration-thickness:1px;text-underline-offset:.2em}
+.marketplace-results .transport-card :is(.transport-status,.marketplace-card-age) {margin:.55rem 0;font-size:.85rem}
+.marketplace-card-age {color:var(--quiet)}
+.marketplace-results .marketplace-card-details {gap:.55rem 1.2rem;margin:.5rem 0;padding:.6rem .7rem;background:#f2f6fa;border-radius:.5rem}
+.marketplace-card-details > div {min-width:0}
+.marketplace-card-details dt {font-size:.77rem}
+.marketplace-card-details dd {font-size:.9rem}
+.marketplace-results .transport-card button {margin-top:.45rem}
+.marketplace-map-panel {
+ min-width:0;
+ padding:.65rem;
+ border:1px solid var(--line);
+ border-radius:.75rem;
+ background:var(--paper);
+}
+.marketplace-map-panel p {margin:.45rem 0;color:var(--quiet);font-size:.85rem}
+.marketplace-map {display:block;width:100%;height:auto;border-radius:.5rem;border:1px solid var(--line)}
+.marketplace-empty {border:1px dashed #cbd9e7;padding:1rem;border-radius:.65rem;background:var(--paper)}
+@media (max-width:1099px) {
+ .marketplace-board[data-view=list] .marketplace-map-panel,
+ .marketplace-board[data-view=map] .marketplace-results {display:none}
+}
+@media (min-width:1100px) {
+ .marketplace-view {display:none}
+ .marketplace-board {grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+ .marketplace-map-panel {position:sticky;top:1rem;grid-column:2;grid-row:1}
+}
 :is(.request-detail,.transport-workspace) {border: 1px solid var(--line); border-radius: .8rem; padding: clamp(.85rem, 3vw, 1.5rem); background: var(--paper)}
 :is(.request-detail,.transport-workspace) > h2 {font-size: clamp(1.4rem, 4vw, 2.25rem); line-height: 1.15}
 :is(.request-detail,.transport-workspace) > p:first-child {color: var(--quiet); font-size: .88rem}

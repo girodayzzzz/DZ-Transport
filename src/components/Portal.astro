@@ -20,11 +20,12 @@ const authFlow=authPage || ['forgot','reset','verify','callback'].includes(page)
 const photoStyle=`--auth-photo: url(${asset('images/cargo-800.webp')})`;
 const dashboard=['customer','carrier','manager','operator'].includes(page);
 const profile=page==='account';
-const navigation=page==='account' ? ['customer'] : page==='findTransport' ? ['carrier','account'] : ['account'];
+const finder=page==='findTransport';
+const navigation=page==='account' ? ['customer'] : ['account'];
 ---
 <Layout {lang} {page}>
- {!authFlow && <section class:list={['page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{profile ? labels.accountSettingsTitle : labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ {!authFlow && <section class:list={['page-hero','portal-page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{profile ? labels.accountSettingsTitle : labels[page]}</h1></div></section>}
+ <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', finder && 'transport-finder', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authFlow ? <div class="auth-shell">
    <div class="auth-card">
     {authPage && <nav class="auth-switch" aria-label={labels.account}>
@@ -45,9 +46,9 @@ const navigation=page==='account' ? ['customer'] : page==='findTransport' ? ['ca
     </div>
    </div>
    <div class="auth-photo" aria-hidden="true" style={photoStyle}><p>{labels.authPhotoTitle}</p></div>
-  </div> : active ? <div class:list={['portal-grid',dashboard && 'dashboard-grid']}>
-   {!dashboard && <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
-    {!['logout','findTransport'].includes(page) && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
+  </div> : active ? <div class:list={['portal-grid',(dashboard || finder) && 'dashboard-grid']}>
+   {!dashboard && !finder && <nav class="portal-links" aria-label={labels.account} data-account-navigation={page==='account' ? '' : undefined}>
+    {page!=='logout' && <a data-auth-show="guest" href={links.login}>{labels.login}</a>}
     {navigation.map(key=><a hidden data-auth-show="account" href={links[key]}>{profile && key==='customer' ? labels.accountBack : labels[key]}</a>)}
     {!['logout','account'].includes(page) && <button type="button" class="sign-out-link" hidden data-auth-show="account" data-sign-out={links.login}>{labels.logout}</button>}
     <a href={url(lang,'contact')}>{labels.support}</a>
@@ -116,8 +117,6 @@ const navigation=page==='account' ? ['customer'] : page==='findTransport' ? ['ca
  .portal [data-chat-log] {max-height:24rem;overflow:auto;white-space:pre-wrap}
  .portal [data-portal-body]>nav {display:flex;flex-wrap:wrap;gap:.5rem 1rem}
  .portal [aria-busy=true] {opacity:.75}
- .page-hero.dashboard-hero {padding-block:clamp(1.35rem,3vw,2.4rem)}
- .dashboard-hero h1 {font-size:clamp(1.8rem,4vw,3rem);margin:0}
  .dashboard-portal {padding-block:1.25rem 3rem}
  .dashboard-pager {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin-top:1rem}
  .dashboard-pager p {margin:0}
@@ -223,28 +222,6 @@ const navigation=page==='account' ? ['customer'] : page==='findTransport' ? ['ca
  .dashboard-counts > div {background:var(--muted);border-radius:.6rem;padding:.7rem .85rem}
  .dashboard-counts dt {color:var(--quiet);font-size:.87rem;font-weight:650}
  .dashboard-counts dd {color:var(--navy);font-size:1.6rem;font-weight:800;margin:0}
- .marketplace-toolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;margin-bottom:.65rem}
- .marketplace-toolbar p {margin:0}
- .portal .marketplace-filter-panel {padding:.35rem .75rem;margin:.5rem 0 1rem;border:1px solid var(--line);border-radius:.65rem;background:var(--muted)}
- .marketplace-filter-panel > summary {min-height:44px;padding:.5rem 0;font-weight:700}
- .marketplace-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 10rem),1fr));gap:.75rem;margin-bottom:1rem}
- .marketplace-filters label[hidden] {display:none}
- .marketplace-filters select {min-width:0}
- .marketplace-board {display:grid;gap:1rem;align-items:start}
- .marketplace-view {display:flex;flex-wrap:wrap;gap:.5rem}
- .marketplace-view button[aria-pressed=true] {background:var(--navy);color:var(--paper)}
- .marketplace-results-count {font-weight:650}
- @media (max-width:1099px) {
-  .marketplace-board[data-view=list] .marketplace-map-panel,
-  .marketplace-board[data-view=map] .marketplace-results {display:none}
- }
- @media (min-width:1100px) {
-  .marketplace-view {display:none}
-  .marketplace-board {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .marketplace-map-panel {position:sticky;top:1rem}
-  .marketplace-board .transport-cards {margin-top:0}
- }
- .marketplace-map {display:block;width:100%;height:auto;border-radius:.65rem;border:1px solid var(--line);margin-bottom:.65rem}
  .transport-card .button + a {display:inline-block;margin-inline-start:.65rem}
  .transport-cards {display:grid;gap:.75rem;padding:0;margin:.75rem 0 0;list-style:none}
  .transport-card {min-width:0;padding:1rem;border:1px solid var(--line);border-inline-start:3px solid var(--orange);border-radius:.65rem;overflow-wrap:anywhere}
