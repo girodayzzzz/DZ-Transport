@@ -581,7 +581,7 @@ for(const [locale,entry] of publicRoutes.entries()) test('V10 public inquiry and
  await expect(page.locator('.page-hero')).toContainText(['oddaja obrazcev izključena','Form submission is disabled','Formularversand deaktiviert'][locale]);
 });
 
-test('pilot build exposes the localized carrier entry, plan links, and support footer',async({page})=>{
+test('workspace screenshot · pilot carrier navigation and entry in three languages',async({page},info)=>{
  test.skip(!pilotBuild,'Requires a local pilot build');
  await useFiles(page);
  const routes=[
@@ -595,7 +595,9 @@ test('pilot build exposes the localized carrier entry, plan links, and support f
   for(const width of [1440,1200,1024,320]) {
    await page.setViewportSize({width,height:820});
    await page.goto(path(prefix+'/'));
-   await expect(page.locator('.home-carrier .light')).toHaveAttribute('href',finderPath);
+   await expect(page.locator('.home-carrier a[href="'+finderPath+'"]')).toBeVisible();
+   if(prefix==='/en' && (width===320 || width===1440))
+    await page.screenshot({path:info.outputPath('portal-carrier-entry-'+width+'.png')});
    if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
    await header.locator('summary').filter({hasText:group}).click();
    await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
