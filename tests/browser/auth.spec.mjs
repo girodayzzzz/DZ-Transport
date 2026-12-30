@@ -1229,7 +1229,7 @@ test('finder return requires an approved role and only accepts a named local des
  }
  await open('findTransport');
  await expect(page.locator('[data-portal-status]')).toHaveText(labels.finderApprovalHelp);
- await expect(page.getByRole('link',{name:labels.finderApplicationAction})).toHaveAttribute('href',links.account+'#my-carrier-application');
+ await expect(page.getByRole('link',{name:labels.finderApplicationAction})).toHaveAttribute('href',origin+links.account+'#my-carrier-application');
  expect(calls.some(call=>/\/marketplace_(?:active_listings|loads(?:_with_dates)?)$/.test(call.path))).toBe(false);
 });
 
