@@ -109,12 +109,12 @@ for(const [locale,route,width] of [['sl','/povprasevanje/',320],['en','/en/inqui
 
 test('localized desktop, tablet and mobile menus and quick quote transfer',async({page})=>{
  await useFiles(page);
- for(const width of [1440,1024,768,430,390,375,320]){
+ for(const width of [1440,1200,1024,768,430,390,375,320]){
   await page.setViewportSize({width,height:900});
   await page.goto(path('/'));
   await expect(page.getByRole('heading',{level:1})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  if(width<1200){
+  if(width<1280){
    const menu=page.getByRole('button',{name:'Meni',exact:true});
    await menu.click();
    await expect(page.getByRole('navigation',{name:'Glavna navigacija'})).toBeVisible();
@@ -598,7 +598,7 @@ test('workspace screenshot · pilot carrier navigation and entry in three langua
    await expect(page.locator('.home-carrier a[href="'+finderPath+'"]')).toBeVisible();
    if(prefix==='/en' && (width===320 || width===1440))
     await page.screenshot({path:info.outputPath('portal-carrier-entry-'+width+'.png')});
-   if(width<1200) await page.getByRole('button',{name:menu,exact:true}).click();
+   if(width<1280) await page.getByRole('button',{name:menu,exact:true}).click();
    await header.locator('summary').filter({hasText:group}).click();
    await expect(header.locator('a[href="'+finderPath+'"]')).toBeVisible();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

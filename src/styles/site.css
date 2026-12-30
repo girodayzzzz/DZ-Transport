@@ -202,7 +202,7 @@ legend{padding-inline:.3rem;font-weight:760}
 .summary dt{font-weight:650}
 .summary dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 @media(max-width:1050px){.navigation{margin-left:auto}}
-@media(max-width:1199px){
+@media(max-width:1279px){
  .header-row{min-height:62px}
  .menu-toggle{display:grid;gap:4px;place-content:center;width:44px;height:44px;border:1px solid #57708e;border-radius:5px;background:transparent}
  .menu-toggle span{width:17px;height:2px;background:var(--navy)}
