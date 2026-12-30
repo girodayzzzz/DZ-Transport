@@ -2017,9 +2017,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(version!==drawerVersion) return;
    drawerInvoker=trigger;
    drawer.open(title,undefined,trigger);
-   renderInquiries(drawer.content,[record],...data);
-   const details=drawer.content.querySelector('details');
-   if(!details) return;
+   const details=inquiryCard(record);
+   details.id='drawer-inquiry-'+record.id;
+   drawer.content.append(details);
+   renderInquiry(details,record,...data);
    details.open=true;
    if(focus==='publication') {
     const publication=details.querySelector<HTMLDetailsElement>('[data-marketplace-publication]');
@@ -2113,6 +2114,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   workForm.after(queueStatus,workResults,queuePager);
   const pageSize=20;
   const records=el('div');
+  records.className='manager-inquiry-list';
   const pager=el('div');
   pager.className='dashboard-pager';
   const position=el('p');
@@ -2124,12 +2126,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   pager.append(previous,position,nextPage);
   let pageBusy=false;
   let hasNext=false;
-  const filter=form(panel,[field('search','search',{optional:true,value:managerFilter.term}),field('status','status',{
+  const filter=form(panel,[field('search','search',{type:'search',optional:true,max:120,value:managerFilter.term}),field('status','status',{
    value:managerFilter.status,options:options(['all','archived',...Object.keys(labels).filter(key=>key in managerSteps ||
     ['awaiting_carrier_offer','offer_sent','customer_accepted','completed','cancelled'].includes(key))])
   })],labels.search,async data=>{
    await display(read(data,'search').trim(),read(data,'status'),0);
   });
+  filter.className='directory-filters manager-inquiry-filters';
+  const resetInquiryFilter=el('button',labels.managerQueueReset);
+  resetInquiryFilter.type='button';
+  resetInquiryFilter.className='button secondary';
+  const searchInput=filter.elements.namedItem('search') as HTMLInputElement;
+  const statusInput=filter.elements.namedItem('status') as HTMLSelectElement;
+  resetInquiryFilter.addEventListener('click',()=>{
+   searchInput.value='';
+   statusInput.value='all';
+   filter.requestSubmit();
+  });
+  filter.querySelector('button')?.after(resetInquiryFilter);
   const switchPage=(offset:number)=>void display(managerFilter.term,managerFilter.status,managerFilter.page+offset)
    .catch(()=>{position.textContent=labels.error;});
   previous.addEventListener('click',()=>switchPage(-1));
@@ -2149,9 +2163,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
   }
   if(pendingManagerInquiry) {
-   const {data}=await client.from('transport_inquiries').select('reference').eq('id',pendingManagerInquiry).maybeSingle();
+   const {data}=await client.from('transport_inquiries').select('reference,archived_at').eq('id',pendingManagerInquiry).maybeSingle();
    pendingManagerInquiry='';
-   if(data) Object.assign(managerFilter,{term:data.reference,status:'all',page:0});
+   if(data) {
+    Object.assign(managerFilter,{term:data.reference,status:data.archived_at?'archived':'all',page:0});
+    searchInput.value=managerFilter.term;
+    statusInput.value=managerFilter.status;
+   }
   }
   await display(managerFilter.term,managerFilter.status,managerFilter.page);
   let queueObserver:IntersectionObserver|undefined;
@@ -2447,7 +2465,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    previous.disabled=nextPage.disabled=true;
    try {
     let query=client.from('transport_inquiries')
-     .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id,updated_at')
+     .select('id,reference,origin,destination,status,archived_at,created_at')
      .order('created_at',{ascending:false}).order('id',{ascending:false});
     query=status==='archived' ? query.not('archived_at','is',null) : query.is('archived_at',null);
     if(status!=='all' && status!=='archived') query=query.eq('status',status);
@@ -2459,13 +2477,38 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
     const result=unwrap(await query.range(pageNumber*pageSize,pageNumber*pageSize+pageSize)) as unknown as Row[];
     const matches=result.slice(0,pageSize);
-    const data=await inquiryRecords(matches);
     Object.assign(managerFilter,{term,status,page:pageNumber});
     hasNext=result.length>pageSize;
     position.textContent=labels.dashboardPage+' '+String(pageNumber+1);
     records.replaceChildren();
-    if(!matches.length) records.append(el('p',labels.empty));
-    renderInquiries(records,matches,...data);
+    if(!matches.length) records.append(el('p',labels.managerInquiryEmpty));
+    for(const row of matches) {
+     const card=inquiryCard(row);
+     card.id='manager-inquiry-'+row.id;
+     const feedback=el('p');
+     feedback.setAttribute('role','status');
+     card.append(feedback);
+     const loadDetails=async()=>{
+      if(!card.open || card.dataset.recordLoaded) return;
+      card.dataset.recordLoaded='true';
+      feedback.textContent=labels.working;
+      try {
+       const record=unwrap(await client.from('transport_inquiries')
+        .select('id,reference,origin,destination,status,contact_email,contact_name,description,archived_at,customer_id,updated_at')
+        .eq('id',row.id).maybeSingle()) as Row|null;
+       if(!record) throw Error(labels.workMissing);
+       const data=await inquiryRecords([record]);
+       if(!card.isConnected) return;
+       renderInquiry(card,record,...data);
+       feedback.remove();
+      } catch {
+       feedback.textContent=labels.error;
+       delete card.dataset.recordLoaded;
+      }
+     };
+     card.addEventListener('toggle',()=>void loadDetails());
+     records.append(card);
+    }
    } finally {
     pageBusy=false;
     previous.disabled=managerFilter.page===0;
@@ -2570,12 +2613,53 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
   }
 
-  function renderInquiries(container:HTMLElement,matches:Row[],quotes:Row[],orders:Row[],notes:Row[],scopedPayments:Row[],costs:Row[],
+  function inquiryCard(row:Row) {
+   const details=el('details');
+   details.className='manager-inquiry-record';
+   const summary=el('summary');
+   const route=el('span');
+   route.className='manager-inquiry-route';
+   const origin=readManagerStop(row.origin);
+   const destination=readManagerStop(row.destination);
+   for(const [stop,label] of [[origin,'origin'],[destination,'destination']] as const) {
+    const endpoint=el('span');
+    endpoint.append(el('small',labels[label]),el('strong',stop.town || '—'));
+    if(stop.postal || stop.country) endpoint.append(el('small',[stop.postal,stop.country].filter(Boolean).join(' · ')));
+    route.append(endpoint);
+   }
+   const facts=el('span');
+   facts.className='manager-inquiry-meta';
+   facts.append(el('span',shortWorkspaceReference(String(row.reference))));
+   if(typeof row.created_at==='string') {
+    const date=el('time',new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium'}).format(new Date(row.created_at)));
+    date.dateTime=row.created_at;
+    facts.append(date);
+   }
+   const flags=el('span');
+   flags.className='manager-inquiry-flags';
+   const state=String(row.status);
+   const status=el('span',text(state));
+   status.className='transport-status';
+   status.dataset.tone=statusTone(state);
+   flags.append(status);
+   if(row.archived_at) {
+    const archived=el('span',labels.archived);
+    archived.className='transport-status';
+    flags.append(archived);
+   }
+   if(managerRouteIssues(origin,destination).length) {
+    const warning=el('span',labels.workspaceNeedsRouteReview);
+    warning.className='manager-route-review-tag';
+    flags.append(warning);
+   }
+   summary.append(route,facts,flags);
+   details.append(summary);
+   return details;
+  }
+
+  function renderInquiry(details:HTMLDetailsElement,row:Row,quotes:Row[],orders:Row[],notes:Row[],scopedPayments:Row[],costs:Row[],
    carrierOffers:Map<Row[string],Row|null>,assignments:Row[]) {
-   for(const row of matches) {
-    const details=el('details');
-    details.id=(container===records?'manager-inquiry-':'drawer-inquiry-')+row.id;
-    details.append(el('summary',[row.reference,row.origin,row.destination,text(String(row.status))].join(' · ')));
+    details.append(workspaceReference(labels.workspaceInquiryRef,String(row.reference)));
     type Receipt={reference:string;details:Record<string,Record<string,unknown>>};
     let receiptRequest:Promise<Receipt|null>|undefined;
     const getReceipt=()=>receiptRequest ??= Promise.resolve(client.rpc('manager_guest_details',{p_inquiry:row.id}))
@@ -2691,7 +2775,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      target.append(block);
     }
     }
-    details.addEventListener('toggle',async()=>{
+    const loadContact=async()=>{
      if(!details.open || review.dataset.loaded) return;
      review.dataset.loaded='true';
      contactCard(null);
@@ -2722,14 +2806,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       review.replaceChildren(el('p',labels.error));
       delete review.dataset.loaded;
      }
-    });
+    };
     questionPanel(details,String(row.id),true,false);
     const historyPanel=el('section');
     historyPanel.dataset.inquirySection='history';
     historyPanel.append(el('h3',labels.managerDetailsHistory));
     details.append(historyPanel);
     table(historyPanel,notes.filter(note=>note.inquiry_id===row.id),[['body','notes'],['created_at','date']]);
-    details.addEventListener('toggle',async()=>{
+    const loadHistory=async()=>{
      if(!details.open || historyPanel.dataset.loaded) return;
      historyPanel.dataset.loaded='true';
      try {
@@ -2738,7 +2822,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       const rows=await relatedRows('transport_status_history','inquiry_id,status,created_at','inquiry_id',[String(row.id)]);
       if(rows.length) table(historyPanel,rows,[['status','status'],['created_at','date']]);
      } catch {delete historyPanel.dataset.loaded;}
-    });
+    };
+    const loadSections=()=>{void loadContact();void loadHistory();};
+    details.addEventListener('toggle',loadSections);
+    loadSections();
     const inquiryQuotes=quotes.filter(quote=>quote.inquiry_id===row.id);
     const pricing=inquiryQuotes.map(quote=>{
      const cost=costs.find(cost=>cost.quote_id===quote.id);
@@ -3081,9 +3168,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(['completed','cancelled'].includes(current) && !row.archived_at) {
      action(details,'archive',[],async()=>{await rpc('archive_inquiry',{p_inquiry:row.id});});
     }
-    container.append(details);
-   }
-   if(!matches.length) records.append(el('p',labels.empty));
   }
   table(section('deletion'),deletions,[['user_id','reference'],['created_at','date']]);
  }

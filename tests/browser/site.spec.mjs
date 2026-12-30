@@ -815,7 +815,7 @@ for(const mode of ['guest','account','reauth','retry','repeat']) test('pilot bui
   });
   await page.goto(path('/en/transport-manager/#inquiries'));
   const inquiries=page.locator('#inquiries');
-  await expect(inquiries).toContainText(requestReference);
+  await expect(inquiries.getByText('78100000…0001',{exact:true})).toBeVisible();
   await inquiries.locator('form [name=search]').first().fill(requestReference);
   await inquiries.locator('form button').first().click();
   await expect(inquiries).toContainText('Murska Sobota');

@@ -42,7 +42,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,managerInquiryDirectory=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -215,6 +215,14 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     body:data.p_body,created_at:'2026-12-29T10:00:00Z'
    });
    return respond(null);
+  }
+  if(managerInquiryDirectory && url.pathname==='/rest/v1/transport_inquiries') {
+   const row={id:loadId,reference:loadId,origin:'Poljane nad Škofjo Loko · 4223 · HR',
+    destination:'Poljane nad Škofjo Loko · 4223 · SI',status:'awaiting_carrier_offer',created_at:'2026-12-29T10:00:00Z',
+    archived_at:managerInquiryDirectory==='archived'?'2026-12-29T12:00:00Z':null};
+   if(url.searchParams.get('id')==='eq.'+loadId) return respond(row);
+   if(url.searchParams.get('or')?.includes('No matches')) return respond([]);
+   return respond((url.searchParams.get('archived_at')==='not.is.null')===Boolean(row.archived_at)?[row]:[]);
   }
   if(carrierDirectory && url.pathname.endsWith('/rpc/manager_user_directory')) {
    const shared={registered_at:'2026-12-12T10:00:00Z',roles:['partner'],email_confirmed:true};
@@ -691,6 +699,56 @@ test('manager can page, search and filter the full inquiry queue',async({page})=
  await queue.getByRole('combobox',{name:labels.status,exact:true}).first().selectOption('archived');
  await queue.getByRole('button',{name:labels.search,exact:true}).first().click();
  await expect(queue.getByText('Archived transport',{exact:false})).toBeVisible();
+});
+
+for(const width of [320,1366]) test('workspace screenshot · Manager inquiry directory · '+width,async({page},info)=>{
+ const {open,dictionary,calls}=await setup(page,{v7:true,manager:true,workspaceFixture:true,managerInquiryDirectory:true});
+ await page.setViewportSize({width,height:900});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await page.getByRole('link',{name:dictionary.dashboardManagerRequests,exact:true}).click();
+ const list=page.locator('#inquiries');
+ const card=list.locator('#manager-inquiry-'+loadId);
+ const summary=card.locator(':scope > summary');
+ await expect(summary.getByText('4223 · HR')).toBeVisible();
+ await expect(summary.getByText('4223 · SI')).toBeVisible();
+ await expect(summary.getByText(dictionary.awaiting_carrier_offer)).toBeVisible();
+ await expect(summary.getByText(dictionary.workspaceNeedsRouteReview)).toBeVisible();
+ await expect(summary.getByText('77100000…0001')).toBeVisible();
+ expect(calls.some(call=>call.path.endsWith('/internal_notes'))).toBe(false);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath('portal-manager-inquiries-'+width+'.png')});
+
+ await summary.press('Enter');
+ await expect(card).toHaveAttribute('open','');
+ const reference=card.locator('.workspace-reference').first();
+ await reference.locator('summary').press('Enter');
+ await expect(reference.locator('code')).toHaveText(loadId);
+ await expect(card.getByRole('heading',{name:dictionary.shipmentContact})).toBeVisible();
+ expect(calls.some(call=>call.path.endsWith('/internal_notes'))).toBe(true);
+
+ const search=list.getByRole('searchbox',{name:dictionary.search,exact:true});
+ await search.fill('No matches');
+ await list.getByRole('button',{name:dictionary.search,exact:true}).click();
+ await expect(list.getByText(dictionary.managerInquiryEmpty)).toBeVisible();
+ await list.getByRole('button',{name:dictionary.managerQueueReset}).click();
+ await expect(search).toHaveValue('');
+ await expect(summary).toBeVisible();
+});
+
+test('direct links open archived Manager inquiries with the matching filter',async({page})=>{
+ const {open,dictionary}=await setup(page,{v7:true,manager:true,workspaceFixture:true,managerInquiryDirectory:'archived'});
+ await open('login');
+ await page.getByLabel(dictionary.email,{exact:true}).fill(user.email);
+ await page.getByLabel(dictionary.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:dictionary.login,exact:true}).click();
+ await expect(page.locator('#overview')).toBeVisible();
+ await open('manager','#manager-inquiry-'+loadId);
+ const directory=page.locator('#inquiries');
+ await expect(directory.getByRole('combobox',{name:dictionary.status,exact:true}).first()).toHaveValue('archived');
+ await expect(directory.locator('#manager-inquiry-'+loadId)).toHaveAttribute('open','');
 });
 
 test('registration, email confirmation, sign-out and ordinary login',async({page})=>{
