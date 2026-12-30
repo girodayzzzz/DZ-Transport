@@ -4,6 +4,7 @@
     "/api/inquiry",
     "/api/route-distance",
     "/api/partner-application",
+    "/api/manager-confirmation-resend",
     "/api/transport-payments",
     "/api/stripe-transport-webhook",
     "/api/transport-payment-jobs",

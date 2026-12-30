@@ -1900,7 +1900,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    privateInbox.start(id,name);
   } : undefined;
   loadDirectory=mountCustomerDirectory({client,panel:section('customerDirectory'),labels,form,privateMessage});
-  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl,accountUrl,verifyUrl,privateMessage});
+  loadUserDirectory=mountCustomerDirectory({client,panel:section('userDirectory'),labels,form,users:true,supportUrl:operatorUrl,accountUrl,verifyUrl,privateMessage,onCarrierApproved:async()=>{
+   await refresh();
+   show(labels.carrierApprovedProfile);
+  }});
   if(window.location.origin==='https://dz-transport.eu') {
    const results=el('div');
    results.setAttribute('aria-live','polite');

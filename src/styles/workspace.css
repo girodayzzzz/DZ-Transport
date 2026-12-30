@@ -1582,3 +1582,24 @@
  .manager-inquiry-meta {display:flex;flex-wrap:wrap;gap:.4rem .8rem}
  .manager-inquiry-record > :not(summary) {margin:.65rem}
 }
+
+.directory-follow-up {
+ background:var(--workspace-tint);
+ margin-bottom:.85rem;
+}
+.directory-follow-up-actions {display:flex;flex-wrap:wrap;gap:.45rem}
+.directory-follow-up-actions > details {min-width:0;max-width:100%}
+.directory-follow-up-actions > details[open] {flex-basis:100%}
+.directory-follow-up-actions summary {
+ background:var(--paper);
+ color:var(--navy);
+ border:1px solid var(--workspace-line);
+ border-radius:.55rem;
+ padding:.55rem .7rem;
+ cursor:pointer;
+}
+.directory-follow-up-actions form {margin:.65rem 0 0}
+.directory-follow-up p:empty,.directory-follow-up-history:empty {display:none}
+.directory-follow-up-history {margin-top:.65rem;border-top:1px solid var(--workspace-line)}
+.directory-follow-up-history h4 {margin:.65rem 0 .25rem}
+.directory-follow-up-history ul {padding-inline-start:1.3rem}
