@@ -1551,7 +1551,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     ['requestDeliveryDate',row.delivery_date && cell('delivery_date',row.delivery_date)],
     ['requestWeight',row.weight_kg && row.weight_kg+' kg'],
     ['marketplaceDimensions',dimensions.length ? dimensions.join(' × ')+' cm' : null]
-   ]) {
+   ] as const) {
     if(!value) continue;
     const fact=el('div');
     fact.append(el('dt',labels[label]),el('dd',String(value)));
