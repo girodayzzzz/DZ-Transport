@@ -440,9 +440,9 @@ function initialize(form:HTMLFormElement) {
   const stop=(prefix:string)=>[current[prefix+'City'],current[prefix+'Postal'],current[prefix+'Country']].filter(Boolean).join(' · ');
   route.textContent=[stop('pickup'),stop('delivery')].join(' → ');
   container.replaceChildren(route);
-  if(form.dataset.requestPage && form.dataset.claimResend) {
+  if(!revisionMode) {
    const nextSteps=document.createElement('p');
-   nextSteps.textContent=strings.requestAfterSubmit;
+   nextSteps.textContent=form.dataset.requestPage && form.dataset.claimResend ? strings.requestAfterSubmit : strings.inquiryNext;
    container.append(nextSteps);
   }
   const panels=[

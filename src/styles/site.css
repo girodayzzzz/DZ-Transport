@@ -408,7 +408,6 @@ legend{padding-inline:.3rem;font-weight:760}
 .inquiry-stop .stop-country,.inquiry-stop .stop-address{grid-column:1/-1}
 .stop-address summary{cursor:pointer;color:var(--link);font-weight:700;min-height:44px;align-content:center}
 .stop-address .field{margin-bottom:.2rem}
-.inquiry-review-next{font-size:.92rem;color:var(--quiet)}
 .inquiry-stop legend {padding:0 .35rem;display:flex;align-items:center;gap:.45rem}
 .stop-pin {display:inline-grid;place-items:center;min-width:1.55rem;height:1.55rem;padding:0 .25rem;background:var(--navy);color:white;border-radius:50%;font-weight:750}
 [data-group=delivery] .stop-pin,.inquiry-map li:nth-child(2) .stop-pin {background:#a24a00}
