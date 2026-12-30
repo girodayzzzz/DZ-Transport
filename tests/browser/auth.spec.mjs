@@ -56,7 +56,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
  let requestedDeal=false;
  let published=['country-mismatch','expired-pickup'].includes(publication);
  let confirmed=false;
- let signupMetadata={};
+ let signupMetadata={...viewer.user_metadata};
  let cancellation=null;
  let requestCancelled=false;
  let acceptedOffer=null;
