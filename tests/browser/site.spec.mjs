@@ -1067,7 +1067,7 @@ test('road distance drops a stale response when the delivery locality changes',a
   requests++;
   if(requests===1) {
    await first;
-   return route.fulfill({json:{meters:997850}});
+   return route.fulfill({json:{meters:997850,path:[[[14.505,46.051],[13.88,47.02],[13.405,52.52]]]}});
   }
   return route.fulfill({status:503,json:{error:'unavailable'}});
  });
@@ -1089,6 +1089,7 @@ test('road distance drops a stale response when the delivery locality changes',a
  releaseFirst();
  await previousResponse;
  await expect(result).not.toContainText('998');
+ await expect(page.locator('[data-inquiry-map]')).not.toHaveAttribute('data-route-geometry','road');
  await byName(page,'deliveryCountry').selectOption('SI');
  await byName(page,'deliveryCity').fill('Ljubljana');
  await byName(page,'deliveryPostal').fill('1000');

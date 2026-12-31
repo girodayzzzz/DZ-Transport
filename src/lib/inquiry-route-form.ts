@@ -1,5 +1,5 @@
 import places from './marketplace-places.json';
-import {showRouteDistance} from './route-distance-client';
+import {routeDistanceEnabled,showRouteDistance} from './route-distance-client';
 import {approximateTown,drawInquiryMap} from './marketplace-map';
 import {countryDirectoryLoader,inquiryDirectoryPoint,inquiryDirectorySearch} from './inquiry-directory.mjs';
 import {inquiryRoute,postalSuggestions} from './manager-route-review.mjs';
@@ -110,8 +110,14 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
  const directory=countryDirectoryLoader(form.dataset.routeDirectory!,update);
  const pickupKey=form.querySelector<HTMLElement>('[data-map-pickup]')!;
  const deliveryKey=form.querySelector<HTMLElement>('[data-map-delivery]')!;
- const distance=showRouteDistance([...form.querySelectorAll<HTMLElement>('[data-route-distance]')],copy);
+ const distance=showRouteDistance([...form.querySelectorAll<HTMLElement>('[data-route-distance]')],copy,(start,end,path,unavailable)=>{
+  if(!start || !end) return;
+  if(!drawInquiryMap(canvas,start,end,path ?? null)) return;
+  canvas.dataset.routeGeometry=path ? 'road' : 'points';
+  description.textContent=path ? copy.roadRouteShown : unavailable ? copy.roadRouteMissing : copy.roadRoutePending;
+ });
  let mapped='';
+ let drawnPoints='';
  function update() {
   const {origin,destination,issues,fingerprint}=route();
   if(routeFingerprint!==fingerprint) {
@@ -169,16 +175,21 @@ export function mountInquiryRoute(form:HTMLFormElement,copy:Record<string,string
   const mapIdentity=JSON.stringify([origin,destination,start,end]);
   if(mapIdentity!==mapped) {
    mapped=mapIdentity;
-   const drawn=drawInquiryMap(canvas,start,end);
+   const coordinates=JSON.stringify([start,end]);
+   const redraw=coordinates!==drawnPoints;
+   drawnPoints=coordinates;
+   if(redraw) {
+    canvas.hidden=!drawInquiryMap(canvas,start,end,routeDistanceEnabled ? null : undefined);
+    delete canvas.dataset.routeGeometry;
+   }
    const hasTown=Boolean(origin.town || destination.town);
    const describe=(stop:typeof origin)=>stop.town
     ? [stop.town,stop.postal,stop.country].filter(Boolean).join(' · ')
     : copy.routeMapUnknown;
-   canvas.hidden=!drawn;
    key.hidden=!hasTown;
    pickupKey.textContent=describe(origin);
    deliveryKey.textContent=describe(destination);
-   description.textContent=drawn ? (start && end ? copy.routeMapApproximate : copy.routeMapPartial)
+   if(redraw || !start || !end) description.textContent=!canvas.hidden ? (start && end ? (routeDistanceEnabled ? copy.roadRoutePending : copy.routeMapApproximate) : copy.routeMapPartial)
     : hasTown ? copy.routeMapUnavailable : copy.routeMapEmpty;
   }
   attribution.hidden=canvas.hidden && stops.every(stop=>stop.suggestionsLabel.hidden);

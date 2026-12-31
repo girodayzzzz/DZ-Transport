@@ -1,3 +1,4 @@
+import type {RoadPath} from './route-distance.mjs';
 import outlines from './marketplace-europe.json';
 import gazetteer from './marketplace-places.json';
 
@@ -72,20 +73,32 @@ export function approximateTown(country:string,town:string):Coordinate | undefin
  return [place.lon,place.lat];
 }
 
-export function drawInquiryMap(canvas:HTMLCanvasElement,pickup?:Coordinate,delivery?:Coordinate) {
+export function drawInquiryMap(canvas:HTMLCanvasElement,pickup?:Coordinate,delivery?:Coordinate,path?:RoadPath | null) {
  const stops=[pickup,delivery].filter((point):point is Coordinate=>Boolean(point));
  const ctx=stops.length ? canvas.getContext('2d') : null;
  if(!ctx) return false;
- const longitudes=stops.map(([longitude])=>longitude);
- const latitudes=stops.map(([,latitude])=>latitude);
+ const bounds=path ? [...stops,...path.flat()] : stops;
+ const longitudes=bounds.map(([longitude])=>longitude);
+ const latitudes=bounds.map(([,latitude])=>latitude);
  const centre=[(Math.min(...longitudes)+Math.max(...longitudes))/2,(Math.min(...latitudes)+Math.max(...latitudes))/2];
- const span=Math.max(2.4,(Math.max(...longitudes)-Math.min(...longitudes))*1.45,
+ const span=Math.max(path ? .08 : 2.4,(Math.max(...longitudes)-Math.min(...longitudes))*1.45,
   (Math.max(...latitudes)-Math.min(...latitudes))*1.45*canvas.width/canvas.height);
  const scale=canvas.width/span;
  const project=([lon,lat]:Coordinate):Coordinate=>[canvas.width/2+(lon-centre[0])*scale,canvas.height/2-(lat-centre[1])*scale];
  mapBackground(ctx,project);
  const shared=pickup && delivery && pickup.every((coordinate,index)=>coordinate===delivery[index]);
- if(pickup && delivery && !shared) {
+ if(path) {
+  ctx.strokeStyle='#205d83';
+  ctx.lineWidth=4;
+  ctx.lineJoin='round';
+  ctx.lineCap='round';
+  ctx.beginPath();
+  for(const [first,...rest] of path) {
+   ctx.moveTo(...project(first));
+   for(const point of rest) ctx.lineTo(...project(point));
+  }
+  ctx.stroke();
+ } else if(path===undefined && pickup && delivery && !shared) {
   ctx.beginPath();
   ctx.setLineDash([9,8]);
   ctx.strokeStyle='#a24a00';

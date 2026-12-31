@@ -120,7 +120,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
   }
   if(routeDistanceFixture && url.pathname==='/api/route-distance') {
    calls.push({path:url.pathname,data:route.request().postDataJSON()});
-   return route.fulfill({json:{meters:997850}});
+   return route.fulfill({json:{meters:997850,seconds:36000,path:[[[14.505,46.051],[13.88,47.02],[13.405,52.52]]]}});
   }
   const asset=/^(?:brand|images)\/[\w.-]+\.(svg|webp|png|jpg)$/.exec(relative);
   if(asset) {
@@ -530,7 +530,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      unread:noticeState.feed.filter(row=>!row.read_at).length});
    }
    if(key==='marketplace_card_listings' || key==='marketplace_active_listings' || key==='marketplace_loads_with_dates') return respond(fixtures.marketplace_loads.map((load,index)=>({
-    ...load,pickup_date:index===0?'2027-01-08':'2027-01-10',weight_kg:410,length_cm:125,saved_match:index===0
+    ...load,pickup_date:index===0?'2027-01-08':'2027-01-10',weight_kg:410,length_cm:125,saved_match:index===0,
+    ...(routeDistanceFixture && index===0 ? {pickup_city:'Ljubljana',pickup_postal:'1000',delivery_city:'Berlin',delivery_postal:'10115'} : {})
    })));
    if(key==='v8_payment_action' && data.p_action==='confirm') {
     deliveryConfirmed=true;
@@ -1262,6 +1263,8 @@ test('customer and carrier see the same estimated road distance',async({page})=>
  await page.locator('[name=pickupAddress]').fill('Private Lane 12');
  const estimate='Estimated road distance · 998 km';
  await expect(page.locator('[data-step=route] [data-route-distance]')).toContainText(estimate);
+ await expect(page.locator('[data-step=route] [data-route-distance]')).toContainText('Estimated driving time · 10 hr');
+ await expect(page.locator('[data-inquiry-map]')).toHaveAttribute('data-route-geometry','road');
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
@@ -1269,10 +1272,24 @@ test('customer and carrier see the same estimated road distance',async({page})=>
  await expect(page).toHaveURL(origin+links.carrier);
  await open('load','?id='+loadId+'#submitMarketplaceOffer');
  await expect(page.locator('#submitMarketplaceOffer .route-distance')).toContainText(estimate);
+ const detailMap=page.locator('.load-detail-map');
+ await detailMap.locator('summary').click();
+ await expect(detailMap.locator('canvas')).toHaveAttribute('data-route-geometry','road');
+ await expect(detailMap).toContainText(labels.roadRouteShown);
  const requests=calls.filter(call=>call.path==='/api/route-distance');
  expect(requests).toHaveLength(2);
  expect(requests[0].data).toEqual(requests[1].data);
  expect(Object.keys(requests[0].data).sort()).toEqual(['delivery','pickup']);
+ await open('findTransport');
+ const board=page.locator('#marketplaceLoads');
+ await expect(board.locator('.transport-card')).toHaveCount(2);
+ expect(calls.filter(call=>call.path==='/api/route-distance')).toHaveLength(2);
+ await board.locator('.transport-card').filter({hasText:'Berlin'}).getByRole('button',{name:labels.mapSelectRoute}).click();
+ await expect(board.locator('canvas')).toHaveAttribute('data-route-geometry','road');
+ await expect(board.locator('.route-distance')).toContainText(estimate);
+ expect(calls.filter(call=>call.path==='/api/route-distance')).toHaveLength(3);
+ await board.getByRole('button',{name:labels.mapOverview}).click();
+ await expect(board.locator('.route-distance')).toBeHidden();
 });
 
 for(const width of [390,1366]) test('workspace screenshot · estimated road distance on a private transport · '+width,async({page},info)=>{
@@ -1292,6 +1309,10 @@ for(const width of [390,1366]) test('workspace screenshot · estimated road dist
  expect(routing).toHaveLength(1);
  expect(Object.keys(routing[0].data).sort()).toEqual(['delivery','pickup']);
  await page.locator('.transport-workspace-header').screenshot({path:info.outputPath('portal-transport-route-'+width+'.png')});
+ const map=page.locator('.load-detail-map');
+ await map.locator('summary').click();
+ await expect(map.locator('canvas')).toHaveAttribute('data-route-geometry','road');
+ await map.screenshot({path:info.outputPath('portal-road-map-'+width+'.png')});
 });
 
 test('carrier can filter published transports and highlight the pickup and delivery map',async({page},info)=>{
