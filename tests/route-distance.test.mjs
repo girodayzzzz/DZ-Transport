@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {onRequestPost} from '../functions/api/route-distance.js';
-import {formatRouteDistance,routeDistancePoint} from '../src/lib/route-distance.mjs';
+import {formatDriveTime,formatRouteDistance,roadPath,routeDistancePoint} from '../src/lib/route-distance.mjs';
 
 const origin='https://dz-transport.test';
 const build=(body,from=origin,env={DZ_GEOAPIFY_ROUTING_KEY:'fixture'})=>({
@@ -12,17 +12,19 @@ const build=(body,from=origin,env={DZ_GEOAPIFY_ROUTING_KEY:'fixture'})=>({
 });
 const valid={pickup:[14.50513,46.0512],delivery:[13.40503,52.5197]};
 
-test('routing sends only approximate coordinates and returns distance in meters',async t=>{
+test('routing sends only approximate coordinates and returns a road path, distance and time',async t=>{
  const fetch=t.mock.method(globalThis,'fetch',async url=>{
   assert.equal(url.origin,'https://api.geoapify.com');
   assert.equal(url.searchParams.get('waypoints'),'lonlat:14.505,46.051|lonlat:13.405,52.52');
   assert.equal(url.searchParams.get('mode'),'drive');
   assert.equal(url.searchParams.get('units'),'metric');
-  return Response.json({features:[{properties:{distance:997850.7}}]});
+  return Response.json({features:[{properties:{distance:997850.7,time:36001.4},
+   geometry:{type:'MultiLineString',coordinates:[[[14.50513,46.0512],[13.88,47.02],[13.40503,52.5197]]]}}]});
  });
  const result=await onRequestPost(build(valid));
  assert.equal(result.status,200);
- assert.deepEqual(await result.json(),{meters:997851});
+ assert.deepEqual(await result.json(),{meters:997851,seconds:36002,
+  path:[[[14.50513,46.0512],[13.88,47.02],[13.40503,52.5197]]]});
  assert.equal(fetch.mock.callCount(),1);
 });
 
@@ -44,6 +46,7 @@ test('both views use the same point precision and localized kilometer unit',()=>
  assert.match(formatRouteDistance(1550,'sl'),/^1,6\s+km$/);
  assert.match(formatRouteDistance(1550,'de'),/^1,6\s+km$/);
  assert.match(formatRouteDistance(1550,'en'),/^1\.6\s+km$/);
+ assert.equal(formatDriveTime(5400,'en'),'1 hr 30 min');
 });
 
 test('Cloudflare dispatches route-distance POST requests to the Function',async()=>{
@@ -61,4 +64,15 @@ test('routing reports limits and key rejection without returning provider detail
   assert.equal(response.status,503);
   assert.deepEqual(await response.json(),{error:'unavailable',code});
  }
+});
+
+test('road paths cap point counts, retain segment endpoints and reject invalid coordinates',()=>{
+ const dense=Array.from({length:4000},(_,index)=>[13+index/10000,45+index/10000]);
+ const short=[[12,45],[11,44]];
+ const shape=roadPath([dense,short]);
+ assert.ok(shape.flat().length<=1505);
+ assert.deepEqual(shape[0][0],dense[0]);
+ assert.deepEqual(shape[0].at(-1),dense.at(-1));
+ assert.deepEqual(shape[1],short);
+ assert.equal(roadPath([[[13,46],[180.1,46]]]),undefined);
 });

@@ -2,7 +2,7 @@ import {carrierBusinessColumns,carrierBusinessComplete,carrierBusinessFields} fr
 import {mountManagerMessages} from './operator-portal';
 import {asset} from './routes';
 import {countryDirectoryLoader,inquiryDirectoryPoint} from './inquiry-directory.mjs';
-import {routeDistanceEnabled,showRouteDistance} from './route-distance-client';
+import {routeDistanceEnabled,showRouteDistance,type RoutePreview} from './route-distance-client';
 import {offerScheduleDate} from './offer-schedule.mjs';
 import {managerRouteIssues,pickupLeadDays,readManagerStop} from './manager-route-review.mjs';
 import {shortWorkspaceReference,workspaceReference} from './workspace-reference';
@@ -25,7 +25,7 @@ import {bookingCopy} from './booking-copy';
 import {billingCopy,carrierPlans,type CarrierPlan} from './billing-copy';
 import {mountDashboardNavigation} from './dashboard-navigation';
 import {workspacePanel} from './workspace-panel';
-import {countryPlaces,drawTransportMap,nearbyPlace,placeName,placeSearchKey,approximateTown,type MapRoute} from './marketplace-map';
+import {countryPlaces,drawInquiryMap,drawTransportMap,nearbyPlace,placeName,placeSearchKey,approximateTown,type MapRoute} from './marketplace-map';
 
 type Context = {
  client:SupabaseClient;
@@ -1532,11 +1532,31 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   resetEmpty.className='button secondary';
   empty.append(emptyMessage,resetEmpty);
   let selected:MapRoute|undefined;
+  let selection=0;
+  let selectedPreview:Parameters<RoutePreview>|undefined;
+  let selectedDistance=routeDistanceBadge();
+  const mapDistance=el('div');
+  mapDistance.append(selectedDistance);
+  const resetSelection=()=>{
+   selection++;
+   selected=undefined;
+   selectedPreview=undefined;
+   selectedDistance.hidden=true;
+  };
   const renderMap=()=>{
    const visible=mapRoutes.filter((_,index)=>!cardsList[index].hidden);
-   if(selected && !visible.includes(selected)) selected=undefined;
-   drawTransportMap(map,visible,selected);
-   caption.textContent=selected ? labels.pickupPoint+' '+endpoint(selected.origin,selected.pickup)+' · '+labels.deliveryPoint+' '+endpoint(selected.destination,selected.delivery) : labels.marketplaceMapHelp;
+   if(selected && !visible.includes(selected)) resetSelection();
+   if(selectedPreview) {
+    const [start,end,path]=selectedPreview;
+    if(!drawInquiryMap(map,start,end,path ?? null)) drawTransportMap(map,[],undefined);
+    map.dataset.routeGeometry=path ? 'road' : 'points';
+   } else {
+    drawTransportMap(map,visible,selected);
+    delete map.dataset.routeGeometry;
+   }
+   const description=selected ? labels.pickupPoint+' '+endpoint(selected.origin,selected.pickup)+' · '+labels.deliveryPoint+' '+endpoint(selected.destination,selected.delivery) : labels.marketplaceMapHelp;
+   const source=selectedPreview && (selectedPreview[2] ? labels.roadRouteShown : selectedPreview[3] ? labels.roadRouteMissing : labels.roadRoutePending);
+   caption.textContent=[description,source].filter(Boolean).join(' · ');
    resetMap.hidden=!selected;
   };
   let cardIndex=0;
@@ -1575,7 +1595,21 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    showRoute.type='button';
    showRoute.className='button secondary';
    showRoute.addEventListener('click',()=>{
+    resetSelection();
     selected=route;
+    if(routeDistanceEnabled) {
+     const current=selection;
+     const destinations=listingStops(row);
+     selectedPreview=[approximateTown(destinations[0].country,destinations[0].town),
+      approximateTown(destinations[1].country,destinations[1].town)];
+     selectedDistance=routeDistanceBadge();
+     mapDistance.replaceChildren(selectedDistance);
+     mountWorkspaceDistance([selectedDistance],destinations,(...preview)=>{
+      if(current!==selection) return;
+      selectedPreview=preview;
+      renderMap();
+     });
+    }
     setView('map');
     renderMap();
     caption.scrollIntoView({block:'nearest'});
@@ -1617,7 +1651,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   };
   clear.addEventListener('click',resetFilters);
   resetEmpty.addEventListener('click',resetFilters);
-  resetMap.addEventListener('click',()=>{selected=undefined;renderMap();});
+  resetMap.addEventListener('click',()=>{resetSelection();renderMap();});
   const board=el('div');
   board.className='marketplace-board';
   const views=el('div');
@@ -1637,7 +1671,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   setView('list');
   const mapPanel=el('div');
   mapPanel.className='marketplace-map-panel';
-  mapPanel.append(map,caption,resetMap);
+  mapPanel.append(map,caption,mapDistance,resetMap);
   results.append(empty);
   board.append(mapPanel,results);
   toolbar.append(views);
@@ -4666,8 +4700,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   ];
  }
 
- function mountWorkspaceDistance(nodes:HTMLElement[],stops:{town:string;postal:string;country:string}[]) {
-  const distance=showRouteDistance(nodes,labels);
+ function mountWorkspaceDistance(nodes:HTMLElement[],stops:{town:string;postal:string;country:string}[],preview?:RoutePreview) {
+  const distance=showRouteDistance(nodes,labels,preview);
   const directory=countryDirectoryLoader(asset('inquiry-directory/'),update);
   function update() {
    const entries=stops.map(stop=>stop.town ? directory(stop.country) : []);
@@ -4677,6 +4711,26 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    distance(start,end,true);
   }
   update();
+ }
+
+ function roadMapPanel() {
+  const panel=el('details');
+  panel.className='load-detail-map';
+  const map=el('canvas');
+  map.width=800;
+  map.height=460;
+  map.className='marketplace-map';
+  map.setAttribute('role','img');
+  map.setAttribute('aria-label',labels.loadRouteMap);
+  map.hidden=true;
+  const note=el('p',labels.roadRoutePending);
+  panel.append(el('summary',labels.loadRouteMap),map,note);
+  const preview:RoutePreview=(start,end,path,unavailable)=>{
+   map.hidden=!drawInquiryMap(map,start,end,path ?? null);
+   map.dataset.routeGeometry=path ? 'road' : 'points';
+   note.textContent=path ? labels.roadRouteShown : unavailable ? labels.roadRouteMissing : labels.roadRoutePending;
+  };
+  return {panel,preview};
  }
 
  async function requestByReference(reference:string) {
@@ -4717,7 +4771,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const headerDistance=routeDistanceEnabled ? routeDistanceBadge() : undefined;
   if(headerDistance) {
    summary.append(headerDistance);
-   if(!request.load_id && stops.length===2) mountWorkspaceDistance([headerDistance],stops);
+   if(!request.load_id && stops.length===2) {
+    const {panel:mapPanel,preview}=roadMapPanel();
+    panel.append(mapPanel);
+    mountWorkspaceDistance([headerDistance],stops,preview);
+   }
   }
   const dates=el('dl');
   dates.className='request-record-dates';
@@ -4930,7 +4988,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
   const stops=listingStops(load);
   if(workspace && stops.every(stop=>stop.town)) workspace.heading.textContent=stops.map(stop=>stop.town).join(' → ');
-  if(routeDistanceEnabled) mountWorkspaceDistance(distanceNodes,stops);
   const schedule=el('dl');
   schedule.className='load-listing-schedule';
   const dateFormat=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeZone:'UTC'});
@@ -5023,26 +5080,32 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    photos.append(gallery);
    detail.append(photos);
   }
-  const map=el('canvas');
-  map.width=800;
-  map.height=500;
-  map.className='marketplace-map';
-  map.setAttribute('role','img');
-  const publicPlace=(id:Row[string],city:Row[string],country:Row[string])=>{
-   if(id && String(id).startsWith(String(country)+'-') && placeName(String(id))) return String(id);
-   if(!city) return undefined;
-   const matches=countryPlaces(String(country)).filter(([,name])=>placeSearchKey(name)===placeSearchKey(String(city)));
-   return matches.length===1 ? matches[0][0] : undefined;
-  };
-  const pickup=publicPlace(load.pickup_place,load.pickup_city,load.origin_country);
-  const delivery=publicPlace(load.delivery_place,load.delivery_city,load.destination_country);
-  map.setAttribute('aria-label',labels.pickupPoint+' '+(placeName(pickup) ?? countryName(load.origin_country))+
-   ' · '+labels.deliveryPoint+' '+(placeName(delivery) ?? countryName(load.destination_country)));
-  drawTransportMap(map,[],{origin:String(load.origin_country),destination:String(load.destination_country),pickup,delivery});
-  const mapPanel=el('details');
-  mapPanel.className='load-detail-map';
-  mapPanel.append(el('summary',labels.loadRouteMap),map,el('p',labels.loadRouteNote));
-  detail.append(mapPanel);
+  if(routeDistanceEnabled) {
+   const {panel:mapPanel,preview}=roadMapPanel();
+   detail.append(mapPanel);
+   mountWorkspaceDistance(distanceNodes,stops,preview);
+  } else {
+   const map=el('canvas');
+   map.width=800;
+   map.height=500;
+   map.className='marketplace-map';
+   map.setAttribute('role','img');
+   const publicPlace=(id:Row[string],city:Row[string],country:Row[string])=>{
+    if(id && String(id).startsWith(String(country)+'-') && placeName(String(id))) return String(id);
+    if(!city) return undefined;
+    const matches=countryPlaces(String(country)).filter(([,name])=>placeSearchKey(name)===placeSearchKey(String(city)));
+    return matches.length===1 ? matches[0][0] : undefined;
+   };
+   const pickup=publicPlace(load.pickup_place,load.pickup_city,load.origin_country);
+   const delivery=publicPlace(load.delivery_place,load.delivery_city,load.destination_country);
+   map.setAttribute('aria-label',labels.pickupPoint+' '+(placeName(pickup) ?? countryName(load.origin_country))+
+    ' · '+labels.deliveryPoint+' '+(placeName(delivery) ?? countryName(load.destination_country)));
+   drawTransportMap(map,[],{origin:String(load.origin_country),destination:String(load.destination_country),pickup,delivery});
+   const mapPanel=el('details');
+   mapPanel.className='load-detail-map';
+   mapPanel.append(el('summary',labels.loadRouteMap),map,el('p',labels.loadRouteNote));
+   detail.append(mapPanel);
+  }
   if(load.public_reference) {
    const reference=el('details');
    reference.className='load-detail-reference';

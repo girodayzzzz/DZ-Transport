@@ -1,4 +1,4 @@
-import {routeDistancePoint} from '../../src/lib/route-distance.mjs';
+import {roadPath,routeDistancePoint} from '../../src/lib/route-distance.mjs';
 
 const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -24,7 +24,7 @@ export async function onRequestPost({request,env,waitUntil}) {
  const waypoints=[pickup,delivery].map(point=>'lonlat:'+point.join(',')).join('|');
  const cacheUrl=new URL('/api/route-distance',request.url);
  cacheUrl.searchParams.set('points',waypoints);
- cacheUrl.searchParams.set('profile','drive-v1');
+ cacheUrl.searchParams.set('profile','drive-v2');
  const cache=globalThis.caches?.default;
  try {
   const saved=await cache?.match(cacheUrl.href);
@@ -34,19 +34,25 @@ export async function onRequestPost({request,env,waitUntil}) {
  }
  const upstream=new URL('https://api.geoapify.com/v1/routing');
  upstream.search=new URLSearchParams({waypoints,mode:'drive',units:'metric',apiKey:key}).toString();
- let distance;
+ let feature;
  try {
   const response=await fetch(upstream,{signal:AbortSignal.timeout(6000),redirect:'error'});
   if(!response.ok) return reply(503,{error:'unavailable',code:
    response.status===401 || response.status===403 ? 'routing_key_rejected' :
    response.status===429 ? 'routing_rate_limited' : 'routing_provider_unavailable'});
   const data=await response.json();
-  distance=data.features?.[0]?.properties?.distance;
+  feature=data.features?.[0];
  } catch {
   return reply(503,{error:'unavailable',code:'routing_provider_unavailable'});
  }
+ const distance=feature?.properties?.distance;
  if(!Number.isFinite(distance) || distance<=0) return reply(503,{error:'unavailable',code:'routing_no_route'});
- const result={meters:Math.round(distance)};
+ const time=feature.properties.time;
+ const geometry=feature.geometry;
+ const path=roadPath(geometry?.type==='LineString' ? [geometry.coordinates] :
+  geometry?.type==='MultiLineString' ? geometry.coordinates : undefined);
+ const result={meters:Math.round(distance),...(Number.isFinite(time) && time>0 ? {seconds:Math.ceil(time)} : {}),
+  ...(path ? {path} : {})};
  if(cache) waitUntil(cache.put(cacheUrl.href,Response.json(result,{headers:{'Cache-Control':'public, max-age=86400'}})).catch(()=>{}));
  return reply(200,result);
 }
