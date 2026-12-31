@@ -19,7 +19,11 @@ const quoteSteps=[
 ];
 ---
 <section class="hero" data-home>
- <picture class="hero-visual" aria-hidden="true"><source media="(max-width:760px)" srcset={asset('images/road-mobile.webp')}/><img src={asset('images/road.webp')} alt="" fetchpriority="high" width="1900" height="1267"/></picture>
+ <picture class="hero-visual" aria-hidden="true">
+  <source media="(max-width:760px)" srcset={asset('images/road-mobile.webp')}/>
+  <img src={asset('images/road-1440.webp')} srcset={asset('images/road-1440.webp')+' 1440w, '+asset('images/road.webp')+' 1900w'}
+   sizes="100vw" alt="" fetchpriority="high" width="1900" height="1267"/>
+ </picture>
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <h1>{t(lang,['Pridobite ponudbo za prevoz','Get a quote for your transport','Ein Angebot für Ihren Transport'])}</h1>

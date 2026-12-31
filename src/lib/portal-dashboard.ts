@@ -5176,6 +5176,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
 
  async function refresh() {
+  const roleWorkspace=['customer','carrier','manager'].includes(page);
+  if(roleWorkspace) {
+   body.hidden=true;
+   body.setAttribute('aria-busy','true');
+  }
 
   stopChat?.();
   stopPrivateInbox?.();
@@ -5187,23 +5192,38 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   body.replaceChildren();
   show(labels.working);
   try {
-   if(['customer','carrier'].includes(page)) {
-    noticeHub=await notificationFeedAvailable(client,userId);
+   if(loadReference || loadId) {
+    const availability=await client.rpc('v8_available');
+    paymentsEnabled=!availability.error && availability.data===true;
+    if(loadReference) await requestByReference(loadReference);
+    else if(loadId) await requestDetails(loadId);
+    restoreOfferPosition();
+    return;
    }
-   const availability=await client.rpc('v8_available');
-   paymentsEnabled=!availability.error && availability.data===true;
-   if(loadReference) {await requestByReference(loadReference);restoreOfferPosition();return;}
-   if(loadId) {await requestDetails(loadId);restoreOfferPosition();return;}
    if(page==='findTransport') {
-    carrierPlan=String(await rpc('my_carrier_plan',{}));
-    await marketplaceBoard(await marketplaceRows('marketplace_card_listings','marketplace_active_listings'));
+    const [availability,plan,listings]=await Promise.all([
+     client.rpc('v8_available'),
+     rpc('my_carrier_plan',{}),
+     marketplaceRows('marketplace_card_listings','marketplace_active_listings')
+    ]);
+    paymentsEnabled=!availability.error && availability.data===true;
+    carrierPlan=String(plan);
+    await marketplaceBoard(listings);
     show('');
     return;
    }
-   if(page==='customer' || page==='carrier') {
-    const links=await client.rpc('marketplace_request_links');
-    requestLinks=Array.isArray(links.data)?links.data:[];
-   }
+   const hasInbox=page==='customer' || page==='carrier';
+   const [availability,feed,links,orders,conversationContext]=await Promise.all([
+    client.rpc('v8_available'),
+    hasInbox ? notificationFeedAvailable(client,userId) : false,
+    hasInbox ? client.rpc('marketplace_request_links') : undefined,
+    rpc('booking_order_cases',{}),
+    page!=='manager' ? client.rpc('portal_conversation_context') : undefined
+   ]);
+   paymentsEnabled=!availability.error && availability.data===true;
+   noticeHub=feed;
+   if(links) requestLinks=Array.isArray(links.data)?links.data:[];
+   bookingOrders=orders as BookingOrder[];
    const paymentQuery=()=> {
     const query=client.from('transport_payments').select(paymentColumns);
     return page==='carrier' ? query.eq('partner_id',userId) : query;
@@ -5230,7 +5250,6 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    } else if(paymentsEnabled) {
     paymentRows=unwrap(await paymentQuery().order('created_at',{ascending:false}).limit(100)) as unknown as Row[];
    }
-   bookingOrders=await rpc('booking_order_cases',{}) as BookingOrder[];
    const destination=pendingQueueRecord?.id ?? window.location.hash.slice(1);
    if(isWorkspaceRecord(destination) && destination.startsWith('payment-') && paymentsEnabled) {
     const id=destination.slice(8);
@@ -5240,8 +5259,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    }
    if(page!=='manager') {
-    const inbox=await client.rpc('portal_conversation_context');
-    conversations=Array.isArray(inbox.data) && inbox.data.length ? inbox.data as Row[] :
+    conversations=Array.isArray(conversationContext?.data) && conversationContext.data.length ? conversationContext.data as Row[] :
      await rows('transport_conversations','id,order_id,reference');
     if(isWorkspaceRecord(destination) && destination.startsWith('chat-')) {
      const id=destination.slice(5);
@@ -5288,6 +5306,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     if(body.querySelector('#customerDirectory:not([hidden])')) loadDirectory?.();
     if(body.querySelector('#userDirectory:not([hidden])')) loadUserDirectory?.();
    };
+   if(roleWorkspace) {
+    body.hidden=false;
+    body.removeAttribute('aria-busy');
+   }
    updateNavigation();
    const target=window.location.hash.slice(1);
    show(isWorkspaceRecord(target) && !document.getElementById(target)?labels.workMissing:'');
@@ -5296,6 +5318,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    restoreOfferPosition();
    restoreDashboardPosition();
   } catch {
+   if(roleWorkspace) {
+    body.replaceChildren();
+    body.hidden=false;
+    body.removeAttribute('aria-busy');
+   }
    show(labels.error);
   }
  }
