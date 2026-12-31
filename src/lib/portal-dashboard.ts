@@ -1238,15 +1238,13 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   }
  }
 
- function bidForm(parent:HTMLElement,id:string,published=false,renewalRevision?:string) {
-  const details=el('details');
+ function bidForm(parent:HTMLElement,id:string,published=false,renewalRevision?:string,transportSummary?:HTMLElement) {
+  const details=el(published?'div':'details');
   const caption=renewalRevision?labels.inquiryRevisionRenew:published ? labels.offerTransport : labels.submit;
-  details.append(el('summary',caption));
   if(published) {
    parent.classList.add('load-quote-panel');
    details.className='load-quote-editor';
-  }
-  details.append(el('p',labels.bindingBid),el('p',labels.billingOfferRate));
+  } else details.append(el('summary',caption),el('p',labels.bindingBid),el('p',labels.billingOfferRate));
   let previewedPrice='';
   let listingClosed=false;
   const basePriceFields=paymentsEnabled ? [field('p_amount','amount',{type:'number',min:50,max:99999999}),
@@ -1293,6 +1291,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
     return;
    }
+   if(published && window.location.hash==='#submitMarketplaceOffer')
+    window.history.replaceState(window.history.state,'','#load-summary');
    await refresh();
    if(published) {
     const own=body.querySelector('.load-own-quote [id^="offer-"]');
@@ -1300,6 +1300,8 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     receipt.setAttribute('role','status');
     if(own) link(receipt,'#'+own.id,'journeyYourOffer');
     body.prepend(receipt);
+    receipt.tabIndex=-1;
+    receipt.focus();
    }
   });
   const preview=el('div');
@@ -1348,14 +1350,40 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
   }
   if(published) {
+   const makeGroup=(key:string,caption:string,names:string[])=>{
+    const group=el('fieldset');
+    group.className='load-quote-group';
+    group.dataset.quoteSection=key;
+    group.append(el('legend',labels[caption]));
+    for(const name of names) {
+     const label=quote.querySelector('[name="'+name+'"]')?.closest('label');
+     if(label) group.append(label);
+    }
+    return group;
+   };
+   const priceGroup=makeGroup('price','loadQuotePriceGroup',['p_amount','schedule','p_valid','p_currency','p_vat']);
+   const termsGroup=makeGroup('terms','loadQuoteTermsGroup',['conditions','insuranceType']);
    const insurance=el('label',labels.insuranceDocument);
    const file=el('input');
    file.type='file';
    file.name='insurance';
    file.accept='application/pdf';
    insurance.append(file);
-   terms?.before(insurance);
+   termsGroup.append(insurance);
+   const agreement=el('div');
+   agreement.className='load-quote-agreement';
+   agreement.append(el('p',labels.bindingBid));
+   if(terms) agreement.append(terms);
+   quote.querySelector('button')?.before(agreement);
+   quote.prepend(priceGroup,termsGroup);
+   if(transportSummary) quote.prepend(transportSummary);
   }
+  function renderFeeIntroduction() {
+   if(!published) return;
+   preview.append(el('h3',labels.loadQuotePreviewTitle));
+  }
+  renderFeeIntroduction();
+  if(published) preview.append(el('p',labels.loadQuoteFeePrompt));
   let revision=0;
   const updatePreview=async()=>{
    const current=++revision;
@@ -1363,21 +1391,30 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    const amount=quoteAmount(data);
    const currency=read(data,'p_currency');
    preview.replaceChildren();
+   renderFeeIntroduction();
    previewedPrice='';
    const valid=validAmount(amount);
    if(published) amountInput.setCustomValidity(!amountInput.value || valid?'':labels.loadQuoteInvalid);
-   if(!valid) return;
+   if(!valid) {
+    if(published) preview.append(el('p',labels.loadQuoteFeePrompt));
+    return;
+   }
    if(published) preview.append(el('p',labels.loadQuoteCalculating));
    try {
     const fee=Number(await rpc('booking_commission_preview',{p_amount:amount,p_plan:carrierPlan}));
     if(current===revision) {
      preview.replaceChildren();
-     if(published) preview.append(el('strong',labels.loadQuotePreviewTitle));
-     showFee(preview,amount,currency,carrierPlan,fee);
+     renderFeeIntroduction();
+     showFee(preview,amount,currency,carrierPlan,fee,published);
+     if(published) preview.append(el('p',labels.billingOfferRate));
      previewedPrice=amount+':'+currency;
     }
    } catch {
-    if(current===revision) preview.replaceChildren(el('p',labels.error));
+    if(current===revision) {
+     preview.replaceChildren();
+     renderFeeIntroduction();
+     preview.append(el('p',labels.error));
+    }
    }
   };
   quote.addEventListener('input',event=>{
@@ -3385,12 +3422,23 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const chat=conversations.find(row=>row.order_id===orderId);
   if(chat) return link(parent,'#chat-'+chat.id,label);
  }
- function showFee(parent:HTMLElement,amount:number,currency:string,plan:string,calculatedFee?:number) {
+ function showFee(parent:HTMLElement,amount:number,currency:string,plan:string,calculatedFee?:number,itemized=false) {
   if(!Number.isSafeInteger(amount) || !['EUR','CHF','GBP'].includes(currency)) return;
   const rate=({free:10,basic:7,pro:5} as Record<string,number>)[plan];
   if(!rate) return;
   const fee=calculatedFee ?? Math.floor((amount*rate+50)/100);
   const format=new Intl.NumberFormat(document.documentElement.lang,{style:'currency',currency});
+  if(itemized) {
+   parent.append(el('p',text(plan)+' · '+rate+' %'));
+   const amounts=el('dl');
+   for(const [label,value] of [[labels.feeBase,amount],[labels.feeAmount,fee],[labels.feeNet,amount-fee]] as const) {
+    const row=el('div');
+    row.append(el('dt',label),el('dd',format.format(value/100)));
+    amounts.append(row);
+   }
+   parent.append(amounts);
+   return;
+  }
   parent.append(el('p',[
    text(plan)+' · '+rate+' %',labels.feeBase+' '+format.format(amount/100),
    labels.feeAmount+' '+format.format(fee/100),labels.feeNet+' '+format.format((amount-fee)/100)
@@ -5055,6 +5103,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   detail.className='transport-card request-detail';
   const summary=el('header');
   summary.className='load-listing-summary';
+  summary.id='load-summary';
   detail.append(summary);
   const stops=listingStops(load);
   const routeIssues=managerRouteIssues(stops[0],stops[1]);
@@ -5335,30 +5384,51 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     }
    }
   }
+  let updateOfferView:(()=>void)|undefined;
   if(eligibleToBid && (!load.my_bid || renewal)) {
    carrierPlan=String(await rpc('my_carrier_plan',{}));
    const offerPanel=section('submitMarketplaceOffer');
-   if(routeDistanceEnabled && !routeIssues.length) {
+   offerPanel.hidden=true;
+   const header=el('header');
+   header.className='load-quote-heading';
+   const previous=link(header,'#load-summary','loadQuoteBack');
+   previous.className='more';
+   const title=el('h1',labels[renewal?'inquiryRevisionRenew':'submitMarketplaceOffer']);
+   header.append(title);
+   offerPanel.querySelector('h2')?.replaceWith(header);
+
+   const context=el('section');
+   context.className='load-quote-context';
+   context.append(el('h2',labels.loadQuoteShipment),el('p',places.filter(Boolean).join(' → ')));
+   if(cargoSummary.textContent) context.append(el('p',cargoSummary.textContent));
+   if(schedule.childElementCount) context.append(schedule.cloneNode(true));
+   if(routeIssues.length) context.append(el('p',labels.loadRouteCheck));
+   else if(routeDistanceEnabled) {
     const badge=routeDistanceBadge();
     const source=distanceNodes[0];
     badge.hidden=source.hidden;
     badge.append(...Array.from(source.childNodes,child=>child.cloneNode(true)));
     distanceNodes.push(badge);
-    offerPanel.append(badge);
+    context.append(badge);
    }
-   bidForm(offerPanel,id,true,recordUuid(renewal)?String(renewal):undefined);
-   const editor=offerPanel.querySelector('details')!;
+   bidForm(offerPanel,id,true,recordUuid(renewal)?String(renewal):undefined,context);
    const startOffer=detail.querySelector<HTMLAnchorElement>('[href="#submitMarketplaceOffer"]');
-   startOffer?.addEventListener('click',event=>{
-    if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    editor.open=true;
-    const target='#'+offerPanel.id;
-    if(window.location.hash!==target) window.history.pushState(null,'',target);
-    offerPanel.scrollIntoView({block:'start'});
-    editor.querySelector('input')?.focus({preventScroll:true});
-   });
-   if(window.location.hash==='#submitMarketplaceOffer') editor.open=true;
+   updateOfferView=()=>{
+    const active=window.location.hash==='#submitMarketplaceOffer';
+    const changed=body.hasAttribute('data-quote-view')!==active;
+    body.toggleAttribute('data-quote-view',active);
+    offerPanel.hidden=!active;
+    if(!changed) return;
+    if(active) {
+     offerPanel.scrollIntoView({block:'start'});
+     offerPanel.querySelector<HTMLInputElement>('[name="p_amount"]')?.focus({preventScroll:true});
+    } else {
+     summary.scrollIntoView({block:'start'});
+     startOffer?.focus({preventScroll:true});
+    }
+   };
+   quoteNavigation=new AbortController();
+   window.addEventListener('hashchange',updateOfferView,{signal:quoteNavigation.signal});
   }
   if(load.my_bid) {
    const bid=section('offers');
@@ -5415,12 +5485,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    });
    questions.append(confirmation);
   }
-  if(!privateWorkspace) focusRequestTarget();
   show('');
+  updateOfferView?.();
+  if(!privateWorkspace && !body.hasAttribute('data-quote-view')) focusRequestTarget();
   return offers;
  }
 
+ let quoteNavigation:AbortController|undefined;
  async function refresh() {
+  quoteNavigation?.abort();
+  body.removeAttribute('data-quote-view');
   const roleWorkspace=['customer','carrier','manager'].includes(page);
   if(roleWorkspace) {
    body.hidden=true;

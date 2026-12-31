@@ -704,13 +704,52 @@
 }
 .load-detail-map > canvas {max-width: 38rem; margin-inline: auto}
 .portal :is(.load-detail-map,.load-detail-reference) > p {font-size: .88rem; color: var(--quiet); margin-block: 0 .45rem}
-.portal :is(.load-quote-panel,.load-quote-editor) {min-width: 0}
-.portal .load-quote-editor {border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); padding: .65rem 1rem}
-.portal .load-quote-editor > summary {min-height: 44px; padding-block: .5rem; font-weight: 750}
-.portal .load-quote-editor > p {max-width: 56ch; color: var(--quiet)}
-.portal .load-quote-form {max-width: 48rem; grid-template-columns: minmax(0,1fr)}
-.portal .load-quote-form > label {min-width: 0; font-weight: 600}
+[data-portal-body][data-quote-view] > :not(.load-quote-panel) {display:none}
+[data-portal="load"]:has([data-quote-view]) .portal-links {display:none}
+[data-portal="load"]:has([data-quote-view]) .portal-grid:not(.dashboard-grid) {grid-template-columns:minmax(0,1fr)}
+.portal :is(.load-quote-panel,.load-quote-editor) {min-width:0}
+.portal .load-quote-panel {width:min(100%,72rem);margin-inline:auto}
+.portal .load-quote-heading {
+ padding-bottom:clamp(.65rem,2vw,1.1rem);
+ border-bottom:1px solid var(--line);
+}
+.portal .load-quote-heading .more {display:inline-flex;align-items:center;min-height:44px}
+.portal .load-quote-heading h1 {margin:.3rem 0 0;font-size:clamp(1.75rem,4vw,2.7rem);line-height:1.13}
+.portal .load-quote-form {
+ max-width:none;
+ grid-template-columns:minmax(0,1fr);
+ gap:.85rem;
+ align-items:start;
+ margin-bottom:0;
+}
+.portal .load-quote-group {
+ min-width:0;
+ margin:0;
+ padding:.8rem;
+ display:grid;
+ gap:.7rem;
+ border:1px solid var(--line);
+ border-radius:.7rem;
+}
+.portal .load-quote-group legend {padding:0 .35rem;font-weight:750;color:var(--navy)}
+.portal .load-quote-group label {min-width:0;font-weight:650}
 .portal .load-quote-review > h3 {margin:.3rem 0 0;font-size:1.04rem}
+.portal :is(.load-quote-context,.load-quote-preview) {
+ padding:1rem;
+ border:1px solid var(--line);
+ border-radius:.7rem;
+ background:var(--muted);
+ overflow-wrap:anywhere;
+}
+.portal .load-quote-context {background:var(--blue-tint)}
+.portal :is(.load-quote-context,.load-quote-preview) :is(h2,h3) {font-size:clamp(1.02rem,2vw,1.22rem);margin:0 0 .45rem}
+.portal .load-quote-context p:first-of-type {font-weight:750}
+.portal :is(.load-quote-context,.load-quote-preview) > p:last-child {margin:0}
+.portal :is(.load-quote-context,.load-quote-preview) > dl {display:grid;gap:.45rem;margin:.5rem 0}
+.portal .load-quote-preview dl > div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .65rem}
+.portal :is(.load-quote-context,.load-quote-preview) dd {margin:0;font-weight:700}
+.portal .load-quote-preview dl > div:last-child {padding-top:.45rem;border-top:1px solid var(--line)}
+.portal .load-quote-agreement > p {color:var(--quiet);font-size:.92rem;margin:0 0 .55rem}
 .portal .publication-cargo-specs {
  display:grid;
  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
@@ -724,11 +763,14 @@
 .portal .publication-cargo-specs legend {padding-inline:.25rem;font-weight:650}
 .portal .load-quote-form :is(input,textarea,select) {font-size: max(1rem,16px)}
 .portal .load-quote-form > [role="status"]:empty {display: none}
-.load-quote-preview:not(:empty) {padding: .8rem 1rem; border-radius: .5rem; background: var(--muted)}
-.load-quote-preview p {margin: .25rem 0 0}
-@media (min-width:650px) {
- .portal .load-quote-form {grid-template-columns: minmax(0,2fr) minmax(0,1fr)}
- .load-quote-form > :is(:not(label),label:has([name="conditions"],[name="insurance"],[type="checkbox"])) {grid-column: 1 / -1}
+@media (min-width:800px) {
+ .portal .load-quote-form {grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);column-gap:1.25rem}
+ .load-quote-form > * {grid-column:1}
+ .load-quote-form > .load-quote-context {grid-column:2;grid-row:1}
+ .load-quote-form > .load-quote-preview {grid-column:2;grid-row:2 / span 4}
+ .load-quote-group[data-quote-section="price"] {grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .load-quote-group[data-quote-section="terms"] {grid-row:2}
+ .load-quote-form > button {justify-self:start}
 }
 @media (max-width:540px) {
  .load-detail-actions > .button,.load-quote-form > .button {width: 100%; justify-content: center}
