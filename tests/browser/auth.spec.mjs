@@ -1276,7 +1276,13 @@ test('customer and carrier see the same estimated road distance',async({page})=>
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.carrier);
  await open('load','?id='+loadId+'#submitMarketplaceOffer');
- await expect(page.locator('#submitMarketplaceOffer .route-distance')).toContainText(estimate);
+ const quote=page.locator('#submitMarketplaceOffer');
+ await expect(quote.locator('.route-distance')).toContainText(estimate);
+ await expect(page.locator('.load-listing-summary')).toBeHidden();
+ const price=quote.locator('[data-quote-section=price]');
+ const context=quote.locator('.load-quote-context');
+ expect((await context.boundingBox()).x).toBeGreaterThan((await price.boundingBox()).x);
+ await quote.getByRole('link',{name:labels.loadQuoteBack}).click();
  const detailMap=page.locator('.load-detail-map');
  await detailMap.locator('summary').click();
  await expect(detailMap.locator('canvas')).toHaveAttribute('data-route-geometry','road');
@@ -1376,8 +1382,20 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(page.locator('.load-detail-map')).toHaveAttribute('open','');
  await page.screenshot({path:info.outputPath('portal-public-listing-mobile.png'),animations:'disabled'});
  const offer=page.locator('#submitMarketplaceOffer');
+ await expect(offer).toBeHidden();
  await page.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.load+'?id='+loadId+'#submitMarketplaceOffer');
+ await expect(listing).toBeHidden();
+ await expect(offer.getByRole('heading',{name:labels.loadQuoteShipment})).toBeVisible();
+ await expect(offer.locator('.load-quote-context')).toContainText('Ljubljana');
  const amount=offer.locator('[name="p_amount"]');
+ await expect(amount).toBeFocused();
+ await amount.fill('111');
+ await offer.getByRole('link',{name:labels.loadQuoteBack}).click();
+ await expect(listing).toBeVisible();
+ await expect(offer).toBeHidden();
+ await page.goBack();
+ await expect(amount).toHaveValue('111');
  await expect(amount).toBeFocused();
  await expect(page.locator('.load-cargo')).toContainText('Synthetic pallets');
  await expect(page.locator('.load-cargo')).toContainText('120 × 80 × 50 cm');
@@ -1389,6 +1407,7 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await amount.fill('500,50');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await expect(offer.locator('.load-quote-preview')).toContainText('500.50');
+ await expect(offer.locator('.load-quote-preview dt').last()).toHaveText(labels.feeNet);
  await offer.locator('[name="p_vat"]').fill('VAT included');
  await offer.locator('[name="p_valid"]').fill('2027-12-31');
  await offer.locator('[name="schedule"]').fill('Monday');
@@ -1403,6 +1422,9 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await offer.getByRole('button',{name:labels.offerTransport,exact:true}).click();
  await expect.poll(()=>calls.find(call=>call.path.endsWith('/submit_marketplace_offer'))?.data)
   .toMatchObject({p_load:loadId,p_amount:50050,p_insurance_kind:'cargo_policy',p_insurance_pdf:pdf.toString('base64')});
+ await expect(page.getByText(labels.loadOfferSubmitted,{exact:false})).toBeVisible();
+ await expect(listing).toBeVisible();
+ await expect(offer).toBeHidden();
 });
 
 test('listing gives guests, pending carriers and incomplete carriers the appropriate next step',async({browser})=>{
