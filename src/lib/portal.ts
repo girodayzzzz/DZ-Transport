@@ -75,7 +75,12 @@ export async function mountPortal(root:HTMLElement) {
    sessionStorage.setItem(workspaceReturnKey,JSON.stringify(request));
   } catch {}
  }
- const show=(message:string)=>{status.textContent=message;};
+ const show=(message:string)=>{
+  const pending=page==='load' && message===labels.working;
+  root.toggleAttribute('data-load-pending',pending);
+  status.textContent=pending ? labels.loadLoading : message;
+ };
+ if(page==='load') show(labels.working);
  const ensure=(response:{error:unknown})=>{if(response.error) throw new Error(labels.error);};
  const unwrap=<T>(response:{data:T;error:unknown})=>{
   ensure(response);
@@ -709,8 +714,10 @@ export async function mountPortal(root:HTMLElement) {
    identity.className='account-identity';
    identity.append(el('dt',labels.accountEmail),el('dd',user.email ?? labels.customerMissing));
    privateInfo.append(identity,el('p',labels.accountEmailHelp),el('p',labels.accountContactHelp));
-   const listing=new URLSearchParams(location.search).get('listing');
+   const listingParams=new URLSearchParams(location.search);
+   const listing=listingParams.get('listing');
    if(recordUuid(listing)) {
+    if(listingParams.get('contact')==='carrier') privateInfo.append(el('p',labels.loadCarrierContactHelp));
     const back=el('a',labels.loadReturn);
     back.className='button secondary';
     back.href=absolute(links.load)+'?id='+listing;

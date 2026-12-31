@@ -629,6 +629,19 @@
 .portal .load-map-action {min-height:44px;background:none;border:0;padding:0;text-align:start}
 .portal .load-timing-open {color:var(--quiet);font-size:.875rem;margin:0}
 .portal .load-action-reason {margin:.65rem 0 0}
+#main:has([data-load-pending]) > .portal-page-hero {display:none}
+[data-portal="load"][data-load-pending] :is(.portal-links,[data-portal-body]) {display:none}
+[data-portal="load"][data-load-pending] .portal-grid {
+ display:block;
+ min-height:clamp(20rem,52vh,38rem);
+}
+[data-portal="load"][data-load-pending] [data-portal-status] {
+ margin:0;
+ padding:1.15rem;
+ background:var(--blue-tint);
+ border:1px solid var(--line);
+ border-radius:var(--card-radius);
+}
 .section.portal[data-portal="load"] {padding-block:clamp(.65rem,2vw,1.15rem) 2.5rem}
 [data-portal="load"]:has(.load-listing-summary) .portal-links {display:none}
 [data-portal="load"]:has(.load-listing-summary) .portal-grid:not(.dashboard-grid) {grid-template-columns:minmax(0,1fr)}
@@ -697,13 +710,25 @@
 .portal .load-quote-editor > p {max-width: 56ch; color: var(--quiet)}
 .portal .load-quote-form {max-width: 48rem; grid-template-columns: minmax(0,1fr)}
 .portal .load-quote-form > label {min-width: 0; font-weight: 600}
+.portal .load-quote-review > h3 {margin:.3rem 0 0;font-size:1.04rem}
+.portal .publication-cargo-specs {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+ gap:.65rem;
+ border:1px solid var(--line);
+ border-radius:.6rem;
+ padding:.7rem;
+ min-width:0;
+}
+.portal .publication-cargo-specs label {min-width:0}
+.portal .publication-cargo-specs legend {padding-inline:.25rem;font-weight:650}
 .portal .load-quote-form :is(input,textarea,select) {font-size: max(1rem,16px)}
 .portal .load-quote-form > [role="status"]:empty {display: none}
 .load-quote-preview:not(:empty) {padding: .8rem 1rem; border-radius: .5rem; background: var(--muted)}
 .load-quote-preview p {margin: .25rem 0 0}
 @media (min-width:650px) {
  .portal .load-quote-form {grid-template-columns: minmax(0,2fr) minmax(0,1fr)}
- .load-quote-form > :nth-child(n+3) {grid-column: 1 / -1}
+ .load-quote-form > :is(:not(label),label:has([name="conditions"],[name="insurance"],[type="checkbox"])) {grid-column: 1 / -1}
 }
 @media (max-width:540px) {
  .load-detail-actions > .button,.load-quote-form > .button {width: 100%; justify-content: center}

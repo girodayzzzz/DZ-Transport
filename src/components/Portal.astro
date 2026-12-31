@@ -25,7 +25,7 @@ const navigation=page==='account' ? ['customer'] : ['account'];
 ---
 <Layout {lang} {page}>
  {!authFlow && <section class:list={['page-hero','portal-page-hero',(dashboard || profile) && 'dashboard-hero']}><div class="wrap"><h1>{profile ? labels.accountSettingsTitle : labels[page]}</h1></div></section>}
- <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', finder && 'transport-finder', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
+ <section class:list={['section', 'portal', authFlow ? 'auth-portal' : 'wrap', finder && 'transport-finder', (dashboard || profile) && 'dashboard-portal', profile && 'account-workspace', page==='manager' && 'manager-workspace']} data-portal={page} data-load-pending={page==='load' && active ? '' : undefined} data-init={active ? JSON.stringify({configuration,labels,links}) : undefined}>
   {authFlow ? <div class="auth-shell">
    <div class="auth-card">
     {authPage && <nav class="auth-switch" aria-label={labels.account}>
@@ -35,7 +35,7 @@ const navigation=page==='account' ? ['customer'] : ['account'];
     <h1>{labels[page]}</h1>
     {labels[page+'Intro'] && <p class="auth-intro">{labels[page+'Intro']}</p>}
     {active ? <div class="portal-content">
-     <p role="status" data-portal-status>{labels.working}</p>
+     <p role="status" data-portal-status>{page==='load' ? labels.loadLoading : labels.working}</p>
      <noscript><p>{labels.unavailable}</p></noscript>
      <div data-portal-body></div>
     </div> : <p>{labels.unavailable}</p>}
@@ -54,7 +54,7 @@ const navigation=page==='account' ? ['customer'] : ['account'];
     <a href={url(lang,'contact')}>{labels.support}</a>
    </nav>}
    <div class="portal-content">
-    <p role="status" data-portal-status>{labels.working}</p>
+    <p role="status" data-portal-status>{page==='load' ? labels.loadLoading : labels.working}</p>
     <noscript><p>{labels.unavailable}</p></noscript>
     <div data-portal-body></div>
    </div>
@@ -247,6 +247,7 @@ const navigation=page==='account' ? ['customer'] : ['account'];
   import('../lib/portal').then(({mountPortal})=>mountPortal(root)).catch(()=>{
    const {labels}=JSON.parse(root.dataset.init!);
    const status=root.querySelector('[data-portal-status]');
+   root.removeAttribute('data-load-pending');
    if(status) status.textContent=labels.error;
   });
  }
