@@ -42,7 +42,7 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
-async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,carrierFollowUp=null,managerInquiryDirectory=false,tripFixture=""}={}) {
+async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,carrierFollowUp=null,managerInquiryDirectory=false,loadRouteMismatch=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
  const paths=Object.fromEntries(Object.entries(v7Routes[lang]).map(([key,path])=>[key,base+'/'+(lang==='sl'?'':lang+'/')+path+'/']));
@@ -414,7 +414,9 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350,
-     ...(routeDistanceFixture?{pickup_city:'Ljubljana',delivery_city:'Berlin',delivery_postal:'10115'}:{})},
+     ...(routeDistanceFixture?{pickup_city:'Ljubljana',delivery_city:'Berlin',delivery_postal:'10115'}:{}),
+     ...(loadRouteMismatch?{origin_country:'SI',destination_country:'SI',pickup_place:null,pickup_city:'Golnik',
+      delivery_city:'Golnik',pickup_postal:'8311',delivery_postal:'4204',length_cm:220,width_cm:100,height_cm:80,weight_kg:2500}:{})},
     marketplace_request_access:requestRole==='owner'?{
      owner:true,can_cancel:!requestCancelled,pickup_address:'Secret Lane 42',delivery_address:'Hidden Street 17'
     }:null,
@@ -1366,6 +1368,9 @@ test('carrier can filter published transports and highlight the pickup and deliv
  const listing=page.locator('.load-listing-summary');
  await expect(listing.locator('.load-detail-route')).toContainText('Ljubljana');
  await expect(listing.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true})).toBeInViewport();
+ await listing.getByRole('button',{name:labels.loadViewRoute,exact:true}).click();
+ await expect(page.locator('.load-detail-map > summary')).toBeFocused();
+ await expect(page.locator('.load-detail-map')).toHaveAttribute('open','');
  await page.screenshot({path:info.outputPath('portal-public-listing-mobile.png'),animations:'disabled'});
  const offer=page.locator('#submitMarketplaceOffer');
  await page.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
@@ -1406,10 +1411,14 @@ test('listing gives guests, pending carriers and incomplete carriers the appropr
    }
    await open('load','?id='+loadId);
    const actions=page.locator('.load-detail-actions');
-   const label=state==='guest'?labels.loadSignInOrRegister:state==='pending'?labels.loadApplicationStatus:labels.loadCompleteProfile;
+   const label=state==='guest'?labels.loadSignInOrRegister:state==='pending'?labels.loadApplicationStatus:labels.loadActionPhone;
    const action=actions.getByRole('link',{name:label,exact:true});
    await expect(action).toBeVisible();
    await expect(actions.getByRole('link')).toHaveCount(1);
+   if(state!=='guest') {
+    await expect(action).toBeInViewport();
+    await expect(page.locator('.load-action-reason')).toHaveText(state==='pending'?labels.loadApprovalPending:labels.loadProfilePhoneRequired);
+   }
    await expect(page.locator('#submitMarketplaceOffer')).toHaveCount(0);
    if(state!=='guest') {
     await action.click();
@@ -1417,6 +1426,22 @@ test('listing gives guests, pending carriers and incomplete carriers the appropr
    }
   } finally {await page.close();}
  }
+});
+
+test('a carrier listing flags a conflicting postcode instead of showing an inferred route',async({page},info)=>{
+ await page.setViewportSize({width:390,height:844});
+ const {open,calls}=await setup(page,{v7:true,marketplace:true,loadRouteMismatch:true});
+ await open('load','?id='+loadId);
+ const detail=page.locator('.request-detail');
+ await expect(page.getByRole('heading',{level:1})).toHaveText('Golnik → Golnik');
+ await expect(detail.locator('.load-cargo-summary')).toContainText('2,500 kg · 220 × 100 × 80 cm');
+ await expect(detail.locator('.load-route-warning')).toContainText(labels.loadRoutePickupCheck);
+ await expect(detail.locator('.load-route-warning')).not.toContainText(labels.loadRouteDeliveryCheck);
+ await expect(detail.getByRole('button',{name:labels.loadViewRoute})).toHaveCount(0);
+ await expect(detail.locator('.load-detail-map')).toHaveCount(0);
+ expect(calls.some(call=>call.path==='/api/route-distance')).toBe(false);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await page.screenshot({path:info.outputPath('portal-carrier-listing-route-review.png'),animations:'disabled'});
 });
 
 test('Manager reviews and publishes a guest inquiry from the queue in one action',async({page},info)=>{
