@@ -1,14 +1,4 @@
-import postalNames from './slovenian-postcodes.mjs';
-import places from './marketplace-places.json';
-import {placeSearchKey} from './marketplace-map';
-
-type Stop={town:string;postal:string;country:string};
-const stops:Stop[]=[
- ...Object.entries(postalNames).flatMap(([postal,towns])=>towns.map(town=>({town,postal,country:'SI'}))),
- ...Object.entries(places).filter(([id])=>!id.startsWith('SI-'))
-  .map(([id,{name}])=>({town:name,postal:'',country:id.slice(0,2)}))
-];
-const directory=stops.map(stop=>({...stop,search:placeSearchKey(stop.town)}));
+import type {Stop} from './quick-route-directory';
 
 export function mountQuickRoute(form:HTMLFormElement) {
  const button=form.querySelector<HTMLButtonElement>('[data-quick-submit]')!;
@@ -21,21 +11,27 @@ export function mountQuickRoute(form:HTMLFormElement) {
   return [stop.town,stop.postal,regions.of(stop.country)].filter(Boolean).join(' · ');
  }
 
+ let suggestions:Promise<typeof import('./quick-route-directory')>|undefined;
+ const loadSuggestions=()=>suggestions ??= import('./quick-route-directory');
+
  const entries=fields.map(input=>{
   const options=new Map<string,Stop>();
   const list=input.list!;
-  input.addEventListener('input',()=>{
+  input.addEventListener('focus',()=>{void loadSuggestions().catch(()=>{});},{once:true});
+  input.addEventListener('input',async()=>{
    if(input.value.trim()) input.removeAttribute('aria-invalid');
    feedback.hidden=!form.querySelector('[aria-invalid]');
    if(options.has(input.value)) return;
    options.clear();
-   const query=placeSearchKey(input.value);
-   if(query.length>=2) {
-    const matches=directory.filter(stop=>stop.search.startsWith(query) || stop.postal.startsWith(query));
-    matches.sort((a,b)=>Number(b.search===query || b.postal===query)-Number(a.search===query || a.postal===query));
-    for(const stop of matches.slice(0,8)) options.set(label(stop),stop);
-   }
-   list.replaceChildren(...Array.from(options.keys(),value=>new Option(value,value)));
+   list.replaceChildren();
+   const value=input.value;
+   if(value.trim().length<2) return;
+   try {
+    const {quickRouteSuggestions}=await loadSuggestions();
+    if(input.value!==value || options.has(value)) return;
+    for(const stop of quickRouteSuggestions(value)) options.set(label(stop),stop);
+    list.replaceChildren(...Array.from(options.keys(),value=>new Option(value,value)));
+   } catch {}
   });
   return {input,options};
  });

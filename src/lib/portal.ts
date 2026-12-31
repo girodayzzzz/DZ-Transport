@@ -10,7 +10,6 @@ import {copy as formCopy} from './form-copy';
 import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
 import {accountPortal,approvedRole} from './portal-role';
-import {mountDashboard} from './portal-dashboard';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
 
 export type Field = {name:string; label:string; type?:string; min?:number; max?:number; step?:number; value?:string;
@@ -361,6 +360,7 @@ export async function mountPortal(root:HTMLElement) {
    sessionState.subscribe(current=>{
     if(current?.user.id!==session?.user.id) location.reload();
    });
+   const {mountDashboard}=await import('./portal-dashboard');
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:session?.user.id ?? '',
     loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,requestId:recordUuid(id) ? id! : undefined,requestReference:requestReference(reference) ? reference! : undefined,
     customerUrl:links.customer,carrierUrl:links.carrier,managerUrl:configuration.manager?links.manager:undefined,
@@ -986,6 +986,7 @@ export async function mountPortal(root:HTMLElement) {
     if(claim?.user===user.id && /^[0-9a-f-]{36}$/i.test(claim.inquiry)) claimedInquiry=claim.inquiry;
     sessionStorage.removeItem(claimedInquiryKey);
    } catch {}
+   const {mountDashboard}=await import('./portal-dashboard');
    await mountDashboard({client,page,body,labels,form,show,el,unwrap,userId:user.id,claimedInquiry,quickDeal:configuration.quickDeal,loadUrl:links.load,profileUrl:links.publicProfile,transportTermsUrl:links.transportTerms,findTransportUrl:links.findTransport,operatorUrl:configuration.operator?links.operator:undefined,carrierUrl:links.carrier,accountUrl:links.account,verifyUrl:links.verify,inquiryUrl:import.meta.env.PUBLIC_DZ_GUEST_INTAKE==='true' && links.inquiry ? links.inquiry+'?from=account':undefined,preferredPlan:preferredCarrierPlan(user.user_metadata?.dz_preferred_plan)});
    if(configuration.operator && ['customer','carrier'].includes(page)) {
     const supported=await client.rpc('operator_support_threads',{p_self:true});

@@ -663,12 +663,25 @@ async function showDashboard(page,section) {
 
 test('approved carrier lands on their overview with a direct route to the marketplace',async({page})=>{
  const {open}=await setup(page,{v7:true,partner:true});
+ let releaseNotifications;
+ const notifications=new Promise(resolve=>{releaseNotifications=resolve;});
+ await page.route(url=>url.origin===project && url.pathname==='/rest/v1/notifications',async route=>{
+  await notifications;
+  await route.fallback();
+ });
  await page.setViewportSize({width:390,height:844});
  await open('login');
  await page.getByLabel(labels.email,{exact:true}).fill(user.email);
  await page.getByLabel(labels.password,{exact:true}).fill(secret);
  await page.getByRole('button',{name:labels.login,exact:true}).click();
  await expect(page).toHaveURL(origin+links.carrier);
+ try {
+  await expect(page.locator('#overview')).toBeAttached();
+  await expect(page.locator('[data-portal-body]')).toHaveAttribute('aria-busy','true');
+  await expect(page.locator('#overview')).toBeHidden();
+ } finally {
+  releaseNotifications();
+ }
  const navigation=page.getByRole('navigation',{name:labels.dashboardNavigation});
  await expect(navigation.getByRole('link',{name:labels.overview})).toHaveAttribute('aria-current','location');
  await expect(page.locator('#assignments')).toBeHidden();

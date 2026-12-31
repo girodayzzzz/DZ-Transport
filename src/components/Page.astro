@@ -15,6 +15,7 @@ import Home from './Home.astro';
 import Cards from './Cards.astro';
 import TransportCases from './TransportCases.astro';
 import Forms from './Forms.astro';
+import ConfirmationReceipt from './ConfirmationReceipt.astro';
 const {lang,page}=Astro.props as {lang:Lang,page:Page};
 const selected=isTransportService(page)?page:null;
 const corridor=corridors[page as keyof typeof corridors];
@@ -216,6 +217,7 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
    </div>}
    {page==='contact' && <a class="button primary" data-primary-quote href={url(lang,'inquiry')}>{quote}</a>}
    {page==='confirmation' && <>
+    <ConfirmationReceipt/>
     <article data-confirmation-copy={JSON.stringify(confirmation)} hidden class="submission-confirmation">
      <header>
       <p class="submission-state">{t(lang,copy.submissionReview)}</p>
@@ -252,58 +254,3 @@ const confirmation=Object.fromEntries(['received','partnerReceived','reference',
   </div>
  </>}
 </Layout>
-<script>
- import {requestPageHref} from '../lib/request-reference.mjs';
- import {submissionReceipt} from '../lib/form-core.mjs';
- const panel=document.querySelector<HTMLElement>('[data-confirmation-copy]');
- if (panel) {
-  try {
-   const entry=submissionReceipt(JSON.parse(sessionStorage.getItem('dzt-confirmation')||'null'));
-   if(!entry) sessionStorage.removeItem('dzt-confirmation');
-   if(entry) {
-    const copy=JSON.parse(panel.dataset.confirmationCopy!);
-    panel.querySelector('h2')!.textContent=entry.kind==='partner'?copy.partnerReceived:copy.received;
-    panel.querySelector('[data-reference]')!.textContent=entry.reference;
-    const next=panel.querySelector<HTMLElement>('[data-next-step]')!;
-    next.textContent=entry.kind==='partner' ? copy.partnerNext : entry.accountSubmission ? copy.accountInquiryNext : copy.inquiryNext;
-    const route=panel.querySelector<HTMLElement>('[data-confirmed-route]')!;
-    if(entry.route) {
-     route.querySelector('dd')!.textContent=entry.route;
-     route.hidden=false;
-    }
-    const request=panel.querySelector<HTMLAnchorElement>('[data-request-page]');
-    const account=panel.querySelector<HTMLAnchorElement>('[data-confirmation-account]');
-    const claim=panel.querySelector<HTMLElement>('[data-claim-next]');
-    const claimAction=panel.querySelector<HTMLAnchorElement>('[data-claim-action]');
-    const support=panel.querySelector<HTMLAnchorElement>('[data-confirmation-support]')!;
-    const home=panel.querySelector<HTMLAnchorElement>('[data-confirmation-home]')!;
-    if(entry.kind==='partner') {
-     home.classList.replace('secondary','primary');
-    } else if(entry.accountSubmission) {
-     if(request && entry.requestReference) {
-      request.href=requestPageHref(request.href,entry.requestReference);
-      request.hidden=false;
-     } else if(account) account.hidden=false;
-     else support.classList.replace('secondary','primary');
-    } else {
-     const tracking=panel.querySelector<HTMLElement>('[data-guest-tracking]')!;
-     tracking.hidden=false;
-     if(request && entry.requestReference) {
-      request.href=requestPageHref(request.href,entry.requestReference);
-      request.hidden=false;
-      request.classList.replace('primary','secondary');
-     }
-     if(claim && claimAction && entry.claimAvailable) {
-      claim.hidden=false;
-      claimAction.hidden=false;
-      next.hidden=true;
-     } else support.classList.replace('secondary','primary');
-    }
-    panel.hidden=false;
-    panel.querySelector('h2')?.focus();
-    const missing=document.querySelector<HTMLElement>('[data-confirmation-missing]');
-    if(missing) missing.hidden=true;
-   }
-  } catch {}
- }
-</script>
