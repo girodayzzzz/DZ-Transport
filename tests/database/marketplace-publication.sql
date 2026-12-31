@@ -45,8 +45,25 @@ begin
  if (select status from public.transport_inquiries where id=i)<>'new_inquiry' then
   raise exception 'Failed publication changed status';
  end if;
+ begin
+  perform public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,
+   '{"summary":"One vehicle","cargo_specs":{"pickup_access":"Secret Lane 42"}}');
+  raise exception 'Unreviewed cargo text published' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+ perform public.request_inquiry_revision(i,array['cargo'],'Confirm cargo pieces first.');
+ begin
+  perform public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,'{"summary":"One vehicle"}');
+  raise exception 'Publication bypassed a pending customer update' using errcode='XX000';
+ exception when object_not_in_prerequisite_state then null;
+ end;
+ perform public.decide_inquiry_revision((public.transport_inquiry_revision(i)->'latest'->>'id')::uuid,false,'Confirmed independently.');
  published:=public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,
-  jsonb_build_object('summary','One vehicle','pickup_city','Murska Sobota','delivery_city','Oradea','pickup_date',current_date+2,'weight_kg',1400));
+  jsonb_build_object('summary','One vehicle','pickup_city','Murska Sobota','delivery_city','Oradea','pickup_date',current_date+2,
+   'weight_kg',1400,'cargo_specs','{"piece_count":"1","pickup_equipment":"yes","delivery_access":"appointment"}'::jsonb));
+ if public.marketplace_load_detail(published)->'cargo_specs'->>'piece_count' is distinct from '1' then
+  raise exception 'Reviewed cargo fields are missing';
+ end if;
  if public.approve_publish_marketplace_request(i,'vehicle','SI','RO',false,null,null,'{"summary":"Do not overwrite"}') is distinct from published
   or public.marketplace_load_detail(published)->>'description'<>'One vehicle' then raise exception 'Publication retry changed result'; end if;
  if not exists(select from public.portal_admin_marketplace_work('publishedWithoutOffers') where id=i)

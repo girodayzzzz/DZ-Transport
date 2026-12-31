@@ -414,6 +414,7 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
      state:requestCancelled?'cancelled':'awaiting_carrier_offer',can_ask:requestRole==='carrier',can_bid:requestRole==='carrier' && !ownBid,
      ...(ownBid?{state:'scheduled',my_bid:ownBid}:{}),
      pickup_place:'SI-1159149461',pickup_postal:'1000',description:'Synthetic pallets',weight_kg:350,
+     cargo_specs:{piece_count:'2',unit_length_cm:'120',unit_width_cm:'80',unit_height_cm:'50',pickup_equipment:'yes',delivery_access:'appointment'},
      ...(routeDistanceFixture?{pickup_city:'Ljubljana',delivery_city:'Berlin',delivery_postal:'10115'}:{}),
      ...(loadRouteMismatch?{origin_country:'SI',destination_country:'SI',pickup_place:null,pickup_city:'Golnik',
       delivery_city:'Golnik',pickup_postal:'8311',delivery_postal:'4204',length_cm:220,width_cm:100,height_cm:80,weight_kg:2500}:{})},
@@ -522,6 +523,8 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
    if(key==='manager_inquiry_metrics') return respond(publication?{submitted:1,published_sample:published?1:0,
     offer_sample:0,publish_hours:published?3:null,offer_hours:null,accepted_share:0}:null);
    if(key==='manager_route_nudge' && publication) return respond(2);
+   if(key==='transport_inquiry_revision' && publication==='request-details') return respond({can_edit:false,can_request:true});
+   if(key==='request_inquiry_revision' && publication==='request-details') return respond(loadId);
    if(key==='approve_publish_marketplace_request' && publication) {
     published=true;
     return respond(loadId);
@@ -1377,14 +1380,20 @@ test('carrier can filter published transports and highlight the pickup and deliv
  const amount=offer.locator('[name="p_amount"]');
  await expect(amount).toBeFocused();
  await expect(page.locator('.load-cargo')).toContainText('Synthetic pallets');
+ await expect(page.locator('.load-cargo')).toContainText('120 × 80 × 50 cm');
+ await expect(page.locator('.load-cargo')).toContainText(labels.loadAccessAppointment);
+ await expect(offer.locator('form :is(input,textarea,select)').evaluateAll(fields=>fields.slice(0,3).map(field=>field.name)))
+  .resolves.toEqual(['p_amount','schedule','p_valid']);
  await amount.fill('500,505');
  expect(await amount.evaluate(input=>input.validity.valid)).toBe(false);
  await amount.fill('500,50');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
- await expect(offer.getByText(/EUR|€/).filter({hasText:'500'})).toBeVisible();
+ await expect(offer.locator('.load-quote-preview')).toContainText('500.50');
  await offer.locator('[name="p_vat"]').fill('VAT included');
  await offer.locator('[name="p_valid"]').fill('2027-12-31');
  await offer.locator('[name="schedule"]').fill('Monday');
+ await expect(offer.locator('.offer-review-summary')).toContainText('Monday');
+ await expect(offer.locator('.offer-review-summary')).toContainText('500.50');
  await offer.locator('[name="conditions"]').fill('Transport conditions');
  await offer.locator('[name="insuranceType"]').selectOption('cargo_policy');
  const pdf=Buffer.from('%PDF-fixture');
@@ -1420,9 +1429,11 @@ test('listing gives guests, pending carriers and incomplete carriers the appropr
     await expect(page.locator('.load-action-reason')).toHaveText(state==='pending'?labels.loadApprovalPending:labels.loadProfilePhoneRequired);
    }
    await expect(page.locator('#submitMarketplaceOffer')).toHaveCount(0);
+   await expect(page.getByRole('link',{name:labels.inquiryRevisionEdit})).toHaveCount(0);
    if(state!=='guest') {
     await action.click();
     await expect(page.getByRole('link',{name:labels.loadReturn})).toHaveAttribute('href',origin+links.load+'?id='+loadId);
+    if(state==='incomplete') await expect(page.getByText(labels.loadCarrierContactHelp,{exact:true})).toBeVisible();
    }
   } finally {await page.close();}
  }
@@ -1431,7 +1442,20 @@ test('listing gives guests, pending carriers and incomplete carriers the appropr
 test('a carrier listing flags a conflicting postcode instead of showing an inferred route',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});
  const {open,calls}=await setup(page,{v7:true,marketplace:true,loadRouteMismatch:true});
+ let release;
+ const listingResponse=new Promise(resolve=>{release=resolve;});
+ await page.route(url=>url.origin===project && url.pathname.endsWith('/marketplace_load_detail'),async route=>{
+  await listingResponse;
+  await route.fallback();
+ });
  await open('load','?id='+loadId);
+ try {
+  await expect(page.locator('[data-portal-status]')).toHaveText(labels.loadLoading);
+  await expect(page.locator('.portal-links')).toBeHidden();
+  await expect(page.locator('.portal-page-hero')).toBeHidden();
+ } finally {
+  release();
+ }
  const detail=page.locator('.request-detail');
  await expect(page.getByRole('heading',{level:1})).toHaveText('Golnik → Golnik');
  await expect(detail.locator('.load-cargo-summary')).toContainText('2,500 kg · 220 × 100 × 80 cm');
@@ -1468,13 +1492,16 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await expect(drawer.locator('.shipment-review')).toContainText('Without postal directory selection');
  await expect(preview).toContainText('Fixture Van');
  await page.screenshot({path:info.outputPath('portal-inquiry-manager-mobile.png')});
+ await drawer.locator('[name=piece_count]').fill('2');
+ await drawer.locator('[name=pickup_equipment]').selectOption('yes');
+ await expect(preview).toContainText(labels.loadPieceCount+' · 2');
  await drawer.locator('input[name=confirmCargo]').check();
  await drawer.getByRole('button',{name:labels.approvePublish}).dblclick();
  await expect(page.getByRole('link',{name:labels.publicationOpen}).first()).toHaveAttribute('href',links.load+'?id='+loadId);
  const writes=calls.filter(call=>call.path.endsWith('/approve_publish_marketplace_request'));
  expect(writes).toHaveLength(1);
  expect(writes[0].data).toMatchObject({p_category:'vehicle',p_origin:'SI',p_destination:'SI',
-  p_details:{pickup_city:'Murska Sobota',delivery_city:'Maribor',length_cm:'450'}});
+  p_details:{pickup_city:'Murska Sobota',delivery_city:'Maribor',length_cm:'450',cargo_specs:{piece_count:'2',pickup_equipment:'yes'}}});
  expect(JSON.stringify(writes[0].data)).not.toContain('Private Street 42');
  expect(writes[0].data.p_details).not.toHaveProperty('routeSources');
  await expect(queue.getByText(labels.publishedWithoutOffers,{exact:false}).last()).toBeVisible();
@@ -1486,6 +1513,28 @@ test('Manager reviews and publishes a guest inquiry from the queue in one action
  await queue.getByRole('button',{name:labels.journeyNudgeQueue}).evaluate(button=>{button.click();button.click();});
  await expect(queue.getByText(labels.journeyNudgeResult.replace('{count}','2'))).toBeVisible();
  expect(calls.filter(call=>call.path.endsWith('/manager_route_nudge')).map(call=>call.data.p_send)).toEqual([false,true]);
+});
+
+test('Manager requests customer details from the publication checklist',async({page})=>{
+ const {open,calls}=await setup(page,{v7:true,manager:true,publication:'request-details'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await showDashboard(page,'managerWork');
+ await page.locator('#managerWork').getByRole('button',{name:labels.publicationReview}).click();
+ const drawer=page.getByRole('dialog');
+ await drawer.getByRole('button',{name:labels.publicationRequestDetails}).click();
+ const revision=drawer.locator('form[data-publication-revision]');
+ await expect(revision.locator('[name=note]')).toBeFocused();
+ await expect(revision.locator('[name=cargo]')).toBeChecked();
+ await expect(revision.locator('[name=requirements]')).toBeChecked();
+ await revision.locator('[name=note]').fill('Please confirm the cargo count and loading equipment.');
+ await revision.getByRole('button',{name:labels.inquiryRevisionRequest,exact:true}).click();
+ await expect.poll(()=>calls.find(call=>call.path.endsWith('/request_inquiry_revision'))?.data).toEqual({
+  p_inquiry:loadId,p_fields:['cargo','requirements'],p_note:'Please confirm the cargo count and loading equipment.'
+ });
+ expect(calls.some(call=>call.path.endsWith('/approve_publish_marketplace_request'))).toBe(false);
 });
 
 test('Manager flags a matching pickup and delivery locality without modifying the submitted route',async({page})=>{

@@ -234,6 +234,28 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
  }
  const field=(name:string,label:string,extra:Partial<Field>={}):Field=>({name,label:text(label),max:250,...extra});
  const options=(values:string[]):[string,string][]=>values.map(value=>[value,text(value)]);
+ const cargoSpecLabels={
+  piece_count:'loadPieceCount',unit_length_cm:'loadUnitLength',unit_width_cm:'loadUnitWidth',
+  unit_height_cm:'loadUnitHeight',pickup_equipment:'loadPickupEquipment',delivery_equipment:'loadDeliveryEquipment',
+  pickup_access:'loadPickupAccess',delivery_access:'loadDeliveryAccess'
+ } as const;
+ const cargoSpecKeys=Object.keys(cargoSpecLabels) as (keyof typeof cargoSpecLabels)[];
+ const accessOptions=[['limited','loadAccessLimited'],['appointment','loadAccessAppointment'],['no_truck','loadAccessNoTruck']] as const;
+ const cargoSpecOptions=(key:keyof typeof cargoSpecLabels):[string,string][]|undefined=>
+  key.endsWith('_equipment') ? options(['yes','no','unknown']) :
+  key.endsWith('_access') ? accessOptions.map(([value,label])=>[value,labels[label]]) : undefined;
+ const cargoSpecFields=()=>cargoSpecKeys.map(key=>{
+  const choices=cargoSpecOptions(key);
+  return field(key,cargoSpecLabels[key],choices ? {optional:true,options:[['','—'],...choices]} :
+   {optional:true,type:'number',min:key==='piece_count'?1:.01,max:key==='piece_count'?9999:10000,step:key==='piece_count'?1:.01});
+ });
+ const cargoSpecValue=(key:keyof typeof cargoSpecLabels,value:unknown)=>{
+  const choices=cargoSpecOptions(key);
+  if(choices) return choices.find(([code])=>code===value)?.[1];
+  if((typeof value==='number' || typeof value==='string') && Number.isFinite(Number(value)) && Number(value)>0)
+   return new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2}).format(Number(value));
+ };
+
  const section=(key:string)=>{
   const article=el('article');
   article.id=key;
@@ -1242,7 +1264,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   const insuranceType=field('insuranceType','insuranceType',{options:options(['carrier_liability','cargo_policy'])});
   const submissionStatus=el('p');
   submissionStatus.setAttribute('role','status');
-  const quote=form(details,[...priceFields,field('schedule','bookingSchedule',{max:500}),
+  const schedule=field('schedule',published?'loadQuotePickup':'bookingSchedule',{max:500});
+  const [amountField,currencyField,vatField,validityField]=priceFields;
+  const quoteFields=published ? [amountField,schedule,validityField,currencyField,vatField] : [...priceFields,schedule];
+  const quote=form(details,[...quoteFields,
    field('conditions','bookingTerms',{type:'textarea',max:1500}),...(published?[insuranceType]:[]),acceptTerms],caption,async data=>{
    if(listingClosed) return;
    const amount=quoteAmount(data);
@@ -1293,12 +1318,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    review.className='offer-review-summary';
    review.setAttribute('aria-label',labels.offerReviewHeading);
    review.hidden=true;
-   preview.after(review);
+   const reviewPanel=el('section');
+   reviewPanel.className='load-quote-review';
+   reviewPanel.hidden=true;
+   reviewPanel.append(el('h3',labels.offerReviewHeading),review);
+   preview.after(reviewPanel);
    quote.append(submissionStatus);
    quote.addEventListener('input',()=>{
     const data=new FormData(quote);
     review.replaceChildren();
-    for(const [name,label] of [['schedule','bookingSchedule'],['p_valid','valid'],['conditions','bookingTerms']]) {
+    const amount=quoteAmount(data);
+    if(validAmount(amount)) {
+     const item=el('div');
+     item.append(el('dt',labels.loadQuoteAmount),el('dd',new Intl.NumberFormat(document.documentElement.lang,{
+      style:'currency',currency:read(data,'p_currency')
+     }).format(amount/100)));
+     review.append(item);
+    }
+    for(const [name,label] of [['schedule','loadQuotePickup'],['p_valid','valid']]) {
      const value=read(data,name).trim();
      if(!value) continue;
      const item=el('div');
@@ -1307,7 +1344,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       : value));
      review.append(item);
     }
-    review.hidden=!review.childElementCount;
+    review.hidden=reviewPanel.hidden=!review.childElementCount;
    });
   }
   if(published) {
@@ -2633,6 +2670,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    panel.className='transport-card shipment-review-panel';
    panel.append(el('h3',labels.inquiryRevision));
    const latest=revision.latest;
+   if(latest && ['requested','submitted'].includes(latest.state)) panel.dataset.awaitingCustomer='';
    if(latest) {
     appendRevisionHistory(panel,revision);
     for(const text of [latest.request_note,latest.decision_note]) if(text) panel.append(el('p',text));
@@ -2694,7 +2732,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    }
    if(revision.can_request) {
     if(!row.customer_id) panel.append(el('p',labels.inquiryRevisionGuest));
-    action(panel,'inquiryRevisionRequest',[
+    const draft=action(panel,'inquiryRevisionRequest',[
      ...revisionFields.map(key=>field(key,'revisionField_'+key,{type:'checkbox',optional:true})),
      field('note','inquiryRevisionReason',{type:'textarea',max:1200})
     ],async values=>{
@@ -2702,6 +2740,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      if(!fields.length) throw Error(labels.inquiryRevisionFieldsMissing);
      await rpc('request_inquiry_revision',{p_inquiry:row.id,p_fields:fields,p_note:read(values,'note')});
     });
+    draft.dataset.publicationRevision='';
    }
   }
 
@@ -2886,6 +2925,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       renderShipmentData(review,receipt?.details);
       await managerRevision(revisionPanel,row,renderShipmentData);
       revisionJump.hidden=revisionPanel.hidden;
+      details.dispatchEvent(new Event('publication-revision-ready'));
       if(details.dataset.initialSection==='revision' && !revisionPanel.hidden) revisionPanel.scrollIntoView({block:'start'});
       if(recordUuid(row.customer_id)) {
        const registration=await client.rpc('manager_confirmed_registration',{p_id:row.customer_id});
@@ -3000,12 +3040,15 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       field('destination','destination',{options:[['','—'],...countryOptions]}),field('delivery','deliveryPlace',{options:[['',labels.countryOnly]],optional:true}),
       field('test','listingType',{options:options(approval?['liveListing','testListing']:['testListing','liveListing'])}),
       ...publicFields.map(([key,label,settings])=>field(key,label,{...settings,optional:true})),
+      ...cargoSpecFields(),
       field('clearPhotos','requestClearPhotos',{type:'checkbox',optional:true}),
       ...(approval?[field('confirmCargo','shipmentReviewLegacy',{type:'checkbox'}),field('confirmRoute','workspaceConfirmRoute',{type:'checkbox',optional:true})]:[])
      ],labels[approval?'approvePublish':'publishLoad'],async data=>{
+      if(read(data,'visibility')==='publicListing' && revisionPanel.hasAttribute('data-awaiting-customer')) return;
       const args={p_inquiry:row.id,p_category:read(data,'category'),p_origin:read(data,'origin'),
        p_destination:read(data,'destination'),p_test:read(data,'test')==='testListing',p_published:read(data,'visibility')==='publicListing'};
-      const p_details:Record<string,string|string[]>=Object.fromEntries(publicFields.map(([key])=>[key,read(data,key)]));
+      const p_details:Record<string,string|string[]|Record<string,string>>=Object.fromEntries(publicFields.map(([key])=>[key,read(data,key)]));
+      p_details.cargo_specs=Object.fromEntries(cargoSpecKeys.map(key=>[key,read(data,key)]).filter(([,value])=>value));
       if(String(p_details.summary).length>1500) throw Error(labels.shipmentSummaryLimit);
       if(approval && !concreteCargo(p_details.summary)) throw Error(labels.publicationMissing+' '+labels.loadCargoDetails);
       if(publicationDates(String(p_details.pickup_date),String(p_details.delivery_date))) return;
@@ -3077,6 +3120,11 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      upload.addEventListener('change',updatePhotos);
      clearPhotos.addEventListener('change',updatePhotos);
      const input=(name:string)=>publishing.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
+     const specs=el('fieldset');
+     specs.className='publication-cargo-specs';
+     specs.append(el('legend',labels.loadSpecGroup));
+     input(cargoSpecKeys[0]).closest('label')?.before(specs);
+     for(const key of cargoSpecKeys) specs.append(input(key).closest('label')!);
      const visibility=input('visibility');
      if(approval) input('summary').required=true;
      const routeConfirmation=approval ? publishing.querySelector<HTMLInputElement>('[name=confirmRoute]') : null;
@@ -3096,6 +3144,10 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       for(const [key,label] of publicFields.filter(([key])=>key==='summary' || key.endsWith('_date') || key.endsWith('_cm') || key==='weight_kg')) {
        if(input(key).value.trim()) preview.append(el('p',labels[label]+' · '+input(key).value.trim()));
       }
+      for(const key of cargoSpecKeys) {
+       const value=cargoSpecValue(key,input(key).value);
+       if(value) preview.append(el('p',labels[cargoSpecLabels[key]]+' · '+value));
+      }
       if(routeConfirmation) {
        const fingerprint=['pickup','delivery','pickup_city','pickup_postal','delivery_city','delivery_postal','origin','destination']
         .map(name=>input(name).value).join('·');
@@ -3112,11 +3164,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       }
       preview.append(previewImages);
       checklist.replaceChildren();
+      const awaitingCustomer=revisionPanel.hasAttribute('data-awaiting-customer') && visibility.value==='publicListing';
+      if(!publishing.hasAttribute('aria-busy')) submit.disabled=awaitingCustomer;
+      if(awaitingCustomer) checklist.append(el('p',labels.publicationAwaitCustomer));
       const dateIssue=publicationDates(input('pickup_date').value,input('delivery_date').value);
       for(const key of ['pickup_date','delivery_date']) {
        (input(key) as HTMLInputElement).setCustomValidity(dateIssue?.field===key?dateIssue.message:'');
       }
-      if(approval && !publishedId || dateIssue) {
+      if(approval || dateIssue) {
        const missing=approval && !publishedId ? [['category','cargo'],['origin','origin'],['destination','destination'],['summary','requestPublicSummary']]
         .filter(([key])=>!input(key).value.trim()).map(([key,label])=>({field:key,message:labels[label]})) : [];
        if(approval && input('summary').value.trim() && !concreteCargo(input('summary').value)) missing.push({field:'summary',message:labels.loadCargoDetails});
@@ -3124,9 +3179,19 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
        const reviews=publicationRouteIssues(new FormData(publishing)).map(issue=>({
         field:issue.kind==='country'?'destination':issue.side==='origin'?'pickup_postal':'delivery_postal',message:issueText(issue)
        }));
-       if(missing.length || reviews.length) {
+       const recommended=approval ? [
+        ...(!input('pickup').value && !input('pickup_city').value.trim() ? [['pickup_city','requestPickupCity','route']] : []),
+        ...(!input('delivery').value && !input('delivery_city').value.trim() ? [['delivery_city','requestDeliveryCity','route']] : []),
+        ...[['pickup_postal','requestPickupPostal','route'],['delivery_postal','requestDeliveryPostal','route'],
+         ['pickup_date','requestPickupDate','schedule'],['weight_kg','requestWeight','cargo'],
+         ['piece_count','loadPieceCount','cargo'],['pickup_equipment','loadPickupEquipment','requirements'],
+         ['delivery_equipment','loadDeliveryEquipment','requirements']].filter(([key])=>!input(key).value.trim())
+       ] : [];
+       const suggestions=recommended.map(([field,label])=>({field,message:labels[label]}));
+       if(missing.length || reviews.length || suggestions.length) {
         checklist.append(el('h3',labels.managerPublicationChecklist));
-        for(const [caption,entries] of [[labels.managerPublicationRequired,missing],[labels.managerPublicationReview,reviews]] as const) {
+        for(const [caption,entries] of [[labels.managerPublicationRequired,missing],[labels.managerPublicationReview,reviews],
+         [labels.publicationOptionalDetails,suggestions]] as const) {
          if(!entries.length) continue;
          const group=el('section');
          group.append(el('h4',caption));
@@ -3139,11 +3204,33 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
          }
          checklist.append(group);
         }
+        const draft=revisionPanel.querySelector<HTMLFormElement>('[data-publication-revision]');
+        if(draft) {
+         const revise=el('button',labels.publicationRequestDetails);
+         revise.type='button';
+         revise.className='button secondary';
+         revise.addEventListener('click',()=>{
+          const groups=new Set(recommended.map(([, ,group])=>group));
+          if(reviews.length || missing.some(entry=>['origin','destination'].includes(entry.field))) groups.add('route');
+          if(dateIssue) groups.add('schedule');
+          if(missing.some(entry=>['category','summary'].includes(entry.field))) groups.add('cargo');
+          if(!draft.querySelector('input[type=checkbox]:checked')) for(const group of groups) {
+           const control=draft.elements.namedItem(group);
+           if(control instanceof HTMLInputElement) control.checked=true;
+          }
+          const disclosure=draft.closest('details')!;
+          disclosure.open=true;
+          disclosure.scrollIntoView({block:'start'});
+          draft.querySelector('textarea')?.focus({preventScroll:true});
+         });
+         checklist.append(revise);
+        }
        }
       }
      };
      publishing.addEventListener('input',renderPreview);
      publishing.addEventListener('change',renderPreview);
+     details.addEventListener('publication-revision-ready',()=>{if(editor.dataset.loaded) renderPreview();});
      editor.addEventListener('toggle',async()=>{
       if(!editor.open || editor.dataset.loaded) return;
       const feedback=el('p',labels.working);
@@ -3151,7 +3238,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
       editor.insertBefore(feedback,fields);
       try {
        const id=await rpc('load_publication',{p_inquiry:row.id});
-       const saved=id ? await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[]})|null : null;
+       const saved=id ? await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];cargo_specs?:Record<string,string|number>})|null : null;
        const set=(name:string,value:unknown)=>{
         if(typeof value!=='string' && typeof value!=='number') return;
         const element=input(name);
@@ -3168,6 +3255,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         set('origin',saved.origin_country);set('destination',saved.destination_country);
         set('pickup',saved.pickup_place);set('delivery',saved.delivery_place);
         for(const [key] of publicFields) set(key,saved[key==='summary'?'description':key]);
+        for(const key of cargoSpecKeys) set(key,saved.cargo_specs?.[key]);
        } else if(approval) {
         const receipt=await getReceipt();
         const category=String(row.description);
@@ -3193,6 +3281,16 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
         const cargo=receipt?.details.cargo;
         const items=Array.isArray(cargo?.items)?cargo.items:undefined;
         const item=items?.length===1?items[0]:undefined;
+        if(items?.length && items.every(line=>Number(line.quantity)>0 && Number.isInteger(Number(line.quantity)))) {
+         const pieces=items.reduce((total,line)=>total+Number(line.quantity),0);
+         if(pieces<=9999) set('piece_count',pieces);
+        }
+        if(item && !item.estimated) for(const key of ['length','width','height']) {
+         const value=Number(item[key])*(item.dimensionUnit==='m'?100:1);
+         if(value>0 && value<=10000) set('unit_'+key+'_cm',value);
+        }
+        set('pickup_equipment',cargo?.loadingEquipmentAvailable);
+        set('delivery_equipment',cargo?.unloadingEquipmentAvailable);
         for(const [key,source] of [['length','lengthCm'],['width','widthCm'],['height','heightCm']]) {
          const value=cargo?.[source] ?? (item ? Number(item[key])*(item.dimensionUnit==='m'?100:1) : undefined);
          if(Number(value)>0) set(key+'_cm',value);
@@ -4932,7 +5030,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
 
  async function requestDetails(id:string,workspace?:{heading:HTMLElement;distance?:HTMLElement;reviewUrl?:string}) {
   const privateWorkspace=Boolean(workspace);
-  const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:Row})|null;
+  const load=await rpc('marketplace_load_detail',{p_load:id}) as (Row & {photos?:string[];my_bid?:Row;cargo_specs?:Record<string,string|number>})|null;
   if(!load?.category) {
    if(!privateWorkspace) {
     show(labels.loadUnavailable);
@@ -5084,6 +5182,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   else if(eligibleToBid) carrierAction('#submitMarketplaceOffer',renewal?'inquiryRevisionRenew':'submitMarketplaceOffer');
   else if((load.can_bid || renewal) && accountDestination) {
    accountDestination.hash='my-profile';
+   accountDestination.searchParams.set('contact','carrier');
    carrierAction(accountDestination.href,profileAction,reasons.length ? reasons.join(' ') : labels.loadProfileRequired);
   }
   else if(userId && accountDestination && !access && requestOpen(load.state)) {
@@ -5108,6 +5207,24 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(key==='weight_kg' || hasDimensions || load[key]===null || load[key]===undefined) continue;
    const pair=el('div');
    pair.append(el('dt',labels[label]),el('dd',formatFact(load[key])));
+   facts.append(pair);
+  }
+  const publicSpecs=load.cargo_specs ?? {};
+  const unitKeys=['unit_length_cm','unit_width_cm','unit_height_cm'] as const;
+  const unitDimensions=unitKeys.map(key=>cargoSpecValue(key,publicSpecs[key]));
+  const showDimensions=unitDimensions.every(Boolean);
+  for(const key of cargoSpecKeys) {
+   if(showDimensions && key.startsWith('unit_')) {
+    if(key!=='unit_length_cm') continue;
+    const pair=el('div');
+    pair.append(el('dt',labels.loadUnitDimensions),el('dd',unitDimensions.join(' × ')+' cm'));
+    facts.append(pair);
+    continue;
+   }
+   const value=cargoSpecValue(key,publicSpecs[key]);
+   if(!value) continue;
+   const pair=el('div');
+   pair.append(el('dt',labels[cargoSpecLabels[key]]),el('dd',value));
    facts.append(pair);
   }
   if(facts.childElementCount || load.description) {
