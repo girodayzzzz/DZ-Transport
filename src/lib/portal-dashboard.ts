@@ -5071,9 +5071,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     compare.replaceWith(waiting);
    }
   }
+  show('');
   focusRequestTarget();
   focusChat();
-  show('');
  }
 
  async function requestDetails(id:string,workspace?:{heading:HTMLElement;distance?:HTMLElement;reviewUrl?:string}) {

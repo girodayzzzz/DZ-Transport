@@ -42,6 +42,10 @@ function publicationPickupDate() {
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date(Date.now()+3*86400000));
 }
 
+function activeOfferDeadline() {
+ return new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+}
+
 async function setup(page,{onboarding=false,google=false,quickDeal=false,partner=false,manager=false,lang='en',v7=false,v8=false,booking=false,marketplace=false,comparison=false,followUp=false,billing=null,deliveryRole='',requestRole='',assurance='aal2',authNavigation=false,allowRefresh=false,managerPaging=false,deliveredPayment=false,claimFixture=false,workspaceFixture=false,chatRetry=false,longChat=false,noticeState={read:false},operatorFixture=null,canonicalRequest=false,publication=false,carrierApplication='',checkoutRedirect=false,actor=null,ownBid=null,finance=null,buildOverride=null,profileFixture=null,managerOperations=false,managerOverview=false,workflowLists=false,routeDistanceFixture=false,managerInbox=null,settingsFixture=false,carrierDirectory=false,carrierBusiness=false,carrierFollowUp=null,managerInquiryDirectory=false,loadRouteMismatch=false,tripFixture=""}={}) {
  const viewer=actor ?? user;
  const site=billing?'https://dz-transport.eu':origin;
@@ -400,12 +404,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     marketplace_customer_offers:(marketplace || followUp && showFirstOffer)?[{
      id:loadId,inquiry_id:loadId,reference:loadReference,carrier:'Marketplace Carrier',amount_minor:50000,
      currency:'EUR',vat:'Included',origin:followUp?'Murska Sobota':'Pickup fixture',destination:followUp?'Maribor':'Delivery fixture',schedule:followUp?null:comparison==='dates'?'2099-12-29':'Monday',
-     conditions:followUp?'Transport nur nach vorheriger schriftlicher Lieferterminbestätigung. Bei der Abholung ist eine ebenerdige Zufahrt für das Transportfahrzeug erforderlich.':'Fixture terms',valid_until:'2026-12-31',status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
+     conditions:followUp?'Transport nur nach vorheriger schriftlicher Lieferterminbestätigung. Bei der Abholung ist eine ebenerdige Zufahrt für das Transportfahrzeug erforderlich.':'Fixture terms',valid_until:activeOfferDeadline(),status:acceptedOffer===loadId?'accepted':'sent',actionable:!acceptedOffer,
      ...(comparison?{profile:chatId}:{})
     },...(comparison?[{
      id:chatId,inquiry_id:loadId,reference:loadReference,carrier:'Second Carrier',amount_minor:40000,
      currency:'EUR',vat:'Included',origin:'Pickup fixture',destination:'Delivery fixture',schedule:comparison==='dates'?'2099-12-30':'Tuesday',
-     conditions:'Second terms',valid_until:'2026-12-30',status:acceptedOffer===chatId?'accepted':'sent',actionable:!acceptedOffer
+     conditions:'Second terms',valid_until:activeOfferDeadline(),status:acceptedOffer===chatId?'accepted':'sent',actionable:!acceptedOffer
     }]:[])]:[],
     marketplace_carrier_rating:{count:7,average:4.7},
     marketplace_load_detail:{category:publication?'vehicle':'pallet',origin_country:'SI',destination_country:'DE',test_data:!publication,
@@ -432,12 +436,12 @@ async function setup(page,{onboarding=false,google=false,quickDeal=false,partner
     }}:null,
     v8_available:v8,
     booking_offer_details:v8 ? {carrier:'Synthetic Carrier',amount_minor:50000,currency:'EUR',vat:'Fixture',
-     origin:'Murska Sobota',destination:'Maribor',schedule:'Monday 10:00',conditions:'Vehicle rolls and steers',valid_until:'2026-12-31'} : null,
+     origin:'Murska Sobota',destination:'Maribor',schedule:'Monday 10:00',conditions:'Vehicle rolls and steers',valid_until:activeOfferDeadline()} : null,
     booking_order_cases:booking?[{order_id:orderId,inquiry_id:loadId,reference:canonicalRequest==='chat'?loadId:loadReference,
      origin:'Murska Sobota',destination:'Maribor',status:deliveryRole==='carrier'||deliveredPayment?'delivered':deliveryRole?'completed':'scheduled',
      party:deliveryRole || 'customer',cases:cancellation?[cancellation]:[]}]:[],
     v8_customer_bids:[{id:loadId,inquiry_id:loadReference,amount_minor:50000,currency:'EUR',vat_treatment:'Fixture',
-     valid_until:'2026-12-31',status:'sent'}],
+     valid_until:activeOfferDeadline(),status:'sent'}],
     transport_payments:checkoutStarted || deliveredPayment ? [{id:orderId,inquiry_id:loadId,quote_id:loadId,kind:'quote',state:deliveredPayment?'paid':'checkout_pending',
      delivered_at:deliveredPayment?'2026-11-26T12:00:00Z':null,
      confirmed_at:deliveryConfirmed?'2026-11-26T12:00:00Z':null,gross_minor:50000,commission_minor:5000,currency:'EUR',refunded_minor:0}]:[],
@@ -2447,6 +2451,7 @@ for(const role of ['customer','carrier']) test('workspace screenshot · trip iss
  await expect(issue).toContainText(dictionary.workCarrierNext);
  await expect(page.locator('#requestDetails .button.primary')).toHaveText(dictionary.tripReviewCase);
  await expect(page.locator('#trip-cancellation')).toBeFocused();
+ await expect(page.locator('[data-portal=load]')).not.toHaveAttribute('data-load-pending','');
  await expect(page.getByText('Fixture date change')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath('portal-trip-'+role+'.png'),fullPage:true});
