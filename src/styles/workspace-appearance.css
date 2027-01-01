@@ -1,0 +1,113 @@
+/* Keep the account, finder, listing and quote on the same palette. */
+@supports (color: light-dark(black, white)) {
+ :root[data-workspace-appearance] {
+  color-scheme: light dark;
+  --work-page: light-dark(#e6edf3, #101926);
+  --work-input: light-dark(#fafcfd, #121e2d);
+  --work-control-border: light-dark(#74879a, #75899f);
+  --work-on-accent: #1b2532;
+  --work-focus: light-dark(#875006, #ffca73);
+  --paper: light-dark(#f5f8fb, #182638);
+  --muted: light-dark(#eaf0f6, #1d2e42);
+  --blue-tint: light-dark(#dce8f3, #22364c);
+  --mist: var(--muted);
+  --navy: light-dark(#132941, #eff4fc);
+  --ink: light-dark(#263a50, #dce7f3);
+  --quiet: light-dark(#455970, #b4c5d8);
+  --link: light-dark(#214d78, #a9d1ff);
+  --line: light-dark(#c2d0de, #40556c);
+  --orange: light-dark(#f0aa3c, #eab35b);
+  --card-shadow: 0 3px 12px #0b172812;
+  --state-info-bg: light-dark(#dceafa, #203b57);
+  --state-info-text: light-dark(#173d6c, #c0dcff);
+  --state-wait-bg: light-dark(#f8eaca, #493822);
+  --state-wait-text: light-dark(#633b09, #fbdb99);
+  --state-done-bg: light-dark(#dcefe5, #1e3e34);
+  --state-done-text: light-dark(#174e34, #b1ebd2);
+  --state-issue-bg: light-dark(#f7e4df, #4a2d37);
+  --state-issue-text: light-dark(#7d2420, #ffc7c3);
+ }
+ :root[data-workspace-appearance="light"] {color-scheme: light}
+ :root[data-workspace-appearance="dark"] {color-scheme: dark}
+ [data-workspace-appearance] body,
+ [data-workspace-appearance] #main {background: var(--work-page)}
+ [data-workspace-appearance] .page-hero.portal-page-hero {
+  background: var(--blue-tint);
+  border-color: var(--line);
+ }
+ [data-workspace-appearance] :is(.header, .footer) {
+  background: light-dark(#152b43, #0d1623);
+  color: #e1ebf7;
+  border-color: light-dark(#3b536c, #31445b);
+ }
+ [data-workspace-appearance] .preview-status {
+  color: var(--state-wait-text);
+  background: var(--state-wait-bg);
+ }
+ [data-workspace-appearance] .header :focus-visible {outline-color: #ffca73}
+ [data-workspace-appearance] :is(.header .dropdown, .skip) {
+  color: var(--navy);
+  background: var(--paper);
+ }
+ [data-workspace-appearance] .menu-toggle span {background: currentColor}
+ [data-workspace-appearance] .header .menu-toggle {color: inherit}
+ @media (min-width: 1280px) {
+  [data-workspace-appearance] .navigation > :is(a:hover, a[aria-current], details > summary:hover) {color: #c4deff}
+ }
+ @media (max-width: 1279px) {
+  [data-workspace-appearance] .navigation {color: var(--navy)}
+ }
+ [data-workspace-appearance] :is(.primary, .header-notices [data-notice-badge]) {color: var(--work-on-accent)}
+ [data-workspace-appearance] .primary:hover {background: light-dark(#fabc5c, #ffd08b)}
+ [data-workspace-appearance] .secondary {
+  color: var(--navy);
+  background: var(--paper);
+  border-color: var(--work-control-border);
+ }
+ [data-workspace-appearance] .secondary:hover {background: var(--blue-tint)}
+ [data-workspace-appearance] .marketplace-view button[aria-pressed=true] {
+  background: var(--blue-tint);
+  color: var(--navy);
+  border-color: var(--link);
+  box-shadow: inset 0 -.16rem var(--link);
+ }
+ [data-workspace-appearance] .portal {
+  --workspace-tint: var(--muted);
+  --workspace-ink: var(--navy);
+ }
+ [data-workspace-appearance] .portal :is(input, select, textarea) {
+  color: var(--ink);
+  background: var(--work-input);
+  border-color: var(--work-control-border);
+  accent-color: var(--link);
+ }
+ [data-workspace-appearance] .portal :is(input, textarea)::placeholder {color: var(--quiet)}
+ [data-workspace-appearance] .portal :focus-visible {outline-color: var(--work-focus)}
+ [data-workspace-appearance] :is(.marketplace-back, .marketplace-results .transport-card h3 a) {color: var(--link)}
+ [data-workspace-appearance] .marketplace-results .transport-card {
+  border-color: var(--line);
+  box-shadow: inset .19rem 0 var(--blue-tint), var(--card-shadow);
+ }
+ [data-workspace-appearance] .marketplace-results .transport-card:is(:hover, :focus-within) {border-color: var(--link)}
+ [data-workspace-appearance] :is(.marketplace-results .marketplace-card-details, .offer-review-summary, .message-own) {
+  background: var(--muted);
+ }
+ [data-workspace-appearance] :is(.load-route-warning, .notice) {
+  color: var(--state-wait-text);
+  background: var(--state-wait-bg);
+  border-color: currentColor;
+ }
+ [data-workspace-appearance] .notice.error {
+  color: var(--state-issue-text);
+  background: var(--state-issue-bg);
+ }
+ [data-workspace-appearance] .marketplace-map {filter: brightness(var(--work-map-brightness, 1))}
+ [data-workspace-appearance="dark"] {--work-map-brightness: .7}
+ @media (prefers-color-scheme: dark) {
+  [data-workspace-appearance="system"] {--work-map-brightness: .7}
+ }
+}
+
+.portal .account-appearance {max-width: 17rem}
+.account-appearance select {min-height: 44px}
+#account-appearance-help {margin-block: .4rem 1.25rem; color: var(--quiet); font-size: .9rem}

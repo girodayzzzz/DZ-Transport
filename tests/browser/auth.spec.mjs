@@ -1431,6 +1431,57 @@ test('carrier can filter published transports and highlight the pickup and deliv
  await expect(offer).toBeHidden();
 });
 
+test('workspace screenshot · carrier appearance follows the device and persists across quoting',async({page},info)=>{
+ const {open}=await setup(page,{v7:true,marketplace:true,requestRole:'carrier',partner:true,workspaceFixture:true,settingsFixture:true});
+ await page.setViewportSize({width:390,height:844});
+ await page.emulateMedia({colorScheme:'dark'});
+ await open('login');
+ await page.getByLabel(labels.email,{exact:true}).fill(user.email);
+ await page.getByLabel(labels.password,{exact:true}).fill(secret);
+ await page.getByRole('button',{name:labels.login,exact:true}).click();
+ await expect(page).toHaveURL(origin+links.carrier);
+ await open('account','#my-preferences');
+ const appearance=page.getByRole('combobox',{name:'Appearance',exact:true});
+ const main=page.locator('#main');
+ await expect(appearance).toHaveValue('system');
+ await expect(main).toHaveCSS('background-color','rgb(16, 25, 38)');
+ await appearance.selectOption('light');
+ await expect(main).toHaveCSS('background-color','rgb(230, 237, 243)');
+ await open('findTransport');
+ const board=page.locator('#marketplaceLoads');
+ const listingLink=board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'});
+ await expect(listingLink).toBeVisible();
+ await expect(main).toHaveCSS('background-color','rgb(230, 237, 243)');
+ await page.screenshot({path:info.outputPath('portal-finder-light.png')});
+ await open('account','#my-preferences');
+ await expect(appearance).toHaveValue('light');
+ await appearance.selectOption('dark');
+ await page.emulateMedia({colorScheme:'light'});
+ await open('findTransport');
+ await expect(listingLink).toBeVisible();
+ await expect(main).toHaveCSS('background-color','rgb(16, 25, 38)');
+ await page.screenshot({path:info.outputPath('portal-finder-dark.png')});
+ await listingLink.click();
+ const listing=page.locator('.load-listing-summary');
+ await expect(listing).toBeVisible();
+ await expect(main).toHaveCSS('background-color','rgb(16, 25, 38)');
+ await page.screenshot({path:info.outputPath('portal-listing-dark.png')});
+ await listing.getByRole('link',{name:labels.submitMarketplaceOffer,exact:true}).click();
+ const offer=page.locator('#submitMarketplaceOffer');
+ const amount=offer.locator('[name="p_amount"]');
+ await expect(amount).toBeFocused();
+ await expect(amount).toHaveCSS('background-color','rgb(18, 30, 45)');
+ await amount.fill('500');
+ await expect(offer.locator('.load-quote-preview')).toContainText('500.00');
+ await page.screenshot({path:info.outputPath('portal-quote-dark.png')});
+ await open('account','#my-preferences');
+ await expect(appearance).toHaveValue('dark');
+ await appearance.selectOption('system');
+ await expect(main).toHaveCSS('background-color','rgb(230, 237, 243)');
+ await page.emulateMedia({colorScheme:'dark'});
+ await expect(main).toHaveCSS('background-color','rgb(16, 25, 38)');
+});
+
 test('listing gives guests, pending carriers and incomplete carriers the appropriate next step',async({browser})=>{
  for(const state of ['guest','pending','incomplete']) {
   const page=await browser.newPage({viewport:{width:390,height:844}});

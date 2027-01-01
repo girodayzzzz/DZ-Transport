@@ -11,6 +11,7 @@ import type {User} from '@supabase/supabase-js';
 import {sharedAuth} from './auth-session';
 import {accountPortal,approvedRole} from './portal-role';
 import {billingCopy,carrierPlans,preferredCarrierPlan} from './billing-copy';
+import {mountWorkspaceAppearance} from './workspace-appearance';
 
 export type Field = {name:string; label:string; type?:string; min?:number; max?:number; step?:number; value?:string;
  options?:[string,string][]; autocomplete?:string; optional?:boolean};
@@ -895,13 +896,24 @@ export async function mountPortal(root:HTMLElement) {
    if(configuration.operator && ((configuration.manager && (await approvedRole(client,user.id,'admin')).data?.id) ||
      (await approvedRole(client,user.id,'operator')).data?.id)) extraNavigation.append(authLink('operator',labels.operator));
    const preferences=profileSection('my-preferences',labels.profilePreferences);
+   const appearance=el('label',labels.accountAppearance);
+   appearance.className='account-appearance';
+   const appearanceSelect=document.createElement('select');
+   for(const [value,name] of [['system','accountAppearanceSystem'],['light','accountAppearanceLight'],['dark','accountAppearanceDark']]) {
+    appearanceSelect.add(new Option(labels[name],value));
+   }
+   const appearanceHelp=el('p',labels.accountAppearanceHelp);
+   appearanceHelp.id='account-appearance-help';
+   appearanceSelect.setAttribute('aria-describedby',appearanceHelp.id);
+   appearance.append(appearanceSelect);
+   mountWorkspaceAppearance(appearanceSelect);
    const language=el('section');
    language.append(el('h3',labels.accountLanguage),el('p',labels.accountLanguageHelp));
    const notifications=el('section');
    const history=authLink('customer',labels.notificationHistory);
    history.hash='notifications';
    notifications.append(el('h3',labels.notificationHistory),el('p',labels.accountNotificationsHelp),history);
-   preferences.append(language,notifications);
+   preferences.append(appearance,appearanceHelp,language,notifications);
    body.append(preferences);
    const security=profileSection('my-security',labels.profileSecurity);
    security.append(authLink('forgot',labels.forgot));

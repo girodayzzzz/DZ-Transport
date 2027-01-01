@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css';
+import '../styles/workspace-appearance.css';
 import PortalAccountMenu from './PortalAccountMenu.astro';
 import company from '../../config/site.json';
 import {interactive,isPilot,isProduction,legalPages} from '../lib/site-config.mjs';
@@ -9,6 +10,7 @@ import {notificationCopy} from '../lib/notification-copy';
 import {portalCopy,portalTitles} from '../lib/portal-copy';
 import {titles,intro,t,faq} from '../lib/content';
 import {asset,absolute,isPortal,enabledLanguages,defaultLanguage,url,services,type Page,type Lang} from '../lib/routes';
+import {workspaceAppearanceKey} from '../lib/workspace-appearance';
 const {page,lang} = Astro.props as {page:Page,lang:Lang};
 const quote=t(lang,['Oddaj povpraševanje','Request a quote','Anfrage senden']);
 const canonical=absolute(url(lang,page),Astro.site);
@@ -40,6 +42,7 @@ const preview=!isProduction;
 const authConfiguration=portalConfiguration(import.meta.env,interactive,isPilot);
 const carrierEnabled=authConfiguration?.partner;
 const workspace=['customer','carrier','manager','operator','account','findTransport'].includes(page);
+const workspaceAppearance=['account','findTransport','load'].includes(page);
 const authEntry=page==='login' || page==='register';
 const carrierLinks=[
  ...(carrierEnabled ? [{href:url(lang,'findTransport'),label:t(lang,portalTitles.findTransport),current:page==='findTransport'}] : []),
@@ -80,9 +83,25 @@ const hasMobileQuote=!isPortal(page) && !['inquiry','partners','confirmation','p
 const noindex=preview || isPortal(page) || ['missing','confirmation',...legalPages].includes(page);
 ---
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} data-workspace-appearance={workspaceAppearance ? 'system' : undefined}>
 <head>
  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+ {workspaceAppearance && <script is:inline define:vars={{workspaceAppearanceKey}}>
+  const applyAppearance=(value)=>{
+   const appearance=value==='light' || value==='dark' ? value : 'system';
+   document.documentElement.dataset.workspaceAppearance=appearance;
+   const select=document.querySelector('[data-workspace-appearance-select]');
+   if(select) select.value=appearance;
+  };
+  try {applyAppearance(localStorage.getItem(workspaceAppearanceKey));} catch {}
+  addEventListener('storage',event=>{
+   if(event.storageArea===localStorage && (event.key===workspaceAppearanceKey || event.key===null)) applyAppearance(event.newValue);
+  });
+  addEventListener('pageshow',event=>{
+   if(!event.persisted) return;
+   try {applyAppearance(localStorage.getItem(workspaceAppearanceKey));} catch {}
+  });
+ </script>}
  <meta name="theme-color" content="#0B1728"/><meta name="referrer" content={isPortal(page) ? "no-referrer" : "strict-origin-when-cross-origin"}/>
  <title>{title}</title><meta name="description" content={description}/>
  {noindex ? <meta name="robots" content="noindex,follow"/> : <>
