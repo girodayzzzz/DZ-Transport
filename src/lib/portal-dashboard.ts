@@ -1424,6 +1424,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   parent.append(details);
  }
 
+ const finderReturnKey='dz-marketplace-return:'+userId;
+ function finderReturnState() {
+  try {return JSON.parse(sessionStorage.getItem(finderReturnKey) ?? 'null');}
+  catch {return null;}
+ }
+
  async function marketplaceBoard(loads:Row[]) {
   const panel=section('marketplaceLoads');
   panel.querySelector('h2')?.classList.add('sr-only');
@@ -1633,18 +1639,25 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    caption.textContent=[description,source].filter(Boolean).join(' · ');
    resetMap.hidden=!selected;
   };
+  const formatMeasures=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2});
+  const measure=(value:Row[string])=>typeof value==='number' && value>0 ? formatMeasures.format(value) : '';
   let cardIndex=0;
   cards(results,loads,row=>routeName(mapRoutes[cardIndex],row),[],(parent,row)=>{
    const route=mapRoutes[cardIndex++];
    const details=el('dl');
    details.className='marketplace-card-details';
-   const dimensions=[row.length_cm,row.width_cm,row.height_cm].filter(Boolean);
+   const dimensions=[row.length_cm,row.width_cm,row.height_cm].map(measure);
+   const fullDimensions=dimensions.every(Boolean);
+   const weight=measure(row.weight_kg);
    for(const [label,value] of [
-    ['cargo',text(String(row.category))],
     ['requestPickupDate',row.pickup_date && cell('pickup_date',row.pickup_date)],
     ['requestDeliveryDate',row.delivery_date && cell('delivery_date',row.delivery_date)],
-    ['requestWeight',row.weight_kg && row.weight_kg+' kg'],
-    ['marketplaceDimensions',dimensions.length ? dimensions.join(' × ')+' cm' : null]
+    ['cargo',text(String(row.category))],
+    ['requestWeight',weight && weight+' kg'],
+    ['marketplaceDimensions',fullDimensions && dimensions.join(' × ')+' cm'],
+    ['requestLength',!fullDimensions && dimensions[0]],
+    ['requestWidth',!fullDimensions && dimensions[1]],
+    ['requestHeight',!fullDimensions && dimensions[2]]
    ] as const) {
     if(!value) continue;
     const fact=el('div');
@@ -1657,7 +1670,7 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
      row.test_data?labels.testListing:''].filter(Boolean).join(' · '));
     status.className='transport-status';
     if(row.bid_status) status.dataset.tone=statusTone(String(row.bid_status));
-    parent.append(status);
+    parent.insertBefore(status,details);
    }
    const age=elapsedLabel(row.published_at,document.documentElement.lang,true);
    if(age) {
@@ -1751,13 +1764,17 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
   toolbar.append(views);
   panel.append(board);
   const rememberResults=()=>{
-   history.replaceState({...history.state,marketplace:{
+   const state={
     user:userId,filters:filterControls.map(control=>control.value),scroll:scrollY,
     view:board.dataset.view,open:filterPanel.open,advanced:!advanced.hidden
-   }},'');
+   };
+   history.replaceState({...history.state,marketplace:state},'');
+   return state;
   };
-  const previous=history.state?.marketplace;
-  if(previous?.user===userId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward') {
+  const returning=new URLSearchParams(window.location.search).get('resume')==='1';
+  const navigation=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined;
+  const previous=navigation?.type==='back_forward' ? history.state?.marketplace : returning ? finderReturnState() : null;
+  if(previous?.user===userId) {
    restoreFilters(previous.filters);
    setView(previous.view==='map'?'map':'list');
    filterPanel.open=previous.open===true;
@@ -1765,7 +1782,14 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    if(Number.isFinite(previous.scroll)) requestAnimationFrame(()=>scrollTo(0,previous.scroll));
   }
   results.addEventListener('click',event=>{
-   if(event.target instanceof Element && event.target.closest('a')) rememberResults();
+   if(!(event.target instanceof Element)) return;
+   const anchor=event.target.closest('a');
+   if(!anchor) return;
+   const listing=new URL(anchor.href).searchParams.get('id');
+   if(!recordUuid(listing)) return;
+   const state=rememberResults();
+   try {sessionStorage.setItem(finderReturnKey,JSON.stringify({...state,listing}));}
+   catch {}
   });
   // Save the current history entry even when navigating away via the browser or header.
   window.addEventListener('pagehide',rememberResults,{once:true});
@@ -5071,9 +5095,9 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
     compare.replaceWith(waiting);
    }
   }
+  show('');
   focusRequestTarget();
   focusChat();
-  show('');
  }
 
  async function requestDetails(id:string,workspace?:{heading:HTMLElement;distance?:HTMLElement;reviewUrl?:string}) {
@@ -5101,6 +5125,12 @@ export async function mountDashboard({client,page,body,labels,form,show,el,unwra
    ? countries.of(country) ?? country : String(country ?? '');
   const detail=el('article');
   detail.className='transport-card request-detail';
+  if(!privateWorkspace && userId && findTransportUrl && finderReturnState()?.listing===id) {
+   const finder=new URL(findTransportUrl,window.location.origin);
+   finder.searchParams.set('resume','1');
+   const back=link(detail,finder.href,'finderBackToResults');
+   back.className='more finder-results-back';
+  }
   const summary=el('header');
   summary.className='load-listing-summary';
   summary.id='load-summary';
