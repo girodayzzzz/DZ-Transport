@@ -387,6 +387,9 @@
 .marketplace-card-details dt {font-size:.77rem}
 .marketplace-card-details dd {font-size:.9rem}
 .marketplace-results .transport-card button {margin-top:.45rem}
+.marketplace-results .marketplace-card-details {grid-template-columns:repeat(auto-fit,minmax(min(100%,7.25rem),1fr))}
+.marketplace-results .marketplace-card-details dd {margin:0;font-weight:650;overflow-wrap:anywhere}
+.portal .finder-results-back {display:inline-flex;align-items:center;min-height:44px;margin-bottom:.3rem}
 .marketplace-map-panel {
  min-width:0;
  padding:.65rem;

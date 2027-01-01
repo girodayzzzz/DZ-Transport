@@ -334,6 +334,7 @@ export const portalCopy = {
  loadTimingOpen:['Termin še ni naveden','Dates haven’t been specified','Termine wurden noch nicht angegeben'],
  loadCompleteProfile:['Dopolni profil','Complete your profile','Profil vervollständigen'],
  loadApplicationStatus:['Poglej stanje prijave','View application status','Bewerbungsstatus ansehen'],
+ finderBackToResults:['Nazaj na rezultate iskanja','Back to search results','Zurück zu den Suchergebnissen'],
  loadReturn:['Nazaj na oglas','Back to the listing','Zurück zur Anzeige'],
  loadCargoDetails:['Podatki o tovoru','Cargo details','Ladungsdetails'],
  loadOfferSubmitted:['Ponudba oddana','Offer submitted','Angebot abgegeben'],

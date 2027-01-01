@@ -1637,6 +1637,10 @@ test('workspace screenshot · mobile finder starts with results and restores sav
  await expect(board.getByRole('heading',{name:'Ljubljana, Slovenia → Germany'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  const result=board.getByRole('link',{name:'Ljubljana, Slovenia → Germany'});
+ const facts=result.locator('xpath=ancestor::li').locator('.marketplace-card-details');
+ await expect(facts.getByText('410 kg')).toBeVisible();
+ await expect(facts.getByText(labels.requestLength)).toBeVisible();
+ await expect(facts.getByText(labels.marketplaceDimensions)).toHaveCount(0);
  await result.scrollIntoViewIfNeeded();
  const before=await page.evaluate(()=>window.scrollY);
  await result.press('Enter');
@@ -1645,6 +1649,15 @@ test('workspace screenshot · mobile finder starts with results and restores sav
  await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');
  await expect(toggle).toHaveText(labels.marketplaceFilters+' (1)');
  await expect.poll(()=>page.evaluate(value=>Math.abs(window.scrollY-value),before)).toBeLessThan(4);
+ await result.press('Enter');
+ await page.getByRole('link',{name:labels.finderBackToResults}).click();
+ await expect(page).toHaveURL(origin+links.findTransport+'?resume=1');
+ await expect(count).toHaveText(labels.marketplaceResultCount+' · 1');
+ await expect(toggle).toHaveText(labels.marketplaceFilters+' (1)');
+ await expect(disclosure).not.toHaveAttribute('open','');
+ await expect(result).toBeInViewport();
+ await toggle.click();
+ await expect(search).toHaveValue('Ljubljana');
 });
 
 test('a marketplace title is a keyboard link and the listing shows only the schematic route',async({page})=>{
